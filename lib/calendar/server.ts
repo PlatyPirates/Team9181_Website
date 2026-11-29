@@ -41,7 +41,7 @@ export async function getCalendarContext(member: Member): Promise<CalendarContex
     myPermissions(sb, member.id),
     myStudents(sb, member.id),
     sb.from("calendar_groups").select("id, slug, name, kind, auto_rule, is_preset, sort").order("sort"),
-    sb.from("calendar_categories").select("id, name, color, is_preset, archived, sort").order("sort").order("name"),
+    sb.from("calendar_categories").select("*").order("sort").order("name"), // * so this works before 0010 adds public_list
     sb.from("notification_prefs").select("*").eq("user_id", member.id).maybeSingle(),
     teamEventStyle(sb),
   ]);
@@ -157,8 +157,10 @@ export interface PublicOccurrence extends Occurrence {
   updatedAt: string;
 }
 
-/** Approved events in the Public Calendar group. Server-only (service role). */
-export async function loadPublicEvents(start: string, end: string): Promise<PublicOccurrence[]> {
+/** Approved events in the Public Calendar group. Server-only (service role).
+ *  With `onlyListed`, keeps only events whose category is flagged public_list
+ *  (the "Upcoming events" list under the public calendar). */
+export async function loadPublicEvents(start: string, end: string, opts: { onlyListed?: boolean } = {}): Promise<PublicOccurrence[]> {
   const admin = createAdminClient();
   const { data: pub } = await admin.from("calendar_groups").select("id").eq("kind", "public");
   const pubIds = (pub ?? []).map((g) => g.id as string);
@@ -166,16 +168,23 @@ export async function loadPublicEvents(start: string, end: string): Promise<Publ
   const { data: links } = await admin.from("calendar_event_groups").select("event_id").in("group_id", pubIds);
   const ids = [...new Set((links ?? []).map((l) => l.event_id as string))];
   if (!ids.length) return [];
-  const { data } = await admin
+  // * so this still works before 0010 adds public_list (nothing is listed until then).
+  const { data: cats } = await admin.from("calendar_categories").select("*");
+  const catBy = new Map((cats ?? []).map((c) => [c.id as string, c]));
+  let query = admin
     .from("calendar_events")
     .select(EVENT_COLS)
     .in("id", ids)
     .eq("status", "approved")
     .eq("is_private", false)
     .or(rangeFilter(start, end));
+  if (opts.onlyListed) {
+    const listed = (cats ?? []).filter((c) => c.public_list === true && !c.archived).map((c) => c.id as string);
+    if (!listed.length) return [];
+    query = query.in("category_id", listed);
+  }
+  const { data } = await query;
   const rows = (data ?? []) as CalendarEventRow[];
-  const { data: cats } = await admin.from("calendar_categories").select("id, name, color");
-  const catBy = new Map((cats ?? []).map((c) => [c.id as string, c]));
   const occs = await expandRows(admin, rows, start, end);
   return occs.map(({ row, occ }) => {
     const c = row.category_id ? catBy.get(row.category_id) : undefined;

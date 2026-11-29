@@ -1,0 +1,1410 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Grants &amp; Sponsors App Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,800&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (doc prose) that widens for framed portal mockups; mockups use the portal's own parchment / dark tokens. */
+:root {
+  --bg: #f1e6cf;
+  --surface: #fffdf8;
+  --surface-2: #f8efdc;
+  --ink: #221d1b;
+  --muted: rgba(34,29,27,0.72);
+  --faint: rgba(34,29,27,0.52);
+  --accent: #6b1e2a;
+  --accent-strong: #3f0f1a;
+  --gold: #c9a24b;
+  --gold-soft: rgba(201,162,75,0.22);
+  --border: rgba(63,15,26,0.16);
+  --border-strong: rgba(63,15,26,0.36);
+  --cta-bg: #6b1e2a;
+  --cta-ink: #fffdf8;
+  --chip-bg: #c9a24b;
+  --chip-ink: #3f0f1a;
+  --ok: #2f6b3a;   --ok-bg: rgba(47,107,58,0.12);
+  --warn: #9a5a05; --warn-bg: rgba(201,130,20,0.15);
+  --bad: #9f1d1d;  --bad-bg: rgba(159,29,29,0.10);
+  --info: #1f4e86; --info-bg: rgba(31,78,134,0.10);
+  --idle: #5b5550; --idle-bg: rgba(91,85,80,0.12);
+  --track: rgba(63,15,26,0.10);
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-body: "Work Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0d0c; --surface: #1a1816; --surface-2: #221f1c; --ink: #f1e6cf;
+    --muted: rgba(241,230,207,0.78); --faint: rgba(241,230,207,0.52);
+    --accent: #e0c377; --accent-strong: #f0d894; --gold: #c9a24b; --gold-soft: rgba(201,162,75,0.16);
+    --border: rgba(241,230,207,0.13); --border-strong: rgba(201,162,75,0.45);
+    --cta-bg: #c9a24b; --cta-ink: #1f1210; --chip-bg: #6b1e2a; --chip-ink: #fff8e4;
+    --ok: #7fc48c; --ok-bg: rgba(127,196,140,0.13);
+    --warn: #e9b35a; --warn-bg: rgba(233,179,90,0.14);
+    --bad: #f19a9a; --bad-bg: rgba(241,154,154,0.12);
+    --info: #8fb8ea; --info-bg: rgba(143,184,234,0.13);
+    --idle: #b8afa5; --idle-bg: rgba(184,175,165,0.12);
+    --track: rgba(241,230,207,0.10);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f0d0c; --surface: #1a1816; --surface-2: #221f1c; --ink: #f1e6cf;
+  --muted: rgba(241,230,207,0.78); --faint: rgba(241,230,207,0.52);
+  --accent: #e0c377; --accent-strong: #f0d894; --gold: #c9a24b; --gold-soft: rgba(201,162,75,0.16);
+  --border: rgba(241,230,207,0.13); --border-strong: rgba(201,162,75,0.45);
+  --cta-bg: #c9a24b; --cta-ink: #1f1210; --chip-bg: #6b1e2a; --chip-ink: #fff8e4;
+  --ok: #7fc48c; --ok-bg: rgba(127,196,140,0.13);
+  --warn: #e9b35a; --warn-bg: rgba(233,179,90,0.14);
+  --bad: #f19a9a; --bad-bg: rgba(241,154,154,0.12);
+  --info: #8fb8ea; --info-bg: rgba(143,184,234,0.13);
+  --idle: #b8afa5; --idle-bg: rgba(184,175,165,0.12);
+  --track: rgba(241,230,207,0.10);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+}
+.page {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 40px 96px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 56px;
+}
+.prose { max-width: 70ch; }
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; margin: 0; color: var(--ink); }
+h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
+h2 { font-size: 1.85rem; font-weight: 700; line-height: 1.15; }
+h3 { font-size: 1.2rem; font-weight: 700; }
+h4 { font-size: 1rem; font-weight: 700; }
+p { margin: 0; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack-lg { display: flex; flex-direction: column; gap: 24px; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--accent); }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.mono { font-family: var(--font-mono); }
+.num { font-variant-numeric: tabular-nums; }
+a { color: var(--accent); }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--gold-soft); padding: 1px 5px; border-radius: 4px; }
+ul.tight { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
+
+/* Header */
+.doc-head { display: flex; flex-direction: column; gap: 16px; border-bottom: 2px solid var(--accent); padding-bottom: 28px; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.meta-row b { color: var(--ink); font-weight: 500; }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; }
+.toc a { font-family: var(--font-mono); font-size: 0.74rem; text-decoration: none; border: 1px solid var(--border-strong); padding: 4px 10px; border-radius: 999px; color: var(--ink); }
+.toc a:hover, .toc a:focus-visible { background: var(--gold-soft); outline: none; }
+section { display: flex; flex-direction: column; gap: 20px; scroll-margin-top: 16px; }
+.sec-head { display: flex; flex-direction: column; gap: 6px; }
+
+.callout { background: var(--gold-soft); border: 1px solid var(--border-strong); border-radius: 10px; padding: 14px 16px; }
+.callout strong { color: var(--accent); }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.grid-2 > * { min-width: 0; }
+
+/* Mock frame */
+.frame { border: 1px solid var(--border-strong); border-radius: 12px; overflow: hidden; background: var(--surface-2); box-shadow: 0 1px 0 var(--border), 0 12px 32px -18px rgba(0,0,0,0.35); }
+.frame-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.frame-bar .dots { display: flex; gap: 5px; }
+.frame-bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--border-strong); display: block; }
+.frame-bar .url { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); padding: 2px 10px; border-radius: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame-body { padding: 20px; overflow-x: auto; }
+.frame-inner { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.frame-caption { font-size: 0.84rem; color: var(--muted); }
+
+/* Portal UI bits */
+.btn { font-family: var(--font-body); font-size: 0.84rem; font-weight: 600; border-radius: 8px; padding: 6px 12px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.btn.primary { background: var(--cta-bg); color: var(--cta-ink); border-color: transparent; }
+.btn.ghost { background: transparent; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); color: var(--muted); font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 6px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--cta-bg); color: var(--cta-ink); }
+.seg button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar .spacer { flex: 1 1 auto; }
+.input { font-family: var(--font-body); font-size: 0.86rem; background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 10px; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+.chip.grant { background: var(--info-bg); color: var(--info); }
+.chip.sponsor { background: var(--gold-soft); color: var(--accent); border-color: var(--border-strong); }
+.chip.inkind { background: var(--ok-bg); color: var(--ok); }
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.st::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.st.pipeline { color: var(--idle); } .st.progress { color: var(--info); } .st.waiting { color: var(--warn); } .st.won { color: var(--ok); } .st.closed { color: var(--faint); }
+.due { font-family: var(--font-mono); font-size: 0.76rem; white-space: nowrap; }
+.due.soon { color: var(--bad); font-weight: 500; }
+.due.near { color: var(--warn); }
+.bar { height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; min-width: 70px; }
+.bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.bar.ok > i { background: var(--ok); }
+.prog { display: flex; align-items: center; gap: 8px; }
+.prog .pct { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); width: 3.2ch; text-align: right; }
+.avatars { display: inline-flex; }
+.av { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.62rem; font-weight: 700; color: #fffdf8; border: 2px solid var(--surface); margin-left: -6px; font-family: var(--font-body); }
+.avatars .av:first-child { margin-left: 0; }
+.a1 { background: #6b1e2a; } .a2 { background: #0f766e; } .a3 { background: #4338ca; } .a4 { background: #b45309; } .a5 { background: #475569; }
+.recur { font-family: var(--font-mono); font-size: 0.7rem; color: var(--accent); white-space: nowrap; }
+.logo { width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; flex: none; border: 1px solid var(--border); }
+.l1 { background: #e8eef7; color: #1f4e86; } .l2 { background: #f3e2c4; color: #6b1e2a; } .l3 { background: #dcefe1; color: #2f6b3a; } .l4 { background: #ece1f5; color: #5b2d82; } .l5 { background: #f6dcd6; color: #8a2c17; } .l6 { background: #e6e3de; color: #3a342f; }
+
+/* Landing */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.kpi .k { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.kpi .v { font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.kpi .s { font-size: 0.78rem; color: var(--muted); }
+.goal { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.goal-bar { position: relative; height: 14px; border-radius: 999px; background: var(--track); overflow: hidden; display: flex; }
+.goal-bar .rec { background: var(--ok); }
+.goal-bar .pend { background: repeating-linear-gradient(135deg, var(--warn-bg), var(--warn-bg) 4px, transparent 4px, transparent 8px); border-left: 1px solid var(--warn); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.78rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend .lr::before { background: var(--ok); }
+.legend .lp::before { background: var(--warn-bg); border: 1px solid var(--warn); }
+.tier { display: flex; flex-direction: column; gap: 8px; }
+.tier-h { display: flex; align-items: baseline; gap: 10px; }
+.tier-h h4 { font-size: 0.95rem; }
+.tier-h .range { font-family: var(--font-mono); font-size: 0.7rem; color: var(--faint); }
+.spons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.spon { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-width: 0; }
+.spon .t { min-width: 0; display: flex; flex-direction: column; }
+.spon .n { font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spon .d { font-size: 0.74rem; color: var(--muted); }
+.ticks { display: flex; gap: 4px; margin-top: 2px; }
+.tick { font-family: var(--font-mono); font-size: 0.6rem; padding: 0 5px; border-radius: 4px; }
+.tick.done { background: var(--ok-bg); color: var(--ok); }
+.tick.todo { background: var(--warn-bg); color: var(--warn); }
+.two-col { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.panel-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.panel-h h4 { font-size: 0.95rem; }
+.panel-h a { font-family: var(--font-mono); font-size: 0.7rem; text-decoration: none; }
+.mini { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.mini th { text-align: left; font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.mini td { padding: 7px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.mini tr:last-child td { border-bottom: 0; }
+.mini .r { text-align: right; }
+.list-plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.list-plain li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.84rem; }
+.list-plain li:last-child { border-bottom: 0; }
+.list-plain .when { font-family: var(--font-mono); font-size: 0.72rem; width: 7.5ch; flex: none; }
+.list-plain .grow { flex: 1 1 auto; min-width: 0; }
+
+/* Blocks view */
+.group { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); }
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.group > summary .caret { font-family: var(--font-mono); width: 1ch; transition: transform 0.15s; color: var(--muted); }
+.group[open] > summary .caret { transform: rotate(90deg); }
+.group > summary h4 { font-size: 1rem; }
+.group > summary .count { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+.group > summary .sum { margin-left: auto; font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); }
+.group .stripe { width: 4px; align-self: stretch; border-radius: 2px; }
+.rows { border-top: 1px solid var(--border); }
+.row { display: grid; grid-template-columns: 38px minmax(180px, 2.4fr) 110px 120px 92px minmax(120px, 1.2fr) 64px; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); min-width: 760px; }
+.row:last-child { border-bottom: 0; }
+.row:hover { background: var(--surface-2); }
+.row .title { display: flex; flex-direction: column; min-width: 0; }
+.row .title b { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .title span { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .amt { font-family: var(--font-mono); font-size: 0.8rem; text-align: right; font-variant-numeric: tabular-nums; }
+.rows-wrap { overflow-x: auto; }
+
+/* Explorer table */
+.xtable-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.xtable { border-collapse: collapse; width: 100%; min-width: 980px; font-size: 0.83rem; }
+.xtable th { position: relative; text-align: left; font-family: var(--font-mono); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 500; padding: 0; border-bottom: 1px solid var(--border-strong); background: var(--surface-2); white-space: nowrap; }
+.xtable th button.sort { all: unset; cursor: pointer; display: flex; align-items: center; gap: 4px; padding: 9px 10px; }
+.xtable th button.sort:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.xtable th .arrow { color: var(--faint); width: 1ch; }
+.xtable th[aria-sort="ascending"] .arrow, .xtable th[aria-sort="descending"] .arrow { color: var(--accent); }
+.xtable th .flt { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 0.7rem; color: var(--faint); }
+.xtable th .flt.on { color: var(--accent); }
+.xtable td { padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+.xtable tbody tr:hover { background: var(--surface-2); }
+.xtable td.r { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.filter-pop { border: 1px solid var(--border-strong); background: var(--surface); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; width: min(100%, 260px); font-size: 0.82rem; box-shadow: 0 10px 24px -14px rgba(0,0,0,0.4); }
+.filter-pop label { display: flex; gap: 8px; align-items: center; }
+.saved { display: flex; flex-wrap: wrap; gap: 6px; }
+.saved .chip { background: var(--surface); border-color: var(--border-strong); color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 0.74rem; }
+.saved .chip.on { background: var(--cta-bg); color: var(--cta-ink); border-color: transparent; }
+
+/* Flow page */
+.flow-head { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.flow-head .t { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.flow-head h3 { font-size: 1.45rem; }
+.stepper { display: flex; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.step { flex: 1 0 auto; min-width: 104px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); position: relative; }
+.step:last-child { border-right: 0; }
+.step .n { font-family: var(--font-mono); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.step .l { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.step.done .l { color: var(--ok); }
+.step.done .n::after { content: " ✓"; color: var(--ok); }
+.step.cur { background: var(--gold-soft); }
+.step.cur .l { color: var(--accent); }
+.step.cur::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent); }
+.flow-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+@media (max-width: 820px) { .flow-grid { grid-template-columns: 1fr; } }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border-strong); overflow-x: auto; }
+.tabs button { all: unset; cursor: pointer; padding: 8px 12px; font-size: 0.84rem; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.tabpanel { padding-top: 14px; display: flex; flex-direction: column; gap: 14px; }
+.facts { display: flex; flex-direction: column; gap: 0; }
+.facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
+.facts > div:last-child { border-bottom: 0; }
+.facts dt, .facts .k { color: var(--muted); }
+.facts .v { text-align: right; font-weight: 500; }
+.tip { background: var(--gold-soft); border-left: 3px solid var(--gold); border-radius: 6px; padding: 10px 12px; font-size: 0.84rem; }
+.tip b { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 2px; }
+.check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.84rem; }
+.check li { display: flex; gap: 8px; align-items: center; }
+.check .box { width: 16px; height: 16px; border: 1.5px solid var(--border-strong); border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 0.7rem; }
+.check li.done .box { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.check li.done .lbl { color: var(--faint); text-decoration: line-through; }
+.check .who { margin-left: auto; font-size: 0.72rem; color: var(--muted); }
+.drop { border: 1.5px dashed var(--border-strong); border-radius: 10px; padding: 16px; text-align: center; font-size: 0.84rem; color: var(--muted); background: var(--surface-2); }
+.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.files li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.84rem; }
+.files li:last-child { border-bottom: 0; }
+.ext { font-family: var(--font-mono); font-size: 0.6rem; font-weight: 500; border: 1px solid var(--border-strong); border-radius: 4px; padding: 6px 0; text-align: center; color: var(--accent); }
+.files .n { display: flex; flex-direction: column; min-width: 0; }
+.files .n b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.files .n span { font-size: 0.74rem; color: var(--muted); }
+
+/* Forms (capture mockups) */
+.form-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.form-card > header { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.form-card > header .who-line { font-size: 0.78rem; color: var(--muted); }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 14px; }
+.fgrid > * { min-width: 0; }
+.fgrid .wide { grid-column: 1 / -1; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field > label, .field > .lab { font-size: 0.8rem; font-weight: 600; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.field .req { color: var(--bad); }
+.field .lock { font-family: var(--font-mono); font-size: 0.62rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); background: var(--gold-soft); padding: 0 6px; border-radius: 4px; }
+.field input, .field select, .field textarea { font-family: var(--font-body); font-size: 0.86rem; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; width: 100%; }
+.field textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.field .hint { font-size: 0.74rem; color: var(--faint); }
+.field .counter { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); align-self: flex-end; }
+.field .counter.over { color: var(--bad); }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline > * { min-width: 0; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; }
+.toggle .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--track); border: 1px solid var(--border-strong); position: relative; flex: none; }
+.toggle .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--faint); }
+.toggle.on .sw { background: var(--cta-bg); border-color: transparent; }
+.toggle.on .sw::after { left: 16px; background: var(--cta-ink); }
+.repeat { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.repeat .rr { display: grid; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); align-items: center; font-size: 0.82rem; }
+.repeat .rr:last-child { border-bottom: 0; }
+.repeat .rr.h { background: var(--surface-2); font-family: var(--font-mono); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+.repeat-wrap { overflow-x: auto; }
+.qa { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+.qa .p { font-weight: 600; font-size: 0.86rem; }
+.qa .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.74rem; color: var(--muted); align-items: center; }
+.rating { display: inline-flex; gap: 4px; }
+.rating i { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border-strong); display: grid; place-items: center; font-style: normal; font-family: var(--font-mono); font-size: 0.74rem; }
+.rating i.on { background: var(--cta-bg); color: var(--cta-ink); border-color: transparent; }
+.radio-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.radio-row span { border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 10px; font-size: 0.8rem; }
+.radio-row span.on { background: var(--cta-bg); color: var(--cta-ink); border-color: transparent; }
+
+/* Spec tables */
+.spec-wrap { overflow-x: auto; }
+.spec { width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 720px; }
+.spec th { text-align: left; font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border-strong); }
+.spec td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.spec td:first-child { font-weight: 600; white-space: nowrap; }
+.spec td.t { font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent); white-space: nowrap; }
+.spec td.w { font-size: 0.76rem; color: var(--muted); }
+details.spec-d > summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent); padding: 4px 0; }
+
+/* Timeline */
+.timeline { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--border-strong); display: flex; flex-direction: column; gap: 16px; }
+.timeline li { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.timeline li::before { content: ""; position: absolute; left: -25px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
+.timeline li.big::before { background: var(--accent); }
+.timeline li.won::before { background: var(--ok); border-color: var(--ok); }
+.timeline .when { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+.timeline .what { font-size: 0.88rem; }
+.sub-card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.84rem; }
+.sub-card .top { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.sub-card .top b { font-family: var(--font-display); font-size: 1rem; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 6px 14px; font-size: 0.8rem; }
+.kv span { color: var(--muted); display: block; font-size: 0.7rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Permissions */
+.pgrid-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.pgrid { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 0.82rem; }
+.pgrid th, .pgrid td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: center; }
+.pgrid thead th { font-family: var(--font-mono); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; vertical-align: bottom; background: var(--surface-2); }
+.pgrid td.p, .pgrid th.p { text-align: left; }
+.pgrid td.p b { display: block; font-weight: 600; }
+.pgrid td.p span { font-size: 0.74rem; color: var(--muted); }
+.pgrid tr.grp td { background: var(--surface-2); font-family: var(--font-mono); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); text-align: left; padding: 5px 8px; }
+.y, .n, .o { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; }
+.y { background: var(--ok-bg); color: var(--ok); }
+.n { color: var(--faint); }
+.o { background: var(--info-bg); color: var(--info); border: 1px dashed var(--info); }
+.lvl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.lvl > div { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 0.84rem; }
+.lvl b { font-family: var(--font-display); font-size: 1rem; }
+.lvl .keys { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }
+.override-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) repeat(6, minmax(78px, 1fr)); gap: 0; align-items: center; min-width: 720px; }
+.override-row > div { padding: 8px; border-bottom: 1px solid var(--border); font-size: 0.8rem; text-align: center; }
+.override-row > div:first-child { text-align: left; }
+.override-row.h > div { font-family: var(--font-mono); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface-2); }
+.tri { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; font-family: var(--font-mono); font-size: 0.62rem; }
+.tri span { padding: 2px 5px; color: var(--faint); }
+.tri span.on { background: var(--cta-bg); color: var(--cta-ink); }
+.inh { display: block; font-size: 0.64rem; color: var(--faint); margin-top: 2px; }
+
+/* ER */
+.er-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.tbl { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; min-width: 0; }
+.tbl h4 { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 500; padding: 8px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--accent); }
+.tbl p.d { padding: 8px 12px 0; font-size: 0.78rem; color: var(--muted); }
+.tbl ul { list-style: none; margin: 0; padding: 6px 12px 10px; font-size: 0.76rem; display: flex; flex-direction: column; gap: 3px; }
+.tbl li { display: flex; gap: 8px; }
+.tbl li code { background: none; padding: 0; color: var(--ink); font-weight: 500; flex: none; }
+.tbl li span { color: var(--muted); min-width: 0; }
+
+.phase { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.phase > div { border: 1px solid var(--border); border-top: 3px solid var(--accent); background: var(--surface); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; }
+.phase > div:nth-child(2) { border-top-color: var(--gold); }
+.phase > div:nth-child(3) { border-top-color: var(--border-strong); }
+.qs { counter-reset: q; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.qs li { counter-increment: q; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 12px 48px; position: relative; font-size: 0.9rem; }
+.qs li::before { content: "Q" counter(q); position: absolute; left: 12px; top: 12px; font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent); font-weight: 500; }
+.qs li .rec { display: block; margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
+.qs li .rec b { color: var(--ok); font-weight: 600; }
+.example-tag { font-family: var(--font-mono); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); border: 1px dashed var(--border-strong); border-radius: 4px; padding: 1px 6px; align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page">
+
+<header class="doc-head">
+  <span class="eyebrow">Portal app · Design proposal · Draft for review</span>
+  <h1>Grants &amp; Sponsors</h1>
+  <p class="prose muted" style="font-size:1.05rem">A home for every sponsor and grant the Platy Pirates chase: who is working on it, what's due, what we sent, what came back, and what next year's team should know before they start.</p>
+  <div class="meta-row">
+    <span>Requested by <b>SirFelix</b></span>
+    <span>Date <b>Nov 29, 2026</b></span>
+    <span>Route <b>/portal/sponsors</b></span>
+    <span>Next migration <b>0011_funding.sql</b></span>
+    <span>Status <b>Design only, no code yet</b></span>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#overview">Overview</a>
+    <a href="#landing">Landing page</a>
+    <a href="#lists">List views</a>
+    <a href="#flow">Flow page</a>
+    <a href="#capture">Capture fields</a>
+    <a href="#history">Submission history</a>
+    <a href="#permissions">Permissions</a>
+    <a href="#data">Data model</a>
+    <a href="#build">Routes &amp; rollout</a>
+    <a href="#questions">Open questions</a>
+  </nav>
+</header>
+
+<!-- ============ OVERVIEW ============ -->
+<section id="overview">
+  <div class="sec-head"><span class="eyebrow">1 · Overview</span><h2>What the app does</h2></div>
+  <div class="grid-2">
+    <div class="stack prose">
+      <p>The app tracks two kinds of record. A <b>funder</b> is an organization we have a relationship with: a company, a foundation, a credit union, a school district. It persists across years. An <b>opportunity</b> is one ask to that funder in one season: a grant application, a sponsorship request, an in-kind donation. Each opportunity moves through a status pipeline, has people assigned with a progress bar, carries its own dates, files and pasted write-ups, and ends with a decision and a short retrospective.</p>
+      <p>Recurring opportunities roll over. When a recurring grant closes, one click creates next season's opportunity, linked to this one, with the answers, contacts and "tips for next year" carried forward. Over a few seasons each funder page becomes a full history of every ask, every submission and every result.</p>
+    </div>
+    <div class="callout stack">
+      <p><strong>Design principles</strong></p>
+      <ul class="tight">
+        <li>Mentors see it by default. Everyone else gets access through a permissions grid by role, with per-person overrides and a "request access" button.</li>
+        <li>Everything a future student needs to reapply lives on the record: the prompts we answered, what we submitted, what the reviewer said, what we would change.</li>
+        <li>Submissions are frozen. Once a submittal is recorded, its files and answers can't be edited, so the history stays true.</li>
+        <li>Same look as the rest of the portal: theme tokens, works in parchment, heritage and dark.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="panel"><h4>Vocabulary used below</h4>
+      <ul class="tight" style="font-size:0.86rem">
+        <li><b>Season</b>: the FRC year, e.g. "2026–27", running Aug 1 to Jul 31 (setting).</li>
+        <li><b>Kind</b>: Grant, Sponsorship, In-kind, or Matching gift.</li>
+        <li><b>Status group</b>: the five collapsible blocks (Pipeline, In progress, Waiting to hear, Won, Closed).</li>
+        <li><b>Obligation</b>: something we owe after an award (thank-you, logo on robot, final report). These make up the thank-you queue.</li>
+      </ul>
+    </div>
+    <div class="panel"><h4>Status pipeline</h4>
+      <div class="repeat-wrap"><table class="mini">
+        <thead><tr><th>Group</th><th>Statuses</th></tr></thead>
+        <tbody>
+          <tr><td><span class="st pipeline">Pipeline</span></td><td>Prospect · Suggested · Planning</td></tr>
+          <tr><td><span class="st progress">In progress</span></td><td>Drafting · Internal review</td></tr>
+          <tr><td><span class="st waiting">Waiting to hear</span></td><td>Submitted · Waitlisted</td></tr>
+          <tr><td><span class="st won">Won</span></td><td>Awarded · Reporting due</td></tr>
+          <tr><td><span class="st closed">Closed</span></td><td>Completed · Declined · Not pursued · Withdrawn</td></tr>
+        </tbody>
+      </table></div>
+      <p class="faint" style="font-size:0.78rem">Statuses live in a table, so Leads can rename or add them (same idea as calendar categories). Groups are fixed.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ LANDING ============ -->
+<section id="landing">
+  <div class="sec-head"><span class="eyebrow">2 · Landing page</span><h2>Who our sponsors are, at a glance</h2>
+    <p class="prose muted">The first screen anyone sees on opening the app. It answers "who is sponsoring us this season, what grants did we get, and what's due soon" without any clicking. Dollar figures only appear for people who hold the <code>view_amounts</code> permission; everyone else sees the same page without numbers.</p></div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">team9181.org/portal/sponsors</span></div>
+    <div class="frame-body"><div class="frame-inner">
+      <span class="example-tag">Sample names and amounts</span>
+      <div class="toolbar">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <span class="eyebrow">GRN · Grants &amp; Sponsors</span>
+          <h3 style="font-size:1.6rem">2026–27 season</h3>
+        </div>
+        <span class="spacer"></span>
+        <select class="input" aria-label="Season" id="m-season"><option>2026–27 season</option><option>2025–26 season</option></select>
+        <a class="btn" href="#lists" style="text-decoration:none">All opportunities</a>
+        <button class="btn primary" type="button">+ New</button>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><span class="k">Received this season</span><span class="v">$18,450</span><span class="s">7 awards · 3 grants, 4 sponsors</span></div>
+        <div class="kpi"><span class="k">Active sponsors</span><span class="v">9</span><span class="s">2 new this season</span></div>
+        <div class="kpi"><span class="k">Waiting to hear</span><span class="v">$11,000</span><span class="s">4 submitted</span></div>
+        <div class="kpi"><span class="k">Due in 14 days</span><span class="v">3</span><span class="s">next: Dec 4</span></div>
+      </div>
+
+      <div class="goal">
+        <div class="panel-h"><h4>Season goal: $30,000</h4><span class="mono faint" style="font-size:0.74rem">62% received</span></div>
+        <div class="goal-bar" role="img" aria-label="Received $18,450 of $30,000; $11,000 pending">
+          <span class="rec" style="width:61.5%"></span><span class="pend" style="width:36.7%"></span>
+        </div>
+        <div class="legend"><span class="lr">Received $18,450</span><span class="lp">Pending decisions $11,000</span><span>Goal set by Leads in settings</span></div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-h"><h4>Our sponsors this season</h4><a href="#lists">Grouped by tier</a></div>
+          <div class="tier">
+            <div class="tier-h"><h4>Flagship</h4><span class="range">$5k–9,999</span></div>
+            <div class="spons">
+              <div class="spon"><span class="logo l1">R</span><div class="t"><span class="n">Riverbend Energy</span><span class="d">$6,000 · since 2024</span><div class="ticks"><span class="tick done">Thanked</span><span class="tick todo">Logo on robot</span></div></div></div>
+            </div>
+          </div>
+          <div class="tier">
+            <div class="tier-h"><h4>Captain</h4><span class="range">$2k–4,999</span></div>
+            <div class="spons">
+              <div class="spon"><span class="logo l2">I</span><div class="t"><span class="n">Ironclad Fabrication</span><span class="d">$2,500 + CNC time</span><div class="ticks"><span class="tick done">Thanked</span><span class="tick done">Website</span></div></div></div>
+              <div class="spon"><span class="logo l3">L</span><div class="t"><span class="n">Lakeshore Credit Union</span><span class="d">$2,000 · new</span><div class="ticks"><span class="tick todo">Thank-you due Dec 6</span></div></div></div>
+            </div>
+          </div>
+          <div class="tier">
+            <div class="tier-h"><h4>First Mate &amp; Crew</h4><span class="range">$100–1,999</span></div>
+            <div class="spons">
+              <div class="spon"><span class="logo l4">N</span><div class="t"><span class="n">Northside Rotary</span><span class="d">$1,000</span></div></div>
+              <div class="spon"><span class="logo l5">B</span><div class="t"><span class="n">Bayou Print Co.</span><span class="d">In-kind · shirts</span></div></div>
+              <div class="spon"><span class="logo l6">+4</span><div class="t"><span class="n">4 more Crew sponsors</span><span class="d">Show all</span></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="panel">
+            <div class="panel-h"><h4>Grants received</h4><a href="#lists">This season</a></div>
+            <div class="repeat-wrap"><table class="mini">
+              <thead><tr><th>Grant</th><th class="r">Amount</th><th>Report</th></tr></thead>
+              <tbody>
+                <tr><td>Delta STEM Fund<br><span class="faint" style="font-size:0.74rem">Robotics Access Grant</span></td><td class="r num">$3,000</td><td><span class="due near">Jun 15</span></td></tr>
+                <tr><td>State Workforce Board<br><span class="faint" style="font-size:0.74rem">Youth Tech Mini-Grant</span></td><td class="r num">$2,500</td><td><span class="due">None</span></td></tr>
+                <tr><td>FIRST Rookie-to-Veteran<br><span class="faint" style="font-size:0.74rem">Registration help</span></td><td class="r num">$1,450</td><td><span class="due">None</span></td></tr>
+              </tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h4>Coming up</h4><a href="#lists">Next 30 days</a></div>
+            <ul class="list-plain">
+              <li><span class="when due soon">Dec 4</span><span class="grow">Harbor Foundation · application due</span><span class="avatars"><span class="av a1">MK</span><span class="av a2">JT</span></span></li>
+              <li><span class="when due near">Dec 6</span><span class="grow">Thank-you to Lakeshore CU</span><span class="avatars"><span class="av a3">AL</span></span></li>
+              <li><span class="when due">Dec 12</span><span class="grow">Ironclad · renewal letter draft</span><span class="avatars"><span class="av a4">RP</span></span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+  <p class="frame-caption">The tier groups reuse the public site's tiers from <code>lib/sponsor-tiers.ts</code> (Admiral, Flagship, Captain, First Mate, Crew), so a sponsor lands in the same tier here as on the website. The small tags under each sponsor come from that award's obligations and form the thank-you queue.</p>
+</section>
+
+<!-- ============ LISTS ============ -->
+<section id="lists">
+  <div class="sec-head"><span class="eyebrow">3 · List views</span><h2>Blocks or Explorer, one toggle</h2>
+    <p class="prose muted">Both views show the same opportunities with the same filters. The toggle, the filters and the sort live in the page address (<code>?view=table&amp;sort=due</code>), so a filtered list can be bookmarked or sent to someone. Each person's last view and collapsed groups are remembered. Try the toggle, the group headers and the column headers below.</p></div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url" id="list-url">team9181.org/portal/sponsors/items?view=blocks</span></div>
+    <div class="frame-body"><div class="frame-inner">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" id="v-blocks" aria-pressed="true">Blocks</button>
+          <button type="button" id="v-table" aria-pressed="false">Explorer</button>
+        </div>
+        <input class="input" id="list-search" type="search" placeholder="Search funders, titles, tags" aria-label="Search" style="flex:1 1 200px">
+        <select class="input" aria-label="Season" id="list-season"><option>This season</option><option>All seasons</option><option>2025–26</option></select>
+        <select class="input" aria-label="Kind" id="list-kind"><option>All kinds</option><option>Grants</option><option>Sponsorships</option><option>In-kind</option></select>
+        <label class="toggle on" style="font-size:0.8rem"><span class="sw"></span>Only mine</label>
+        <button class="btn primary" type="button">+ New</button>
+      </div>
+
+      <!-- Blocks view -->
+      <div id="blocks-view" class="stack">
+        <details class="group" open>
+          <summary><span class="caret">›</span><span class="stripe" style="background:var(--info)"></span><h4>In progress</h4><span class="count">3</span><span class="sum">$9,500 asked</span></summary>
+          <div class="rows rows-wrap">
+            <div class="row"><span class="logo l2">H</span><div class="title"><b>Harbor Foundation: Community STEM Grant</b><span>Harbor Foundation</span></div><span class="chip grant">Grant</span><span class="st progress">Drafting</span><span class="due soon">Dec 4 · 5d</span><div class="prog"><div class="bar" style="flex:1"><i style="width:60%"></i></div><span class="pct">60%</span><span class="avatars"><span class="av a1">MK</span><span class="av a2">JT</span></span></div><span class="amt">$5,000</span></div>
+            <div class="row"><span class="logo l2">I</span><div class="title"><b>Ironclad Fabrication: 2027 renewal</b><span>Ironclad Fabrication · <span class="recur">↻ yearly</span></span></div><span class="chip sponsor">Sponsor</span><span class="st progress">Drafting</span><span class="due near">Dec 12 · 13d</span><div class="prog"><div class="bar" style="flex:1"><i style="width:25%"></i></div><span class="pct">25%</span><span class="avatars"><span class="av a4">RP</span></span></div><span class="amt">$2,500</span></div>
+            <div class="row"><span class="logo l1">S</span><div class="title"><b>Southern Grid Co.: Tool sponsorship</b><span>Southern Grid Co.</span></div><span class="chip sponsor">Sponsor</span><span class="st progress">Internal review</span><span class="due">Jan 9 · 41d</span><div class="prog"><div class="bar" style="flex:1"><i style="width:85%"></i></div><span class="pct">85%</span><span class="avatars"><span class="av a3">AL</span><span class="av a5">DV</span></span></div><span class="amt">$2,000</span></div>
+          </div>
+        </details>
+        <details class="group" open>
+          <summary><span class="caret">›</span><span class="stripe" style="background:var(--warn)"></span><h4>Waiting to hear</h4><span class="count">2</span><span class="sum">$11,000 asked</span></summary>
+          <div class="rows rows-wrap">
+            <div class="row"><span class="logo l3">G</span><div class="title"><b>Gulf Coast Fund: Equipment grant</b><span>Gulf Coast Community Fund · <span class="recur">↻ yearly</span></span></div><span class="chip grant">Grant</span><span class="st waiting">Submitted</span><span class="due">Decision ~Jan 15</span><div class="prog"><div class="bar ok" style="flex:1"><i style="width:100%"></i></div><span class="pct">100%</span><span class="avatars"><span class="av a1">MK</span></span></div><span class="amt">$8,000</span></div>
+            <div class="row"><span class="logo l4">P</span><div class="title"><b>Pelican Bank: Youth sponsorship</b><span>Pelican Bank</span></div><span class="chip sponsor">Sponsor</span><span class="st waiting">Submitted</span><span class="due">Follow up Dec 15</span><div class="prog"><div class="bar ok" style="flex:1"><i style="width:100%"></i></div><span class="pct">100%</span><span class="avatars"><span class="av a2">JT</span></span></div><span class="amt">$3,000</span></div>
+          </div>
+        </details>
+        <details class="group">
+          <summary><span class="caret">›</span><span class="stripe" style="background:var(--idle)"></span><h4>Pipeline</h4><span class="count">6</span><span class="sum">2 suggested by students</span></summary>
+          <div class="rows rows-wrap"><div class="row"><span class="logo l6">?</span><div class="title"><b>Collapsed groups load their rows when opened</b><span>Six prospects in this group</span></div><span></span><span></span><span></span><span></span><span></span></div></div>
+        </details>
+        <details class="group">
+          <summary><span class="caret">›</span><span class="stripe" style="background:var(--ok)"></span><h4>Won</h4><span class="count">7</span><span class="sum">$18,450 received · 3 obligations open</span></summary>
+          <div class="rows rows-wrap"><div class="row"><span class="logo l6">✓</span><div class="title"><b>Awarded this season</b><span>Riverbend, Delta STEM, Lakeshore CU and 4 more</span></div><span></span><span></span><span></span><span></span><span></span></div></div>
+        </details>
+        <details class="group">
+          <summary><span class="caret">›</span><span class="stripe" style="background:var(--faint)"></span><h4>Closed</h4><span class="count">4</span><span class="sum">2 declined · 2 not pursued</span></summary>
+          <div class="rows rows-wrap"><div class="row"><span class="logo l6">–</span><div class="title"><b>Closed this season</b><span>Retros written for 3 of 4</span></div><span></span><span></span><span></span><span></span><span></span></div></div>
+        </details>
+      </div>
+
+      <!-- Explorer view -->
+      <div id="table-view" class="stack" hidden>
+        <div class="toolbar">
+          <div class="saved" aria-label="Saved views">
+            <span class="chip on">All</span><span class="chip">Mine</span><span class="chip">Due in 30 days</span><span class="chip">Recurring, not started</span><span class="chip">Needs a retro</span><span class="chip">+ Save view</span>
+          </div>
+          <span class="spacer"></span>
+          <button class="btn ghost" type="button">Columns</button>
+          <button class="btn ghost" type="button">Export CSV</button>
+        </div>
+        <div class="xtable-wrap">
+          <table class="xtable" id="xtable">
+            <thead><tr>
+              <th data-k="name" aria-sort="none"><button class="sort" type="button">Opportunity <span class="arrow">↕</span></button></th>
+              <th data-k="kind" aria-sort="none"><button class="sort" type="button">Kind <span class="arrow">↕</span></button><span class="flt on" title="Filtered">▼</span></th>
+              <th data-k="status" aria-sort="none"><button class="sort" type="button">Status <span class="arrow">↕</span></button></th>
+              <th data-k="due" aria-sort="ascending"><button class="sort" type="button">Next due <span class="arrow">↑</span></button></th>
+              <th data-k="ask" data-num="1" aria-sort="none"><button class="sort" type="button">Asked <span class="arrow">↕</span></button></th>
+              <th data-k="won" data-num="1" aria-sort="none"><button class="sort" type="button">Awarded <span class="arrow">↕</span></button></th>
+              <th data-k="prog" data-num="1" aria-sort="none"><button class="sort" type="button">Progress <span class="arrow">↕</span></button></th>
+              <th data-k="who" aria-sort="none"><button class="sort" type="button">Assigned <span class="arrow">↕</span></button></th>
+              <th data-k="rec" aria-sort="none"><button class="sort" type="button">Recurs <span class="arrow">↕</span></button></th>
+              <th data-k="season" aria-sort="none"><button class="sort" type="button">Season <span class="arrow">↕</span></button></th>
+            </tr></thead>
+            <tbody>
+              <tr data-name="Harbor Foundation" data-kind="Grant" data-status="2" data-due="2026-12-04" data-ask="5000" data-won="0" data-prog="60" data-who="MK" data-rec="One-time" data-season="2026–27"><td><b>Harbor Foundation</b> · Community STEM</td><td><span class="chip grant">Grant</span></td><td><span class="st progress">Drafting</span></td><td><span class="due soon">Dec 4</span></td><td class="r">$5,000</td><td class="r faint">–</td><td><div class="prog"><div class="bar" style="width:70px"><i style="width:60%"></i></div><span class="pct">60%</span></div></td><td><span class="avatars"><span class="av a1">MK</span><span class="av a2">JT</span></span></td><td>One-time</td><td>2026–27</td></tr>
+              <tr data-name="Ironclad Fabrication" data-kind="Sponsor" data-status="2" data-due="2026-12-12" data-ask="2500" data-won="0" data-prog="25" data-who="RP" data-rec="Yearly" data-season="2026–27"><td><b>Ironclad Fabrication</b> · 2027 renewal</td><td><span class="chip sponsor">Sponsor</span></td><td><span class="st progress">Drafting</span></td><td><span class="due near">Dec 12</span></td><td class="r">$2,500</td><td class="r faint">–</td><td><div class="prog"><div class="bar" style="width:70px"><i style="width:25%"></i></div><span class="pct">25%</span></div></td><td><span class="avatars"><span class="av a4">RP</span></span></td><td><span class="recur">↻ Yearly</span></td><td>2026–27</td></tr>
+              <tr data-name="Pelican Bank" data-kind="Sponsor" data-status="3" data-due="2026-12-15" data-ask="3000" data-won="0" data-prog="100" data-who="JT" data-rec="One-time" data-season="2026–27"><td><b>Pelican Bank</b> · Youth sponsorship</td><td><span class="chip sponsor">Sponsor</span></td><td><span class="st waiting">Submitted</span></td><td><span class="due">Dec 15</span></td><td class="r">$3,000</td><td class="r faint">–</td><td><div class="prog"><div class="bar ok" style="width:70px"><i style="width:100%"></i></div><span class="pct">100%</span></div></td><td><span class="avatars"><span class="av a2">JT</span></span></td><td>One-time</td><td>2026–27</td></tr>
+              <tr data-name="Southern Grid Co." data-kind="Sponsor" data-status="2" data-due="2027-01-09" data-ask="2000" data-won="0" data-prog="85" data-who="AL" data-rec="One-time" data-season="2026–27"><td><b>Southern Grid Co.</b> · Tool sponsorship</td><td><span class="chip sponsor">Sponsor</span></td><td><span class="st progress">Internal review</span></td><td><span class="due">Jan 9</span></td><td class="r">$2,000</td><td class="r faint">–</td><td><div class="prog"><div class="bar" style="width:70px"><i style="width:85%"></i></div><span class="pct">85%</span></div></td><td><span class="avatars"><span class="av a3">AL</span><span class="av a5">DV</span></span></td><td>One-time</td><td>2026–27</td></tr>
+              <tr data-name="Gulf Coast Community Fund" data-kind="Grant" data-status="3" data-due="2027-01-15" data-ask="8000" data-won="0" data-prog="100" data-who="MK" data-rec="Yearly" data-season="2026–27"><td><b>Gulf Coast Community Fund</b> · Equipment</td><td><span class="chip grant">Grant</span></td><td><span class="st waiting">Submitted</span></td><td><span class="due">Jan 15</span></td><td class="r">$8,000</td><td class="r faint">–</td><td><div class="prog"><div class="bar ok" style="width:70px"><i style="width:100%"></i></div><span class="pct">100%</span></div></td><td><span class="avatars"><span class="av a1">MK</span></span></td><td><span class="recur">↻ Yearly</span></td><td>2026–27</td></tr>
+              <tr data-name="Delta STEM Fund" data-kind="Grant" data-status="4" data-due="2027-06-15" data-ask="3000" data-won="3000" data-prog="100" data-who="AL" data-rec="Yearly" data-season="2026–27"><td><b>Delta STEM Fund</b> · Robotics Access</td><td><span class="chip grant">Grant</span></td><td><span class="st won">Reporting due</span></td><td><span class="due">Jun 15</span></td><td class="r">$3,000</td><td class="r">$3,000</td><td><div class="prog"><div class="bar ok" style="width:70px"><i style="width:100%"></i></div><span class="pct">100%</span></div></td><td><span class="avatars"><span class="av a3">AL</span></span></td><td><span class="recur">↻ Yearly</span></td><td>2026–27</td></tr>
+              <tr data-name="Riverbend Energy" data-kind="Sponsor" data-status="4" data-due="2027-02-01" data-ask="6000" data-won="6000" data-prog="100" data-who="DV" data-rec="Yearly" data-season="2026–27"><td><b>Riverbend Energy</b> · Flagship sponsor</td><td><span class="chip sponsor">Sponsor</span></td><td><span class="st won">Awarded</span></td><td><span class="due">Feb 1</span></td><td class="r">$6,000</td><td class="r">$6,000</td><td><div class="prog"><div class="bar ok" style="width:70px"><i style="width:100%"></i></div><span class="pct">100%</span></div></td><td><span class="avatars"><span class="av a5">DV</span></span></td><td><span class="recur">↻ Yearly</span></td><td>2026–27</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="grid-2">
+          <div class="filter-pop" aria-label="Column filter example">
+            <b style="font-size:0.84rem">Filter: Kind</b>
+            <label><input type="checkbox" checked> Grant</label>
+            <label><input type="checkbox" checked> Sponsorship</label>
+            <label><input type="checkbox"> In-kind</label>
+            <label><input type="checkbox"> Matching gift</label>
+            <div class="inline"><button class="btn" type="button">Clear</button><button class="btn primary" type="button">Apply</button></div>
+          </div>
+          <div class="stack" style="font-size:0.86rem">
+            <p><b>Column filters by type.</b> Text columns get "contains". Choice columns (Kind, Status, Season, Recurs, Assigned) get checkboxes like the one shown. Dates get a range plus quick picks (overdue, next 7 / 30 days). Money and Progress get min and max.</p>
+            <p><b>Columns menu</b> adds hidden columns: Funder type, Priority, Categories, Opens, Decision date, Funds received, Owner, Last activity, Retro written.</p>
+            <p><b>Saved views</b> are per person. Leads can mark a saved view as shared so it shows for everyone.</p>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ FLOW ============ -->
+<section id="flow">
+  <div class="sec-head"><span class="eyebrow">4 · Flow page</span><h2>One page per opportunity</h2>
+    <p class="prose muted">Clicking any row opens the opportunity. The stepper across the top shows where it is in the flow and is also how status changes: clicking the next step moves it forward (with a prompt for anything that step needs, such as a submission record). The tabs hold the work. The sidebar keeps the key facts in view.</p></div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">team9181.org/portal/sponsors/items/harbor-foundation-2026-27</span></div>
+    <div class="frame-body"><div class="frame-inner">
+      <div class="flow-head">
+        <span class="logo l2" style="width:52px;height:52px;font-size:1.3rem">H</span>
+        <div class="t">
+          <span class="eyebrow">Grant · 2026–27 · Harbor Foundation</span>
+          <h3>Community STEM Grant</h3>
+          <div class="inline" style="font-size:0.8rem"><span class="st progress">Drafting</span><span class="due soon">Application due Dec 4, 5:00 PM CT · 5 days</span><span class="faint">Applied before: 2025–26 (declined)</span></div>
+        </div>
+        <div class="inline"><button class="btn" type="button">Watch</button><button class="btn" type="button">Record submission</button></div>
+      </div>
+      <div class="stepper" aria-label="Flow steps">
+        <div class="step done"><span class="n">Step 1</span><span class="l">Research</span></div>
+        <div class="step done"><span class="n">Step 2</span><span class="l">Plan</span></div>
+        <div class="step cur"><span class="n">Step 3</span><span class="l">Draft</span></div>
+        <div class="step"><span class="n">Step 4</span><span class="l">Review</span></div>
+        <div class="step"><span class="n">Step 5</span><span class="l">Submit</span></div>
+        <div class="step"><span class="n">Step 6</span><span class="l">Decision</span></div>
+        <div class="step"><span class="n">Step 7</span><span class="l">Follow-up</span></div>
+        <div class="step"><span class="n">Step 8</span><span class="l">Retro</span></div>
+      </div>
+
+      <div class="flow-grid">
+        <div style="min-width:0">
+          <div class="tabs" role="tablist" aria-label="Opportunity sections">
+            <button role="tab" aria-selected="true" data-tab="work" type="button">Work</button>
+            <button role="tab" aria-selected="false" data-tab="files" type="button">Files</button>
+            <button role="tab" aria-selected="false" data-tab="subs" type="button">Submissions</button>
+            <button role="tab" aria-selected="false" data-tab="about" type="button">About</button>
+            <button role="tab" aria-selected="false" data-tab="after" type="button">After award</button>
+            <button role="tab" aria-selected="false" data-tab="retro" type="button">Retro</button>
+            <button role="tab" aria-selected="false" data-tab="act" type="button">Activity</button>
+          </div>
+
+          <div class="tabpanel" data-panel="work">
+            <div class="tip"><b>Tip from last year's team (2025–26 retro)</b>They told us our budget was vague. List each purchase with a price and a link, and include a photo of students using the tools.</div>
+            <div class="panel">
+              <div class="panel-h"><h4>Checklist · 3 of 5 done</h4><a href="#capture">Edit steps</a></div>
+              <ul class="check">
+                <li class="done"><span class="box">✓</span><span class="lbl">Confirm eligibility (501(c)(3) via school district)</span><span class="who">MK</span></li>
+                <li class="done"><span class="box">✓</span><span class="lbl">Get budget numbers from Finance</span><span class="who">DV</span></li>
+                <li class="done"><span class="box">✓</span><span class="lbl">Collect 3 outreach photos</span><span class="who">JT</span></li>
+                <li><span class="box"></span><span class="lbl">Answer the 4 application questions</span><span class="who">MK · Dec 2</span></li>
+                <li><span class="box"></span><span class="lbl">Mentor review</span><span class="who">AL · Dec 3</span></li>
+              </ul>
+            </div>
+            <div class="qa">
+              <div class="inline" style="justify-content:space-between"><span class="p">Q2. Describe how this funding will serve students in your community.</span><span class="chip grant">Draft</span></div>
+              <div class="meta"><span>Limit: 250 words</span><span>·</span><span>Reused from Gulf Coast 2026 (edited)</span><span>·</span><span>Last edit MK, 2h ago</span></div>
+              <div class="field"><textarea id="m-qa2" aria-label="Answer" rows="4">The Platy Pirates are a community FRC team open to every high-school student in the district, with no tryouts and no fees. This grant would pay for a second set of hand tools and a drill press so that our 31 students can work at two build stations at once…</textarea><span class="counter">212 / 250 words</span></div>
+            </div>
+            <button class="btn" type="button" style="align-self:flex-start">+ Add a question from the form</button>
+          </div>
+
+          <div class="tabpanel" data-panel="files" hidden>
+            <div class="drop">Drop files here or <u>browse</u> · PDF, Word, Excel, images up to 25 MB<br><span class="faint">Choose a tag on upload: Draft, Supporting, Submitted, Award letter, Report, Receipt, Photo</span></div>
+            <ul class="files">
+              <li><span class="ext">DOCX</span><span class="n"><b>Harbor narrative v3.docx</b><span>Draft · v3 of 3 · MK · Nov 28</span></span><span class="mono faint" style="font-size:0.72rem">Versions</span></li>
+              <li><span class="ext">XLSX</span><span class="n"><b>Tool budget 2026-27.xlsx</b><span>Supporting · DV · Nov 24</span></span><span class="mono faint" style="font-size:0.72rem">Open</span></li>
+              <li><span class="ext">PDF</span><span class="n"><b>District 501c3 letter.pdf</b><span>Supporting · from funder library · reused 4 times</span></span><span class="mono faint" style="font-size:0.72rem">Open</span></li>
+            </ul>
+          </div>
+          <div class="tabpanel" data-panel="subs" hidden><p class="muted" style="font-size:0.86rem">Nothing submitted for this season yet. See <a href="#history">Submission history</a> for how this tab looks after a submittal.</p></div>
+          <div class="tabpanel" data-panel="about" hidden><p class="muted" style="font-size:0.86rem">The structured fields: basics, eligibility, amounts, dates, restrictions. Mocked field by field in <a href="#capture">Capture fields</a>.</p></div>
+          <div class="tabpanel" data-panel="after" hidden><p class="muted" style="font-size:0.86rem">Decision, award amount, funds received, and obligations (thank-you, logo, report). Unlocks at the Decision step. See <a href="#capture">Capture fields F and G</a>.</p></div>
+          <div class="tabpanel" data-panel="retro" hidden><p class="muted" style="font-size:0.86rem">The look-back form. Appears at the Decision step and nags the owner until it's filled. See <a href="#capture">Capture field H</a>.</p></div>
+          <div class="tabpanel" data-panel="act" hidden>
+            <ul class="timeline">
+              <li><span class="when">Nov 28, 9:14 PM</span><span class="what"><b>MK</b> uploaded Harbor narrative v3.docx</span></li>
+              <li><span class="when">Nov 27, 7:02 PM</span><span class="what"><b>AL</b> commented: "Q3 needs a number for students reached."</span></li>
+              <li><span class="when">Nov 20, 6:40 PM</span><span class="what"><b>DV</b> moved it from Planning to Drafting</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <aside class="stack">
+          <div class="panel">
+            <h4>Key facts</h4>
+            <div class="facts">
+              <div><span class="k">Asking</span><span class="v num">$5,000</span></div>
+              <div><span class="k">Range offered</span><span class="v num">$1k–$7.5k</span></div>
+              <div><span class="k">Opens</span><span class="v">Oct 15</span></div>
+              <div><span class="k">Due</span><span class="v"><span class="due soon">Dec 4, 5 PM</span></span></div>
+              <div><span class="k">Decision</span><span class="v">~Feb 1</span></div>
+              <div><span class="k">Recurring</span><span class="v">No</span></div>
+              <div><span class="k">Apply at</span><span class="v"><a href="#flow">harborfdn.org/apply</a></span></div>
+              <div><span class="k">Login</span><span class="v">team@ account</span></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h4>Team</h4><a href="#flow">Assign</a></div>
+            <div class="prog"><div class="bar" style="flex:1"><i style="width:60%"></i></div><span class="pct">60%</span></div>
+            <ul class="list-plain">
+              <li><span class="av a1" style="margin:0">MK</span><span class="grow">Maya K. · Owner, writer</span><span class="mono faint" style="font-size:0.7rem">2/3</span></li>
+              <li><span class="av a2" style="margin:0">JT</span><span class="grow">Jordan T. · Photos</span><span class="mono faint" style="font-size:0.7rem">1/1</span></li>
+              <li><span class="av a3" style="margin:0">AL</span><span class="grow">Mentor A. L. · Reviewer</span><span class="mono faint" style="font-size:0.7rem">0/1</span></li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h4>Funder</h4>
+            <p style="font-size:0.84rem">Harbor Foundation · Private foundation. Relationship owner: D. V. <a href="#data">Open funder page</a> for contacts and every past ask.</p>
+          </div>
+        </aside>
+      </div>
+    </div></div>
+  </div>
+  <div class="grid-2">
+    <div class="stack prose" style="font-size:0.92rem">
+      <h3>How progress is calculated</h3>
+      <p>The progress bar is the share of checklist steps done. Each kind starts from a checklist template that Leads edit (for example, Grant: eligibility, budget, photos, answers, review, submit). Steps can be added or removed per opportunity, and each step can be assigned to a person, which is where the per-person "2/3" in the Team box comes from.</p>
+      <p>The owner can override the bar with a slider when the checklist doesn't fit. An override shows a small "set by hand" marker so nobody mistakes it for computed progress.</p>
+    </div>
+    <div class="stack prose" style="font-size:0.92rem">
+      <h3>Dates feed the Team Calendar</h3>
+      <p>Each date row on an opportunity has an "On team calendar" switch. When it's on, the app creates a calendar event (category "Grants", visible to the people who can see this opportunity) and keeps it in sync. Reminders then come from the calendar's existing email and Google push, so this app doesn't need its own reminder system in v1.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CAPTURE ============ -->
+<section id="capture">
+  <div class="sec-head"><span class="eyebrow">5 · Capture fields</span><h2>What we record, and who sees it</h2>
+    <p class="prose muted">Eight input areas, A to H. Each has a mockup of the form, then the field-by-field spec. "Who sees" and "Who edits" use the permission names from <a href="#permissions">section 7</a>. "Editors" means anyone assigned to the opportunity plus anyone with <code>edit_any</code>. Fields with a lock tag are hidden from people who lack that permission.</p></div>
+
+  <!-- A Funder -->
+  <div class="form-card">
+    <header><span class="eyebrow">A · Funder profile</span><h3>The organization, kept across years</h3><span class="who-line">Lives on the funder page, shared by every opportunity with that funder. Edited by <code>manage_funders</code> and the relationship owner.</span></header>
+    <div class="fgrid">
+      <div class="field"><label for="fa1">Organization name <span class="req">*</span></label><input id="fa1" value="Harbor Foundation"></div>
+      <div class="field"><label for="fa2">Funder type <span class="req">*</span></label><select id="fa2"><option>Private foundation</option><option>Company</option><option>Corporate foundation</option><option>Government agency</option><option>School or district</option><option>FIRST or program</option><option>Community group (Rotary, Lions…)</option><option>Individual donor</option></select></div>
+      <div class="field"><label for="fa3">Website</label><input id="fa3" value="https://harborfdn.org"></div>
+      <div class="field"><label for="fa4">Relationship owner</label><select id="fa4"><option>D. V. (Lead)</option></select><span class="hint">The mentor or Lead who keeps in touch year to year.</span></div>
+      <div class="field wide"><label for="fa5">What they care about</label><textarea id="fa5" rows="2">Youth STEM in Harbor and Bayou counties. Prefer equipment over travel. Love photos of students working.</textarea><span class="hint">Their giving focus, in plain words. Next year's writers read this first.</span></div>
+      <div class="field"><label for="fa6">How we're connected</label><input id="fa6" value="Parent of a 2025 student works in their grants office"></div>
+      <div class="field"><label for="fa7">Restrictions</label><input id="fa7" value="Two counties only · no food or travel"></div>
+      <div class="field wide"><span class="lab">Contacts <span class="lock">view_contacts</span></span>
+        <div class="repeat-wrap"><div class="repeat" style="min-width:600px">
+          <div class="rr h" style="grid-template-columns:1.2fr 1fr 1.4fr 1fr 70px"><span>Name</span><span>Title</span><span>Email</span><span>Phone</span><span>Primary</span></div>
+          <div class="rr" style="grid-template-columns:1.2fr 1fr 1.4fr 1fr 70px"><span>Pat Moreno</span><span>Program officer</span><span class="mono" style="font-size:0.76rem">pat@harborfdn.org</span><span class="mono" style="font-size:0.76rem">555-0142</span><span>●</span></div>
+          <div class="rr" style="grid-template-columns:1fr"><span class="faint">+ Add contact</span></div>
+        </div></div>
+      </div>
+      <div class="field wide"><span class="lab">Website listing</span>
+        <div class="inline"><span class="toggle on"><span class="sw"></span>Show on public Sponsors page</span><select class="input" aria-label="Tier" id="fa8"><option>Auto from this season's award</option><option>Admiral</option><option>Flagship</option><option>Captain</option></select><span class="toggle"><span class="sw"></span>Logo uploaded</span></div>
+        <span class="hint">v1.2: drives the public Sponsors page instead of the hand-edited list. See Q4.</span>
+      </div>
+    </div>
+  </div>
+  <details class="spec-d"><summary>Field spec · A · Funder profile</summary>
+  <div class="spec-wrap"><table class="spec">
+    <thead><tr><th>Field</th><th>Type</th><th>Hint shown</th><th>Who sees</th><th>Who edits</th></tr></thead>
+    <tbody>
+      <tr><td>Organization name</td><td class="t">text, required, unique</td><td>–</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>Funder type</td><td class="t">select</td><td>–</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>Website</td><td class="t">url</td><td>–</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>Logo</td><td class="t">image upload</td><td>Square or wide, transparent PNG or SVG works best</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>Relationship owner</td><td class="t">member picker</td><td>The person who keeps in touch year to year</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>What they care about</td><td class="t">textarea</td><td>Their giving focus, in plain words</td><td class="w">view</td><td class="w">manage_funders, owner</td></tr>
+      <tr><td>How we're connected</td><td class="t">text</td><td>Who introduced us, any family link</td><td class="w">view</td><td class="w">manage_funders, owner</td></tr>
+      <tr><td>Restrictions</td><td class="t">text</td><td>Geography, what they won't fund</td><td class="w">view</td><td class="w">manage_funders, owner</td></tr>
+      <tr><td>Contacts (repeating)</td><td class="t">name, title, email, phone, preferred channel, notes, primary</td><td>–</td><td class="w">view_contacts</td><td class="w">manage_funders, owner</td></tr>
+      <tr><td>Matching gift program</td><td class="t">toggle + notes</td><td>Do employees get donations or volunteer hours matched?</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>Website listing</td><td class="t">toggle + tier + display name</td><td>–</td><td class="w">view</td><td class="w">manage_funders</td></tr>
+      <tr><td>Private notes</td><td class="t">textarea</td><td>Things not for students, e.g. sensitive history</td><td class="w">view_confidential</td><td class="w">manage_funders</td></tr>
+    </tbody>
+  </table></div></details>
+
+  <!-- B Basics -->
+  <div class="form-card">
+    <header><span class="eyebrow">B · Opportunity basics</span><h3>This season's ask</h3><span class="who-line">The About tab. Editors change it. Created through "+ New" or by rolling over last season's record.</span></header>
+    <div class="fgrid">
+      <div class="field"><label for="fb1">Funder <span class="req">*</span></label><select id="fb1"><option>Harbor Foundation</option><option>+ New funder…</option></select></div>
+      <div class="field"><label for="fb2">Title <span class="req">*</span></label><input id="fb2" value="Community STEM Grant"><span class="hint">The funder's own name for the program.</span></div>
+      <div class="field"><span class="lab">Kind <span class="req">*</span></span><div class="radio-row"><span class="on">Grant</span><span>Sponsorship</span><span>In-kind</span><span>Matching gift</span></div></div>
+      <div class="field"><label for="fb3">Season</label><select id="fb3"><option>2026–27</option><option>2027–28</option></select></div>
+      <div class="field"><label for="fb4">Where to apply</label><input id="fb4" value="https://harborfdn.org/apply"></div>
+      <div class="field"><label for="fb5">Which account we use</label><input id="fb5" value="team@platypirates.org (Lead Coach 1 has the password)"><span class="hint">Never type a password here. Say who holds it.</span></div>
+      <div class="field wide"><span class="lab">Recurring</span>
+        <div class="inline"><span class="toggle on"><span class="sw"></span>Comes back every season</span><select class="input" aria-label="Cadence" id="fb6"><option>Yearly</option><option>Twice a year</option><option>Rolling (any time)</option></select><span class="faint" style="font-size:0.8rem">Usually opens</span><select class="input" aria-label="Opens month" id="fb7"><option>October</option></select><span class="faint" style="font-size:0.8rem">due</span><select class="input" aria-label="Due month" id="fb8"><option>December</option></select></div>
+        <span class="hint">Recurring records show up in "Recurring, not started" a month before they usually open.</span>
+      </div>
+      <div class="field"><label for="fb9">Amount offered <span class="lock">view_amounts</span></label><div class="inline"><input id="fb9" value="$1,000" style="flex:1"><span>to</span><input id="fb9b" aria-label="Maximum" value="$7,500" style="flex:1"></div></div>
+      <div class="field"><label for="fb10">We're asking for <span class="lock">view_amounts</span></label><input id="fb10" value="$5,000"></div>
+      <div class="field"><label for="fb11">What it pays for</label><input id="fb11" value="Tools, Parts"><span class="hint">Tags: Registration, Travel, Parts, Tools, Outreach, Team gear, General.</span></div>
+      <div class="field"><label for="fb12">Priority</label><select id="fb12"><option>High</option><option>Medium</option><option>Low</option></select></div>
+      <div class="field wide"><label for="fb13">Eligibility notes</label><textarea id="fb13" rows="2">Must be a 501(c)(3) or school. We apply through the district as fiscal sponsor. Two-county rule: we qualify.</textarea></div>
+      <div class="field wide"><span class="lab">Who can see this opportunity</span><div class="inline"><span class="toggle"><span class="sw"></span>Confidential</span><span class="hint">On: only people assigned and people with view_confidential can open it. Use for sensitive donors.</span></div></div>
+    </div>
+  </div>
+  <details class="spec-d"><summary>Field spec · B · Opportunity basics</summary>
+  <div class="spec-wrap"><table class="spec">
+    <thead><tr><th>Field</th><th>Type</th><th>Hint shown</th><th>Who sees</th><th>Who edits</th></tr></thead>
+    <tbody>
+      <tr><td>Funder</td><td class="t">funder picker, required</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Title</td><td class="t">text, required</td><td>The funder's own name for the program</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Kind</td><td class="t">grant · sponsorship · in_kind · matching</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Season</td><td class="t">select (from settings)</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Status</td><td class="t">status key (stepper)</td><td>–</td><td class="w">view</td><td class="w">Editors; Won/Closed need record_decision</td></tr>
+      <tr><td>Where to apply</td><td class="t">url</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Which account we use</td><td class="t">text</td><td>Never type a password here</td><td class="w">Editors</td><td class="w">Editors</td></tr>
+      <tr><td>Recurring + cadence + usual months</td><td class="t">toggle, select, 2 × month</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Amount offered (min, max)</td><td class="t">money</td><td>–</td><td class="w">view_amounts</td><td class="w">Editors</td></tr>
+      <tr><td>Asking for</td><td class="t">money</td><td>–</td><td class="w">view_amounts</td><td class="w">Editors</td></tr>
+      <tr><td>What it pays for</td><td class="t">tags (text[])</td><td>Pick all that apply</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Priority</td><td class="t">high · medium · low</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Eligibility notes</td><td class="t">textarea</td><td>How we qualify, fiscal sponsor, rules</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Confidential</td><td class="t">toggle</td><td>Only assigned people and view_confidential</td><td class="w">view</td><td class="w">edit_any</td></tr>
+    </tbody>
+  </table></div></details>
+
+  <!-- C Dates & D Team -->
+  <div class="grid-2">
+    <div class="form-card">
+      <header><span class="eyebrow">C · Dates</span><h3>Every deadline, one list</h3><span class="who-line">Seen by view. Edited by Editors.</span></header>
+      <div class="repeat-wrap"><div class="repeat" style="min-width:420px">
+        <div class="rr h" style="grid-template-columns:1.3fr 1fr 60px 52px"><span>What</span><span>When</span><span>Cal</span><span>Done</span></div>
+        <div class="rr" style="grid-template-columns:1.3fr 1fr 60px 52px"><span>Opens</span><span class="mono" style="font-size:0.76rem">Oct 15</span><span class="faint">–</span><span>✓</span></div>
+        <div class="rr" style="grid-template-columns:1.3fr 1fr 60px 52px"><span>Internal draft due</span><span class="mono" style="font-size:0.76rem">Dec 2</span><span>●</span><span></span></div>
+        <div class="rr" style="grid-template-columns:1.3fr 1fr 60px 52px"><span><b>Application due</b></span><span class="mono" style="font-size:0.76rem">Dec 4 · 5 PM CT</span><span>●</span><span></span></div>
+        <div class="rr" style="grid-template-columns:1.3fr 1fr 60px 52px"><span>Decision expected</span><span class="mono" style="font-size:0.76rem">~Feb 1</span><span class="faint">–</span><span></span></div>
+        <div class="rr" style="grid-template-columns:1fr"><span class="faint">+ Add date · LOI due, Report due, Thank-you due, Site visit, Custom</span></div>
+      </div></div>
+      <p class="faint" style="font-size:0.78rem">The row marked bold is the "Next due" shown in the lists: the earliest date that isn't done. "~" means approximate, set with an "about" checkbox.</p>
+    </div>
+    <div class="form-card">
+      <header><span class="eyebrow">D · Team &amp; progress</span><h3>Who's on it</h3><span class="who-line">Seen by view. Assigning needs assign (or being the owner).</span></header>
+      <div class="repeat-wrap"><div class="repeat" style="min-width:380px">
+        <div class="rr h" style="grid-template-columns:1.4fr 1.2fr 0.6fr"><span>Person</span><span>Role</span><span>Steps</span></div>
+        <div class="rr" style="grid-template-columns:1.4fr 1.2fr 0.6fr"><span>Maya K.</span><span>Owner · Writer</span><span class="mono">2/3</span></div>
+        <div class="rr" style="grid-template-columns:1.4fr 1.2fr 0.6fr"><span>Jordan T.</span><span>Photos &amp; data</span><span class="mono">1/1</span></div>
+        <div class="rr" style="grid-template-columns:1.4fr 1.2fr 0.6fr"><span>A. L. (Mentor)</span><span>Reviewer</span><span class="mono">0/1</span></div>
+        <div class="rr" style="grid-template-columns:1fr"><span class="faint">+ Assign · roles: Owner, Writer, Reviewer, Photos &amp; data, Submitter</span></div>
+      </div></div>
+      <div class="field"><span class="lab">Progress override</span><div class="inline"><span class="toggle"><span class="sw"></span>Set by hand</span><span class="hint">Off: computed from the checklist (60%).</span></div></div>
+    </div>
+  </div>
+
+  <!-- E Application content -->
+  <div class="form-card">
+    <header><span class="eyebrow">E · Application content</span><h3>Questions, answers and pasted write-ups</h3><span class="who-line">The Work tab. Seen by view. Edited by Editors. For forms where we typed answers straight into a website, this is where those answers are kept.</span></header>
+    <div class="qa">
+      <div class="fgrid">
+        <div class="field wide"><label for="fe1">Question, copied from the form</label><input id="fe1" value="Q3. How many students will this project reach, and how will you measure success?"></div>
+        <div class="field"><label for="fe2">Length limit</label><div class="inline"><input id="fe2" value="1,500" style="flex:1"><select class="input" aria-label="Unit" id="fe3"><option>characters</option><option>words</option><option>none</option></select></div></div>
+        <div class="field"><label for="fe4">Stage</label><select id="fe4"><option>Draft</option><option>Ready for review</option><option>Final</option></select></div>
+        <div class="field wide"><label for="fe5">Answer</label><textarea id="fe5" rows="5">Our roster this season is 31 students from four high schools, plus about 400 younger students we meet at library and elementary-school demos. We will measure success three ways: build-hours logged per student in the Attendance app, the number of students who pass shop-tool checkoffs in Training, and…</textarea><span class="counter">368 / 1,500 characters</span><span class="hint">Paste exactly what was (or will be) submitted. Formatting is kept as plain text with line breaks.</span></div>
+        <div class="field wide"><span class="lab">Reuse</span><div class="inline"><button class="btn" type="button">Find a past answer</button><span class="toggle on"><span class="sw"></span>Add to the answer bank when final</span></div><span class="hint">The answer bank is a searchable list of every final answer from every year, tagged by topic (team history, outreach, budget, impact, diversity).</span></div>
+      </div>
+    </div>
+    <p class="faint" style="font-size:0.8rem">Questions are ordered and can be dragged. A whole-form "paste" mode accepts a block of text with Q/A pairs and splits it into rows.</p>
+  </div>
+  <details class="spec-d"><summary>Field spec · C, D, E</summary>
+  <div class="spec-wrap"><table class="spec">
+    <thead><tr><th>Field</th><th>Type</th><th>Hint shown</th><th>Who sees</th><th>Who edits</th></tr></thead>
+    <tbody>
+      <tr><td>Date: what</td><td class="t">opens · loi_due · draft_due · app_due · decision · funds · report_due · thanks_due · site_visit · custom</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Date: when</td><td class="t">date + optional time (CT), "about" flag</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>On team calendar</td><td class="t">toggle → calendar_events row</td><td>Adds it to the Team Calendar with reminders</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Done</td><td class="t">checkbox (who + when stored)</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Assignee + role</td><td class="t">member picker + role select</td><td>–</td><td class="w">view</td><td class="w">assign, owner</td></tr>
+      <tr><td>Checklist step</td><td class="t">text, assignee, due date, done</td><td>–</td><td class="w">view</td><td class="w">Editors (assignee can tick own)</td></tr>
+      <tr><td>Progress override</td><td class="t">toggle + 0–100 slider</td><td>Off: computed from the checklist</td><td class="w">view</td><td class="w">owner, edit_any</td></tr>
+      <tr><td>Question</td><td class="t">text</td><td>Copy it exactly from the form</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Length limit</td><td class="t">number + chars/words/none</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Answer</td><td class="t">long text with live counter</td><td>Paste exactly what was submitted</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Stage</td><td class="t">draft · review · final</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Answer bank + topic tags</td><td class="t">toggle + tags</td><td>Lets future teams search and reuse it</td><td class="w">view</td><td class="w">Editors</td></tr>
+    </tbody>
+  </table></div></details>
+
+  <!-- F Submission -->
+  <div class="form-card">
+    <header><span class="eyebrow">F · Record a submission</span><h3>What we actually sent</h3><span class="who-line">Opens from "Record submission" or the Submit step. Anyone assigned can record one. Saved submissions are locked; a correction is added as a note, never an edit.</span></header>
+    <div class="fgrid">
+      <div class="field"><label for="ff1">Submitted on <span class="req">*</span></label><input id="ff1" value="Dec 3, 2026 · 8:41 PM CT"></div>
+      <div class="field"><label for="ff2">Submitted by</label><select id="ff2"><option>Maya K.</option></select></div>
+      <div class="field"><label for="ff3">How</label><select id="ff3"><option>Online form</option><option>Email</option><option>Mail</option><option>In person</option><option>Other</option></select></div>
+      <div class="field"><label for="ff4">Confirmation number or reference</label><input id="ff4" value="HF-2026-00813"><span class="hint">From the confirmation email or page.</span></div>
+      <div class="field"><label for="ff5">Amount requested <span class="lock">view_amounts</span></label><input id="ff5" value="$5,000"></div>
+      <div class="field"><label for="ff6">Round</label><select id="ff6"><option>Full application</option><option>Letter of intent</option><option>Revision / resubmission</option><option>Final report</option></select></div>
+      <div class="field wide"><span class="lab">Files sent</span><div class="inline" style="font-size:0.84rem"><label class="toggle"><input type="checkbox" checked id="ff7"> Harbor narrative v3.docx</label><label class="toggle"><input type="checkbox" checked id="ff8"> Tool budget 2026-27.xlsx</label><label class="toggle"><input type="checkbox" checked id="ff9"> District 501c3 letter.pdf</label><button class="btn" type="button">+ Upload confirmation PDF</button></div><span class="hint">Ticked files are copied into this submission and tagged Submitted. Drafts stay where they are.</span></div>
+      <div class="field wide"><span class="lab">Answers sent</span><div class="inline" style="font-size:0.84rem"><span class="toggle on"><span class="sw"></span>Snapshot all 4 answers from the Work tab</span></div><span class="hint">Saves a frozen copy of each question and answer exactly as it stands now.</span></div>
+      <div class="field wide"><label for="ff10">Notes</label><textarea id="ff10" rows="2">Portal cut off Q4 at 1,200 characters even though the guide said 1,500. Trimmed the last paragraph.</textarea></div>
+    </div>
+  </div>
+
+  <!-- G Decision & obligations -->
+  <div class="form-card">
+    <header><span class="eyebrow">G · Decision, award and what we owe</span><h3>After they answer</h3><span class="who-line">The After award tab. Recording a decision needs record_decision (Leads, Finance and Business mentors by default).</span></header>
+    <div class="fgrid">
+      <div class="field"><span class="lab">Decision</span><div class="radio-row"><span class="on">Awarded</span><span>Partly</span><span>Declined</span><span>Waitlisted</span><span>Withdrawn</span></div></div>
+      <div class="field"><label for="fg1">Decision date</label><input id="fg1" value="Jan 28, 2027"></div>
+      <div class="field"><label for="fg2">Amount awarded <span class="lock">view_amounts</span></label><input id="fg2" value="$4,000"></div>
+      <div class="field"><label for="fg3">In-kind value and description</label><input id="fg3" value="–"></div>
+      <div class="field"><label for="fg4">Funds received on</label><input id="fg4" value="Feb 10, 2027"></div>
+      <div class="field"><label for="fg5">Paid to <span class="lock">view_amounts</span></label><select id="fg5"><option>School district activity account</option><option>Booster club</option><option>Other</option></select></div>
+      <div class="field"><label for="fg6">Grant period</label><div class="inline"><input id="fg6" value="Feb 1, 2027" style="flex:1"><span>to</span><input id="fg6b" aria-label="Period end" value="Jan 31, 2028" style="flex:1"></div></div>
+      <div class="field"><label for="fg7">Award letter</label><button class="btn" type="button" id="fg7">Upload</button></div>
+      <div class="field wide"><label for="fg8">Spending rules</label><textarea id="fg8" rows="2">Tools and equipment only. Keep receipts. Unspent funds go back after the grant period.</textarea><span class="hint">Copied into the Finances app later so purchases can be checked against it.</span></div>
+      <div class="field wide"><label for="fg9">What the reviewers said</label><textarea id="fg9" rows="2">Strong student voice. Asked for more detail on how the tools are shared between schools.</textarea></div>
+      <div class="field wide"><span class="lab">What we owe them (thank-you queue)</span>
+        <div class="repeat-wrap"><div class="repeat" style="min-width:560px">
+          <div class="rr h" style="grid-template-columns:1.4fr 0.8fr 0.8fr 1fr"><span>Obligation</span><span>Due</span><span>Owner</span><span>Done · proof</span></div>
+          <div class="rr" style="grid-template-columns:1.4fr 0.8fr 0.8fr 1fr"><span>Thank-you letter signed by students</span><span class="mono" style="font-size:0.76rem">Feb 14</span><span>JT</span><span class="faint">–</span></div>
+          <div class="rr" style="grid-template-columns:1.4fr 0.8fr 0.8fr 1fr"><span>Social post tagging @harborfdn</span><span class="mono" style="font-size:0.76rem">Feb 20</span><span>Media</span><span class="faint">–</span></div>
+          <div class="rr" style="grid-template-columns:1.4fr 0.8fr 0.8fr 1fr"><span>Final report with photos</span><span class="mono" style="font-size:0.76rem">Jan 31, 2028</span><span>MK</span><span class="faint">–</span></div>
+          <div class="rr" style="grid-template-columns:1fr"><span class="faint">+ Add · Thank-you, Logo on robot, Logo on shirt, Website listing, Social post, Site visit / demo, Report, Custom</span></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- H Retro -->
+  <div class="form-card">
+    <header><span class="eyebrow">H · Retro</span><h3>Notes for next year's team</h3><span class="who-line">The Retro tab. Unlocks at Decision. The owner writes it; any Editor can add to it; everyone with view can read it. "Tips for next year" is pinned to the top of the rolled-over record.</span></header>
+    <div class="fgrid">
+      <div class="field wide"><label for="fh1">What went well</label><textarea id="fh1" rows="2">Starting the budget with Finance two weeks early. Student-written answers scored well.</textarea></div>
+      <div class="field wide"><label for="fh2">What we'd do differently</label><textarea id="fh2" rows="2">Check the portal's real character limits before writing. Ask for $4k, not $5k: they rarely give the max.</textarea></div>
+      <div class="field"><label for="fh3">Roughly how many hours did it take?</label><input id="fh3" value="14"><span class="hint">All people together. A guess is fine.</span></div>
+      <div class="field"><span class="lab">Was it worth the effort?</span><div class="rating" aria-label="Worth it rating"><i>1</i><i>2</i><i>3</i><i class="on">4</i><i>5</i></div><span class="hint">1 = not worth it, 5 = do this every year.</span></div>
+      <div class="field"><span class="lab">Apply again next season?</span><div class="radio-row"><span class="on">Yes</span><span>Maybe</span><span>No</span></div></div>
+      <div class="field"><label for="fh4">How's the relationship?</label><select id="fh4"><option>Warm: they know us</option><option>Neutral</option><option>Cold: no contact</option></select></div>
+      <div class="field wide"><label for="fh5">Tips for next year <span class="req">*</span></label><textarea id="fh5" rows="2">Pat (program officer) likes a phone call in October before applications open. Bring the robot to their spring luncheon.</textarea><span class="hint">Shown at the top of next season's record. Write it for a student who has never seen this grant.</span></div>
+    </div>
+    <div class="inline"><button class="btn primary" type="button">Save retro</button><button class="btn" type="button">Roll over to 2027–28</button><span class="faint" style="font-size:0.8rem">Roll over copies funder, title, kind, recurring settings, questions (answers marked "from last year"), checklist and tips.</span></div>
+  </div>
+  <details class="spec-d"><summary>Field spec · F, G, H</summary>
+  <div class="spec-wrap"><table class="spec">
+    <thead><tr><th>Field</th><th>Type</th><th>Hint shown</th><th>Who sees</th><th>Who edits</th></tr></thead>
+    <tbody>
+      <tr><td>Submitted on / by / how</td><td class="t">datetime, member, select</td><td>–</td><td class="w">view</td><td class="w">Editors (create only)</td></tr>
+      <tr><td>Confirmation reference</td><td class="t">text</td><td>From the confirmation email or page</td><td class="w">view</td><td class="w">Editors (create only)</td></tr>
+      <tr><td>Round</td><td class="t">loi · full · revision · report</td><td>–</td><td class="w">view</td><td class="w">Editors (create only)</td></tr>
+      <tr><td>Amount requested</td><td class="t">money</td><td>–</td><td class="w">view_amounts</td><td class="w">Editors (create only)</td></tr>
+      <tr><td>Files sent / answers snapshot</td><td class="t">file links, jsonb snapshot</td><td>Frozen copy</td><td class="w">view</td><td class="w">nobody after save</td></tr>
+      <tr><td>Submission notes</td><td class="t">append-only notes</td><td>–</td><td class="w">view</td><td class="w">Editors (add only)</td></tr>
+      <tr><td>Decision + date</td><td class="t">select, date</td><td>–</td><td class="w">view</td><td class="w">record_decision</td></tr>
+      <tr><td>Amount awarded, paid to</td><td class="t">money, select</td><td>–</td><td class="w">view_amounts</td><td class="w">record_decision</td></tr>
+      <tr><td>In-kind value + description</td><td class="t">money + text</td><td>–</td><td class="w">view (value: view_amounts)</td><td class="w">record_decision</td></tr>
+      <tr><td>Funds received, grant period</td><td class="t">date, date range</td><td>–</td><td class="w">view</td><td class="w">record_decision</td></tr>
+      <tr><td>Spending rules</td><td class="t">textarea</td><td>Copied to Finances later</td><td class="w">view</td><td class="w">record_decision</td></tr>
+      <tr><td>Reviewer feedback</td><td class="t">textarea</td><td>–</td><td class="w">view</td><td class="w">Editors</td></tr>
+      <tr><td>Obligation rows</td><td class="t">type, due, owner, done, proof file/link</td><td>–</td><td class="w">view</td><td class="w">Editors; owner ticks own</td></tr>
+      <tr><td>Retro fields</td><td class="t">textareas, number, 1–5, yes/maybe/no, select</td><td>Write it for a student who's never seen this grant</td><td class="w">view</td><td class="w">Editors</td></tr>
+    </tbody>
+  </table></div></details>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section id="history">
+  <div class="sec-head"><span class="eyebrow">6 · Submission history</span><h2>Every submittal, every year</h2>
+    <p class="prose muted">History shows up in two places. The Submissions tab lists every submittal on this record (an LOI, then the full application, then the final report). The funder page shows the chain of seasons: each rolled-over record links to the one before it, so you can step back through 2024, 2025 and 2026 and open exactly what we sent each time.</p></div>
+  <div class="grid-2">
+    <div class="frame">
+      <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">…/items/gulf-coast-2026-27 · Submissions</span></div>
+      <div class="frame-body"><div class="frame-inner">
+        <div class="sub-card">
+          <div class="top"><b>Full application</b><span class="chip grant">Locked</span><span class="faint mono" style="font-size:0.72rem">Round 2</span></div>
+          <div class="kv"><div><span>Sent</span>Nov 14, 2026 · 9:02 PM</div><div><span>By</span>Maya K.</div><div><span>How</span>Online form</div><div><span>Ref</span><span class="mono" style="color:var(--ink);font-size:0.8rem;text-transform:none;letter-spacing:0">GCF-77120</span></div></div>
+          <div class="inline" style="font-size:0.8rem"><span class="ext" style="padding:3px 6px">PDF</span> Narrative-final.pdf <span class="ext" style="padding:3px 6px">XLSX</span> Budget.xlsx <span class="faint">· 5 answers snapshot</span></div>
+          <div class="inline"><button class="btn" type="button">View answers</button><button class="btn" type="button">Compare with round 1</button><button class="btn ghost" type="button">+ Note</button></div>
+        </div>
+        <div class="sub-card">
+          <div class="top"><b>Letter of intent</b><span class="chip grant">Locked</span><span class="faint mono" style="font-size:0.72rem">Round 1</span></div>
+          <div class="kv"><div><span>Sent</span>Sep 30, 2026</div><div><span>By</span>D. V.</div><div><span>How</span>Email</div><div><span>Ref</span>–</div></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="frame">
+      <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">…/sponsors/funders/gulf-coast-community-fund</span></div>
+      <div class="frame-body"><div class="frame-inner">
+        <div class="inline"><span class="logo l3">G</span><div><b style="font-family:var(--font-display);font-size:1.1rem">Gulf Coast Community Fund</b><br><span class="faint" style="font-size:0.8rem">Community foundation · relationship: Warm · 3 seasons</span></div></div>
+        <ul class="timeline">
+          <li class="big"><span class="when">2026–27 · Equipment grant</span><span class="what"><span class="st waiting">Submitted</span> · asked $8,000 · 2 submittals</span></li>
+          <li class="won"><span class="when">2025–26 · Equipment grant</span><span class="what"><span class="st won">Awarded $6,000</span> · worth it 5/5</span><span class="faint" style="font-size:0.8rem">"Ask early for the site visit; they fill up."</span></li>
+          <li><span class="when">2024–25 · Rookie grant</span><span class="what"><span class="st closed">Declined</span> · worth it 2/5</span><span class="faint" style="font-size:0.8rem">"Too generic. Use real student quotes."</span></li>
+        </ul>
+        <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="kpi"><span class="k">Asked</span><span class="v" style="font-size:1.15rem">$19,000</span></div>
+          <div class="kpi"><span class="k">Received</span><span class="v" style="font-size:1.15rem">$6,000</span></div>
+          <div class="kpi"><span class="k">Win rate</span><span class="v" style="font-size:1.15rem">1 of 2</span></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PERMISSIONS ============ -->
+<section id="permissions">
+  <div class="sec-head"><span class="eyebrow">7 · Permissions</span><h2>Role defaults, per-person overrides, and requests</h2>
+    <p class="prose muted">Three layers. Each role has a default set of permissions. A Lead can override any single permission for one person, either granting it or taking it away. Anyone without access sees a "Request access" button instead of the app. The calendar copies role defaults onto each person once; this app instead looks them up live, so changing someone's role in Admin changes what they can do here right away. Overrides survive role changes.</p></div>
+
+  <div class="lvl">
+    <div><b>No access</b><span class="muted">Sees the tile and a request button.</span><span class="keys">–</span></div>
+    <div><b>Read only</b><span class="muted">Browse lists, records, files and retros.</span><span class="keys">view</span></div>
+    <div><b>Contributor</b><span class="muted">Work on what you're assigned to; suggest new prospects.</span><span class="keys">+ suggest · edit assigned · comment</span></div>
+    <div><b>Manager</b><span class="muted">Create, edit anything, assign, record decisions.</span><span class="keys">+ create · edit_any · assign · record_decision</span></div>
+  </div>
+  <p class="faint" style="font-size:0.82rem">The levels are presets in the grid's "Quick set" menu. Underneath, it's always the individual permissions below.</p>
+
+  <div class="pgrid-wrap">
+    <table class="pgrid">
+      <thead><tr>
+        <th class="p">Permission</th><th>Student</th><th>Captain / Sub-team lead</th><th>Mentor</th><th>Business mentor</th><th>Parent only</th><th>Lead</th><th>Finance lead</th><th>Team Admin</th>
+      </tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="9">Seeing</td></tr>
+        <tr><td class="p"><b>view</b><span>Open the app, lists, records, files, retros</span></td><td><span class="n">–</span></td><td><span class="o" title="Open question">?</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>view_amounts</b><span>See dollar amounts asked, awarded, paid to</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>view_contacts</b><span>See funder contact names, emails, phones</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>view_confidential</b><span>Open records marked confidential; private funder notes</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr class="grp"><td colspan="9">Working</td></tr>
+        <tr><td class="p"><b>suggest</b><span>Add a prospect that waits for approval</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>edit_assigned</b><span>Edit, upload and record submissions on records you're assigned to</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>comment</b><span>Comment on records you can see</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>create</b><span>Add opportunities directly</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>edit_any</b><span>Edit any record, including confidential toggle</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>assign</b><span>Assign people and roles</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>record_decision</b><span>Mark awarded or declined, enter amounts and payment</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>manage_funders</b><span>Edit funder profiles, contacts, website listing</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr class="grp"><td colspan="9">Running the app</td></tr>
+        <tr><td class="p"><b>approve</b><span>Approve suggested prospects and access requests</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>delete</b><span>Archive records and remove files (soft delete)</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>export</b><span>Download CSV</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>settings</b><span>Statuses, checklist templates, season, goal</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td></tr>
+        <tr><td class="p"><b>manage_permissions</b><span>Edit this grid and overrides</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="n">–</span></td><td><span class="y">✓</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="faint" style="font-size:0.82rem">✓ on by default · – off by default · <span class="o" style="width:auto;height:auto;padding:0 4px">?</span> waiting on your answer (Q1). A Student with no view can still be assigned to a record; assignment alone lets them open that one record. "Business mentor" means a Mentor with area Business. "Parent only" applies to parent-only accounts; a mentor who is also a parent keeps mentor defaults.</p>
+
+  <div class="grid-2">
+    <div class="frame">
+      <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">…/sponsors/admin/permissions?tab=people</span></div>
+      <div class="frame-body"><div class="frame-inner">
+        <div class="toolbar"><input class="input" id="pp-search" aria-label="Find a person" placeholder="Find a person" style="flex:1"><select class="input" aria-label="Role filter" id="pp-role"><option>All roles</option></select></div>
+        <div class="repeat-wrap"><div>
+          <div class="override-row h"><div>Person</div><div>view</div><div>amounts</div><div>contacts</div><div>create</div><div>edit_any</div><div>decision</div></div>
+          <div class="override-row"><div><b>Riley P.</b><span class="inh">Team Captain</span></div><div><span class="tri"><span>Role</span><span class="on">On</span><span>Off</span></span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div><div><span class="tri"><span>Role</span><span class="on">On</span><span>Off</span></span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div></div>
+          <div class="override-row"><div><b>Sam W.</b><span class="inh">Mentor · Drive Team</span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">on</span></div><div><span class="tri"><span>Role</span><span>On</span><span class="on">Off</span></span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">on</span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div><div><span class="tri"><span class="on">Role</span><span>On</span><span>Off</span></span><span class="inh">off</span></div></div>
+        </div></div>
+        <p class="faint" style="font-size:0.78rem">Each cell is Role (follow the role default), On or Off. Overrides carry who set them, when, and an optional note and end date (like profile access grants).</p>
+      </div></div>
+    </div>
+    <div class="frame">
+      <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">team9181.org/portal/sponsors</span></div>
+      <div class="frame-body"><div class="frame-inner">
+        <div class="panel" style="align-items:flex-start">
+          <span class="eyebrow">GRN · Grants &amp; Sponsors</span>
+          <h4 style="font-size:1.2rem">You don't have access yet</h4>
+          <p style="font-size:0.86rem" class="muted">Grants &amp; Sponsors is open to mentors and Leads. Ask for access and a Lead will get a notice.</p>
+          <div class="field" style="width:100%"><label for="rq1">What do you need?</label><select id="rq1"><option>Read only</option><option>Contributor</option><option>Just one record I'm helping with</option></select></div>
+          <div class="field" style="width:100%"><label for="rq2">Why (optional)</label><textarea id="rq2" rows="2">I'm writing the outreach section for the Harbor grant.</textarea></div>
+          <button class="btn primary" type="button">Request access</button>
+        </div>
+        <p class="faint" style="font-size:0.78rem">Requests land in Sponsors → Requests next to suggested prospects. Approving one sets the matching overrides; the person gets a portal notice and an email.</p>
+      </div></div>
+    </div>
+  </div>
+  <div class="callout stack">
+    <p><strong>Effective permission</strong>, in order: active account required → Team Admin always yes → a per-person override, if set and not expired → the role default. Record-level checks then apply: confidential records need <code>view_confidential</code> or an assignment; <code>edit_assigned</code> applies only to records you're on. The same logic runs in a SQL function (<code>funding_can(uid, perm)</code>) used by Row Level Security, so nothing depends on the page hiding a button.</p>
+  </div>
+</section>
+
+<!-- ============ DATA ============ -->
+<section id="data">
+  <div class="sec-head"><span class="eyebrow">8 · Data model</span><h2>Tables, columns and relationships</h2>
+    <p class="prose muted">All in one migration, <code>0011_funding.sql</code>, after the public calendar list (0010). Tables are prefixed <code>funding_</code>. Every table has Row Level Security on and uses the permission function above. Files go in a new private Storage bucket, <code>funding</code>, served through short-lived signed links the same way profile photos are.</p></div>
+
+  <div class="er-wrap">
+<pre class="mermaid">
+erDiagram
+  funders ||--o{ funder_contacts : has
+  funders ||--o{ funding_items : "asked via"
+  funding_items ||--o| funding_items : "rolled over from"
+  funding_items ||--o{ funding_assignees : "worked by"
+  funding_items ||--o{ funding_tasks : checklist
+  funding_items ||--o{ funding_dates : dates
+  funding_items ||--o{ funding_responses : "Q and A"
+  funding_items ||--o{ funding_submissions : submittals
+  funding_items ||--o{ funding_documents : files
+  funding_submissions ||--o{ funding_documents : "sent with"
+  funding_items ||--o{ funding_obligations : "we owe"
+  funding_items ||--o| funding_retros : retro
+  funding_items ||--o{ funding_activity : history
+  funding_statuses ||--o{ funding_items : status
+  profiles ||--o{ funding_assignees : member
+  profiles ||--o{ funding_perm_overrides : overrides
+  funding_perms ||--o{ funding_role_defaults : defaults
+  funding_perms ||--o{ funding_perm_overrides : key
+  funding_dates |o--o| calendar_events : "on calendar"
+</pre>
+  </div>
+
+  <div class="tables">
+    <div class="tbl"><h4>funders</h4><p class="d">One row per organization, kept forever.</p><ul>
+      <li><code>id</code><span>uuid pk</span></li><li><code>name</code><span>text, unique</span></li><li><code>kind</code><span>company · corp_foundation · foundation · government · school · program · community · individual</span></li><li><code>website, logo_path</code><span>text</span></li><li><code>focus, connection, restrictions</code><span>text</span></li><li><code>matching_program</code><span>bool + matching_notes</span></li><li><code>owner_id</code><span>→ profiles</span></li><li><code>relationship</code><span>warm · neutral · cold</span></li><li><code>show_on_site, site_tier, site_name</code><span>public listing</span></li><li><code>private_notes</code><span>text (view_confidential)</span></li><li><code>created_by, created_at, updated_at, archived_at</code></li></ul></div>
+    <div class="tbl"><h4>funder_contacts</h4><p class="d">Read only with view_contacts.</p><ul>
+      <li><code>id</code><span>uuid pk</span></li><li><code>funder_id</code><span>→ funders</span></li><li><code>name, title, email, phone</code><span>text</span></li><li><code>preferred</code><span>email · phone · text · in_person</span></li><li><code>is_primary</code><span>bool</span></li><li><code>notes</code><span>text</span></li></ul></div>
+    <div class="tbl"><h4>funding_items</h4><p class="d">One ask, one season. The center of everything.</p><ul>
+      <li><code>id, slug</code><span>uuid pk, readable url key</span></li><li><code>funder_id</code><span>→ funders</span></li><li><code>previous_id</code><span>→ funding_items (roll-over chain)</span></li><li><code>kind</code><span>grant · sponsorship · in_kind · matching</span></li><li><code>title, season</code><span>text, e.g. '2026-27'</span></li><li><code>status</code><span>→ funding_statuses.key</span></li><li><code>priority</code><span>high · medium · low</span></li><li><code>apply_url, account_hint, eligibility</code><span>text</span></li><li><code>recurring, cadence, usual_open_month, usual_due_month</code></li><li><code>amount_min, amount_max, amount_requested</code><span>numeric(10,2)</span></li><li><code>categories</code><span>text[]</span></li><li><code>confidential</code><span>bool</span></li><li><code>decision, decision_date</code><span>awarded · partial · declined · waitlisted · withdrawn</span></li><li><code>amount_awarded, inkind_value, inkind_desc, paid_to</code></li><li><code>funds_received_on, period_start, period_end</code><span>date</span></li><li><code>spending_rules, reviewer_feedback</code><span>text</span></li><li><code>progress_override</code><span>int 0–100, null = computed</span></li><li><code>owner_id, created_by, created_at, updated_at, archived_at</code></li></ul></div>
+    <div class="tbl"><h4>funding_statuses</h4><p class="d">Editable list behind the stepper and blocks.</p><ul>
+      <li><code>key</code><span>text pk</span></li><li><code>label, color, sort</code></li><li><code>grp</code><span>pipeline · progress · waiting · won · closed</span></li><li><code>step</code><span>which stepper step it belongs to</span></li></ul></div>
+    <div class="tbl"><h4>funding_assignees</h4><ul>
+      <li><code>item_id, user_id</code><span>pk</span></li><li><code>role</code><span>owner · writer · reviewer · data · submitter</span></li><li><code>added_by, added_at</code></li></ul></div>
+    <div class="tbl"><h4>funding_tasks</h4><p class="d">Checklist; drives progress. Templates in funding_task_templates (kind, label, sort).</p><ul>
+      <li><code>id, item_id</code></li><li><code>label, sort</code></li><li><code>assignee_id, due_on</code></li><li><code>done_at, done_by</code></li></ul></div>
+    <div class="tbl"><h4>funding_dates</h4><ul>
+      <li><code>id, item_id</code></li><li><code>type</code><span>opens · loi_due · draft_due · app_due · decision · funds · report_due · thanks_due · site_visit · custom</span></li><li><code>label, at, has_time, approx</code></li><li><code>done_at, done_by</code></li><li><code>calendar_event_id</code><span>→ calendar_events, null if off</span></li></ul></div>
+    <div class="tbl"><h4>funding_responses</h4><p class="d">Questions and pasted answers. The answer bank is a view over final rows with in_bank.</p><ul>
+      <li><code>id, item_id, sort</code></li><li><code>prompt, answer</code><span>text</span></li><li><code>limit_value, limit_unit</code><span>int, chars · words · none</span></li><li><code>stage</code><span>draft · review · final</span></li><li><code>in_bank, topics</code><span>bool, text[]</span></li><li><code>source_id</code><span>→ funding_responses (reused from)</span></li><li><code>updated_by, updated_at</code></li></ul></div>
+    <div class="tbl"><h4>funding_submissions</h4><p class="d">Insert only. No update or delete policy.</p><ul>
+      <li><code>id, item_id, round_no</code></li><li><code>round</code><span>loi · full · revision · report</span></li><li><code>submitted_at, submitted_by, method</code></li><li><code>reference, amount_requested</code></li><li><code>answers</code><span>jsonb snapshot [{prompt, answer, limit}]</span></li><li><code>notes</code><span>jsonb append-only [{by, at, text}]</span></li></ul></div>
+    <div class="tbl"><h4>funding_documents</h4><ul>
+      <li><code>id, item_id</code></li><li><code>submission_id</code><span>null unless sent</span></li><li><code>tag</code><span>draft · supporting · submitted · award_letter · report · receipt · photo · other</span></li><li><code>title, storage_path, mime, size_bytes</code></li><li><code>version, replaces_id</code><span>version chain</span></li><li><code>funder_library</code><span>bool: reusable across this funder's records</span></li><li><code>uploaded_by, uploaded_at, deleted_at</code></li></ul></div>
+    <div class="tbl"><h4>funding_obligations</h4><p class="d">The thank-you queue.</p><ul>
+      <li><code>id, item_id</code></li><li><code>type</code><span>thanks · logo_robot · logo_shirt · website · social · site_visit · report · custom</span></li><li><code>label, due_on, owner_id</code></li><li><code>done_on, done_by, proof_url, proof_doc_id</code></li></ul></div>
+    <div class="tbl"><h4>funding_retros</h4><ul>
+      <li><code>item_id</code><span>pk</span></li><li><code>went_well, change_next, tips_next_year</code><span>text</span></li><li><code>hours_spent, worth_it</code><span>int, 1–5</span></li><li><code>reapply</code><span>yes · maybe · no</span></li><li><code>relationship</code><span>copied to funder on save</span></li><li><code>written_by, updated_at</code></li></ul></div>
+    <div class="tbl"><h4>funding_activity</h4><p class="d">Trigger-written log plus comments, like profile_changes.</p><ul>
+      <li><code>id, item_id, actor_id, at</code></li><li><code>kind</code><span>created · status · field · upload · submission · decision · assign · comment</span></li><li><code>detail</code><span>jsonb (field, old, new)</span></li><li><code>body</code><span>comment text</span></li></ul></div>
+    <div class="tbl"><h4>Permissions</h4><ul>
+      <li><code>funding_perms</code><span>key, label, description, grp, sort</span></li><li><code>funding_role_defaults</code><span>role_key, perm</span></li><li><code>funding_perm_overrides</code><span>user_id, perm, allow, note, expires_at, set_by, set_at</span></li><li><code>funding_access_requests</code><span>id, user_id, level, item_id?, reason, status, decided_by, decided_at</span></li><li><code>funding_role_key(profile)</code><span>student · student_leader · mentor · mentor_business · parent · lead · lead_finance · team_admin</span></li></ul></div>
+    <div class="tbl"><h4>funding_settings</h4><p class="d">Single row.</p><ul>
+      <li><code>season_start_month</code><span>default 8 (August)</span></li><li><code>current_season</code><span>'2026-27'</span></li><li><code>season_goal</code><span>numeric</span></li><li><code>max_upload_mb</code><span>default 25</span></li></ul></div>
+  </div>
+  <div class="grid-2">
+    <div class="panel"><h4>Storage</h4><p style="font-size:0.86rem">Private bucket <code>funding</code>. Path <code>items/{item_id}/{document_id}/{filename}</code>, and <code>funders/{funder_id}/logo.*</code>. Uploads and downloads go through server actions that check the permission function first, then hand out a signed link valid for 10 minutes. Nothing in the bucket is public; website logos are copied to <code>public/sponsors/</code> only if Q4 goes ahead.</p></div>
+    <div class="panel"><h4>Nothing is hard-deleted</h4><p style="font-size:0.86rem">Records and funders get <code>archived_at</code>; files get <code>deleted_at</code> and stay in storage for 30 days. Submissions can't be deleted at all. The point of the app is next year's memory, so an accident shouldn't erase it.</p></div>
+  </div>
+</section>
+
+<!-- ============ BUILD ============ -->
+<section id="build">
+  <div class="sec-head"><span class="eyebrow">9 · Routes &amp; rollout</span><h2>Where things live, and in what order</h2></div>
+  <div class="grid-2">
+    <div class="panel"><h4>Routes under app/portal/sponsors/</h4>
+      <div class="repeat-wrap"><table class="mini">
+        <tbody>
+          <tr><td class="mono" style="font-size:0.76rem">/</td><td>Landing page</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/items</td><td>Blocks or Explorer (<code>?view=</code>)</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/items/new</td><td>New opportunity</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/items/[slug]</td><td>Flow page (<code>?tab=</code>)</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/funders, /funders/[slug]</td><td>Funder list and history</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/answers</td><td>Answer bank search</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/requests</td><td>Suggested prospects + access requests</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/admin/permissions</td><td>Role grid + people tab</td></tr>
+          <tr><td class="mono" style="font-size:0.76rem">/admin/settings</td><td>Season, goal, statuses, checklist templates</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="panel"><h4>Portal wiring</h4>
+      <ul class="tight" style="font-size:0.86rem">
+        <li>In <code>lib/portal-apps.ts</code>: drop <code>soon: true</code> from the existing <code>sponsors</code> tile and replace the role filter with a check on <code>view</code>. People without it still see the tile, which opens the request page.</li>
+        <li>Swap <code>requireLead</code> in the page for a new <code>requireFundingPerm("view")</code> guard that redirects to the request page.</li>
+        <li>New code in <code>lib/funding.ts</code> (types, field lists, status groups) and <code>lib/funding-server.ts</code> (loaders, permission check, signed links), following the Profile app's split.</li>
+        <li>Calendar link uses the existing calendar server helpers with a new "Grants" category.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="phase">
+    <div><span class="eyebrow">v1 · core</span><b style="font-family:var(--font-display);font-size:1.1rem">Track and work</b>
+      <ul class="tight"><li>Funders, contacts, opportunities, statuses</li><li>Assignees, checklist, progress bar, dates</li><li>Blocks + Explorer views with sort, filters, saved views</li><li>Flow page: Work, Files, Submissions, About, Activity</li><li>Permission grid, overrides, access requests</li><li>Landing page</li></ul></div>
+    <div><span class="eyebrow">v1.1 · close the loop</span><b style="font-family:var(--font-display);font-size:1.1rem">Award and remember</b>
+      <ul class="tight"><li>Decision + After award tab, thank-you queue</li><li>Retro tab and "Roll over to next season"</li><li>Answer bank</li><li>Dates on the Team Calendar</li><li>CSV export</li></ul></div>
+    <div><span class="eyebrow">v1.2 · connect</span><b style="font-family:var(--font-display);font-size:1.1rem">Public site and money</b>
+      <ul class="tight"><li>Public Sponsors page reads funders (replaces the hand-edited list)</li><li>Spending rules handed to Finances / Purchases</li><li>Email digests: due this week, thank-yous owed</li><li>Import last seasons from a spreadsheet</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ QUESTIONS ============ -->
+<section id="questions">
+  <div class="sec-head"><span class="eyebrow">10 · Open questions</span><h2>Decisions for you before the build</h2>
+    <p class="prose muted">Each has my recommendation. Answer in the thread, even just "go with the recommendations", and I'll start v1.</p></div>
+  <ol class="qs">
+    <li>Should students get read-only access by default, or only Team Captains and Sub-Team Leads, or nobody until they request it?<span class="rec"><b>Recommend:</b> Captains and Sub-Team Leads get read-only; other students request it or get it by being assigned. Students still see the parts they work on.</span></li>
+    <li>Should dollar amounts be hidden from people who can otherwise see the app (a separate <code>view_amounts</code>)?<span class="rec"><b>Recommend:</b> yes, as drawn. Mentors on by default, students off.</span></li>
+    <li>What is a "season" for money purposes? FRC year (Aug 1 to Jul 31), school year, or calendar year?<span class="rec"><b>Recommend:</b> Aug 1 to Jul 31, labelled "2026–27", set in settings so Finance can change it.</span></li>
+    <li>Should funders marked "show on website" drive the public Sponsors page, replacing the hand-edited <code>lib/sponsors.ts</code> list?<span class="rec"><b>Recommend:</b> yes, in v1.2. Until then the two are separate, and I'll import today's list as funders so nothing is retyped.</span></li>
+    <li>Build this app's permissions as a portal-wide system (one set of tables for every app) that the placeholder Permissions app can later show, or keep it app-specific like the calendar?<span class="rec"><b>Recommend:</b> app-specific now, matching the calendar's shape, and unify both in the Permissions app later. It keeps this build small.</span></li>
+    <li>Which dates go on the Team Calendar, and who sees them there?<span class="rec"><b>Recommend:</b> off by default per date; when on, visible to the people who can see the opportunity, never public.</span></li>
+    <li>Should parent-only accounts ever see this app?<span class="rec"><b>Recommend:</b> no by default. A Lead can grant one through an override (for example, a parent who handles a company match).</span></li>
+    <li>Is 25 MB per file and the Supabase free tier's 1 GB storage enough, or should large photo sets stay in Google Drive with a link?<span class="rec"><b>Recommend:</b> 25 MB cap, and a "link instead" option on uploads for photo albums and videos.</span></li>
+  </ol>
+</section>
+
+</div>
+
+<script>
+(function () {
+  // View toggle
+  var vb = document.getElementById('v-blocks'), vt = document.getElementById('v-table');
+  var bv = document.getElementById('blocks-view'), tv = document.getElementById('table-view');
+  var url = document.getElementById('list-url');
+  function setView(v) {
+    var isTable = v === 'table';
+    vb.setAttribute('aria-pressed', String(!isTable));
+    vt.setAttribute('aria-pressed', String(isTable));
+    bv.hidden = isTable; tv.hidden = !isTable;
+    url.textContent = 'team9181.org/portal/sponsors/items?view=' + (isTable ? 'table&sort=due' : 'blocks');
+  }
+  vb.addEventListener('click', function () { setView('blocks'); });
+  vt.addEventListener('click', function () { setView('table'); });
+
+  // Sortable explorer table
+  var table = document.getElementById('xtable');
+  var tbody = table.querySelector('tbody');
+  table.querySelectorAll('th').forEach(function (th) {
+    var btn = th.querySelector('button.sort');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var k = th.getAttribute('data-k');
+      var num = th.hasAttribute('data-num');
+      var cur = th.getAttribute('aria-sort');
+      var dir = cur === 'ascending' ? 'descending' : 'ascending';
+      table.querySelectorAll('th').forEach(function (o) {
+        o.setAttribute('aria-sort', 'none');
+        var a = o.querySelector('.arrow'); if (a) a.textContent = '↕';
+      });
+      th.setAttribute('aria-sort', dir);
+      th.querySelector('.arrow').textContent = dir === 'ascending' ? '↑' : '↓';
+      var rows = Array.prototype.slice.call(tbody.rows);
+      rows.sort(function (a, b) {
+        var x = a.getAttribute('data-' + k), y = b.getAttribute('data-' + k);
+        var c = num ? (parseFloat(x) - parseFloat(y)) : String(x).localeCompare(String(y));
+        return dir === 'ascending' ? c : -c;
+      });
+      rows.forEach(function (r) { tbody.appendChild(r); });
+    });
+  });
+
+  // Flow page tabs
+  var tabs = document.querySelectorAll('.tabs [role="tab"]');
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      tabs.forEach(function (o) { o.setAttribute('aria-selected', String(o === t)); });
+      document.querySelectorAll('.tabpanel').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== t.getAttribute('data-tab'); });
+    });
+  });
+
+  // Live counter on the sample answer
+  var qa = document.getElementById('fe5');
+  if (qa) {
+    var counter = qa.parentNode.querySelector('.counter');
+    var upd = function () { var n = qa.value.length; counter.textContent = n.toLocaleString() + ' / 1,500 characters'; counter.classList.toggle('over', n > 1500); };
+    qa.addEventListener('input', upd); upd();
+  }
+  var qa2 = document.getElementById('m-qa2');
+  if (qa2) {
+    var c2 = qa2.parentNode.querySelector('.counter');
+    var u2 = function () { var w = qa2.value.trim().split(/\s+/).filter(Boolean).length; c2.textContent = w + ' / 250 words'; c2.classList.toggle('over', w > 250); };
+    qa2.addEventListener('input', u2); u2();
+  }
+})();
+</script>
+
+<!--claude-mermaid-runtime-begin:3847-->
+<style>.mermaid-diagram{margin-block:4px}.mermaid-diagram svg{display:block;margin:0 auto;max-width:100%;height:auto}</style>
+<script src="/_runtime/mermaid-11.16.1.min.js"></script>
+<script>(function(){
+var CFG={"palettes":{"light":{"surface":"#f4efe4","text":"#42392e","line":"#8a7f6d","border":"#7a6c52","bg":"#fffdf8"},"dark":{"surface":"#262b34","text":"#f2f3f5","line":"#a8adb8","border":"#9aa4b8","bg":"#1f232b"}}};
+if(typeof mermaid==='undefined')return;
+var pres=Array.prototype.slice.call(document.querySelectorAll('pre.mermaid')).filter(function(p){if(p.hasAttribute('data-claude-mermaid-claimed'))return false;p.setAttribute('data-claude-mermaid-claimed','1');return true;});
+if(!pres.length)return;
+var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+var root=document.documentElement;
+function source(el){
+var out='';
+for(var n=el.firstChild;n;n=n.nextSibling){
+if(n.nodeType===3)out+=n.data;
+else if(n.nodeName==='BR')out+='<br>';
+else if(n.nodeType===1)out+=(out.slice(-1)==='<'&&n.textContent[0]==='>'?'<'+n.localName+'>':'')+source(n);
+}
+return out;
+}
+var items=pres.map(function(pre){
+var mount=document.createElement('div');mount.className='mermaid-diagram';
+return {pre:pre,mount:mount,src:source(pre),text:pre.textContent};
+});
+var seq=0;
+var renderGen=0;
+var lastKey='';
+function pageBg(fallback){
+var els=[document.body,document.documentElement];
+for(var i=0;i<els.length;i++){
+var c=els[i]&&getComputedStyle(els[i]).backgroundColor;
+if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;
+}
+return fallback;
+}
+function render(){
+var theme=root.getAttribute('data-theme');
+var dark=theme==='dark'||(!!(mq&&mq.matches)&&theme!=='light');
+var pal=dark?CFG.palettes.dark:CFG.palettes.light;
+var bg=pageBg(pal.bg);
+var key=(dark?'d':'l')+'|'+bg;
+if(key===lastKey)return;
+lastKey=key;
+var gen=++renderGen;
+var font=getComputedStyle(document.body).fontFamily||'sans-serif';
+var nat={useMaxWidth:false};
+mermaid.initialize({
+startOnLoad:false,securityLevel:'strict',theme:'base',
+flowchart:nat,sequence:nat,er:nat,state:nat,class:nat,pie:nat,
+gantt:nat,journey:nat,timeline:nat,gitGraph:nat,mindmap:nat,xyChart:nat,
+quadrantChart:nat,sankey:nat,c4:nat,requirement:nat,block:nat,
+packet:nat,kanban:nat,architecture:nat,radar:nat,
+themeVariables:{background:bg,mainBkg:pal.surface,primaryColor:pal.surface,
+primaryTextColor:pal.text,lineColor:pal.line,primaryBorderColor:pal.border,
+nodeBorder:pal.border,clusterBorder:pal.border,edgeLabelBackground:bg,
+clusterBkg:'rgba(127,127,127,0.07)',titleColor:pal.text,
+darkMode:dark,rowOdd:bg,rowEven:'rgba(127,127,127,0.07)',
+attributeBackgroundColorOdd:bg,attributeBackgroundColorEven:'rgba(127,127,127,0.07)',
+fontSize:'16px',fontFamily:font},
+themeCSS:'.node rect, .node circle, .node polygon, .node path, .cluster rect { stroke-width: 2px; }'
+});
+items.forEach(function(it){
+var id='claude-mermaid-'+seq++;
+mermaid.render(id,it.src).catch(function(e){
+if(it.src===it.text)throw e;
+return mermaid.render(id,it.text);
+}).then(function(r){
+if(gen!==renderGen)return;
+var prev=it.pre.previousElementSibling;
+if(prev&&prev.className==='mermaid-diagram'&&prev!==it.mount)return;
+it.mount.innerHTML=r.svg;
+if(!it.mount.parentNode)it.pre.parentNode.insertBefore(it.mount,it.pre);
+it.pre.style.display='none';
+},function(){
+var scratch=document.getElementById(id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+scratch=document.getElementById('d'+id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+if(gen!==renderGen)return;
+if(it.mount.parentNode)it.mount.parentNode.removeChild(it.mount);
+it.pre.style.display='';
+});
+});
+}
+render();
+if(mq&&mq.addEventListener)mq.addEventListener('change',render);
+if(typeof MutationObserver!=='undefined')new MutationObserver(render).observe(root,{attributes:true,attributeFilter:['data-theme']});
+})();</script>
+<!--claude-mermaid-runtime-end-->
+
+</body></html>

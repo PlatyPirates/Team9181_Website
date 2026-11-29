@@ -10,6 +10,7 @@ import { CAL_TZ } from "@/lib/calendar/types";
 import { formatRange } from "@/lib/calendar/time";
 import CalendarEventBox from "@/components/CalendarEventBox";
 import { DEFAULT_EVENT_STYLE, asEventStyle, type EventStyle } from "@/lib/calendar/types";
+import PublicEventsList from "./PublicEventsList";
 
 interface PublicEvent {
   id: string;
@@ -92,6 +93,8 @@ export default function PublicCalendar() {
           noEventsContent="No public events this month. Check back soon!"
         />
       </div>
+
+      <PublicEventsList onOpen={setOpen} />
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setOpen(null)}>

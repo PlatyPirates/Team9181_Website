@@ -49,7 +49,7 @@ export async function resetToDefaults(userId: string): Promise<{ error?: string 
 
 // ---- Categories ------------------------------------------------------------
 
-export async function createCategory(name: string, color: string): Promise<{ error?: string; category?: CalendarCategory }> {
+export async function createCategory(name: string, color: string, publicList = false): Promise<{ error?: string; category?: CalendarCategory }> {
   try {
     const { me, sb } = await need("manage_categories");
     const n = name.trim().slice(0, 60);
@@ -57,8 +57,8 @@ export async function createCategory(name: string, color: string): Promise<{ err
     if (!COLOR.test(color)) return { error: "Pick a color." };
     const { data, error } = await sb
       .from("calendar_categories")
-      .insert({ name: n, color, created_by: me.id })
-      .select("id, name, color, is_preset, archived, sort")
+      .insert({ name: n, color, created_by: me.id, ...(publicList ? { public_list: true } : {}) })
+      .select("*")
       .single();
     if (error) return { error: error.code === "23505" ? "There's already a category with that name." : error.message };
     revalidatePath("/portal/calendar/admin/categories");
@@ -74,15 +74,18 @@ export async function updateCategoryForm(formData: FormData): Promise<void> {
   const name = String(formData.get("name") ?? "").trim().slice(0, 60);
   const color = String(formData.get("color") ?? "");
   const archived = formData.get("archived") === "on";
+  const public_list = formData.get("public_list") === "on";
   if (!id || !name || !COLOR.test(color)) return;
-  await sb.from("calendar_categories").update({ name, color, archived }).eq("id", id);
+  const { error } = await sb.from("calendar_categories").update({ name, color, archived, public_list }).eq("id", id);
+  // Before 0010_calendar_public_list.sql is run there's no public_list column: still save the rest.
+  if (error?.message.includes("public_list")) await sb.from("calendar_categories").update({ name, color, archived }).eq("id", id);
   revalidatePath("/portal/calendar/admin/categories");
   queueGoogleSync();
   revalidatePath("/portal/calendar");
 }
 
 export async function createCategoryForm(formData: FormData): Promise<void> {
-  await createCategory(String(formData.get("name") ?? ""), String(formData.get("color") ?? ""));
+  await createCategory(String(formData.get("name") ?? ""), String(formData.get("color") ?? ""), formData.get("public_list") === "on");
 }
 
 // ---- Groups ----------------------------------------------------------------

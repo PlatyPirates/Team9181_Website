@@ -39,6 +39,8 @@ export interface CalendarCategory {
   is_preset: boolean;
   archived: boolean;
   sort: number;
+  /** Listed under "Upcoming events" on the public calendar page. */
+  public_list?: boolean;
 }
 
 export interface CalendarEventRow {
