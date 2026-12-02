@@ -3,21 +3,28 @@ import Link from "next/link";
 import SponsorGrid from "@/components/SponsorGrid";
 import { ButtonLink, Card, Eyebrow, Grid, InfoCard, Role, RopeDivider, Section, SectionHead, WaxSeal, Wrap, heroTagline } from "@/components/ui";
 import { asset } from "@/lib/asset";
+import { getPublicTeamStats } from "@/lib/team-stats-public";
 
 export const metadata: Metadata = {
   title: { absolute: "Platy Pirates | FRC Team 9181" },
   description: "Platy Pirates — FRC Team 9181, an all-girls FIRST Robotics Competition team. Meet the crew, see the robots, and join the ship.",
 };
 
-// Placeholder stats — swap in the team's real numbers.
-const STATS = [
-  { label: "Founded", value: "2022" },
-  { label: "Members", value: "7" },
-  { label: "Seasons", value: "4" },
-  { label: "Awards", value: "10" },
-];
+// Members and Mentors come from Portal > Crew Roster (live count or a Lead's
+// override), and only show when a Lead has switched them on there.
+async function getStats() {
+  const team = await getPublicTeamStats();
+  return [
+    { label: "Founded", value: "2022" },
+    ...(team.students !== undefined ? [{ label: "Members", value: String(team.students) }] : []),
+    ...(team.mentors !== undefined ? [{ label: "Mentors", value: String(team.mentors) }] : []),
+    { label: "Seasons", value: "4" },
+    { label: "Awards", value: "10" },
+  ];
+}
 
-export default function HomePage() {
+export default async function HomePage() {
+  const stats = await getStats();
   return (
     <>
       <section className="relative overflow-hidden pt-[72px] pb-14">
@@ -71,8 +78,8 @@ export default function HomePage() {
         <SectionHead eyebrow="By the Numbers" title="Where we've sailed so far">
           {/* <p>Placeholder stats below — swap in your team&apos;s real numbers once you have them.</p> */}
         </SectionHead>
-        <Grid cols={4}>
-          {STATS.map((s) => (
+        <Grid cols={Math.min(Math.max(stats.length, 3), 5) as 3 | 4 | 5}>
+          {stats.map((s) => (
             <Card key={s.label}>
               <Role>{s.label}</Role>
               <h3>{s.value}</h3>

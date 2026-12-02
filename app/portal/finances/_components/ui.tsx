@@ -1,29 +1,32 @@
 // Shared look for the Finances pages: same tokens and pieces as Grants & Sponsors.
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
 import type { FinPerm } from "@/lib/finance";
 
 export * from "@/app/portal/sponsors/_components/ui";
 
 export function FinNav({ active, can, pending }: {
-  active: "home" | "ledger" | "budget" | "fees" | "requests" | "import" | "admin";
+  active: "home" | "ledger" | "budget" | "fees" | "requests" | "import" | "permissions" | "settings";
   can: (p: FinPerm) => boolean;
   pending?: number;
 }) {
-  const links: { key: typeof active; href: string; label: string; show: boolean; badge?: number }[] = [
+  const links: { key: typeof active; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
     { key: "home", href: "/portal/finances", label: "Overview", show: true },
     { key: "ledger", href: "/portal/finances/ledger", label: "Ledger", show: can("view_detail") || can("record") },
     { key: "budget", href: "/portal/finances/budget", label: "Budget", show: can("view_summary") },
     { key: "fees", href: "/portal/finances/fees", label: "Fees", show: true },
-    { key: "requests", href: "/portal/finances/requests", label: "Requests", show: can("submit_expense") || can("approve") || can("record"), badge: pending },
+    { key: "requests", href: "/portal/purchases", label: "Purchases ↗", show: can("submit_expense") || can("approve") || can("record"), badge: pending },
     { key: "import", href: "/portal/finances/import", label: "Import", show: can("record") || can("manage_budget") },
-    { key: "admin", href: can("manage_permissions") ? "/portal/finances/admin" : "/portal/finances/admin/settings", label: "Admin", show: can("manage_permissions") || can("settings") },
+    { key: "permissions", href: "/portal/finances/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
+    { key: "settings", href: "/portal/finances/admin/settings", admin: true, label: "Settings", show: can("settings") || can("manage_budget") },
   ];
   return (
     <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Finances">
-      {links.filter((l) => l.show).map((l) => (
+      {links.filter((l) => l.show).map((l, i, shown) => (
+        <Fragment key={l.key}>
+        {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
         <Link
-          key={l.key}
           href={l.href}
           aria-current={l.key === active ? "page" : undefined}
           className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] ${
@@ -35,6 +38,7 @@ export function FinNav({ active, can, pending }: {
           {l.label}
           {!!l.badge && <span className="rounded-full bg-[#b91c1c] px-1.5 text-[0.6rem] text-white">{l.badge}</span>}
         </Link>
+        </Fragment>
       ))}
     </nav>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
 import type { CalendarPermission } from "@/lib/calendar/types";
 
 const tab = (active: boolean) =>
@@ -24,6 +25,7 @@ export default function CalendarNav({
         </Link>
       )}
       <Link href="/portal/calendar/settings" className={tab(active === "settings")} aria-current={active === "settings" ? "page" : undefined}>Subscribe &amp; settings</Link>
+      {(has("manage_permissions") || has("manage_categories") || has("manage_groups")) && <AdminTabsLabel />}
       {has("manage_permissions") && (
         <Link href="/portal/calendar/admin/permissions" className={tab(active === "permissions")} aria-current={active === "permissions" ? "page" : undefined}>Permissions</Link>
       )}

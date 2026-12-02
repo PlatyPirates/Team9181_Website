@@ -64,9 +64,10 @@ const gridCols = {
   2: "grid-cols-2 max-[600px]:grid-cols-1",
   3: "grid-cols-3 max-[900px]:grid-cols-2 max-[600px]:grid-cols-1",
   4: "grid-cols-4 max-[900px]:grid-cols-2 max-[600px]:grid-cols-1",
+  5: "grid-cols-5 max-[900px]:grid-cols-3 max-[600px]:grid-cols-2 max-[400px]:grid-cols-1",
 };
 
-export function Grid({ cols = 1, children, className }: WithChildren & { cols?: 1 | 2 | 3 | 4 }) {
+export function Grid({ cols = 1, children, className }: WithChildren & { cols?: 1 | 2 | 3 | 4 | 5 }) {
   return <div className={cx("grid gap-6", gridCols[cols], className)}>{children}</div>;
 }
 

@@ -5,7 +5,7 @@ import { requireFunding, pendingCounts } from "@/lib/funding-server";
 import { roleLabel, type Member } from "@/lib/auth";
 import { fundingRoleKey } from "@/lib/funding";
 import { PeopleGrid, RoleGrid, type OverrideRow, type PermDef, type PersonRow } from "./PermGrids";
-import { PageHead, SponsorsNav, btnSmall, muted, sectionTitle } from "../_components/ui";
+import { PageHead, SponsorsNav, muted, sectionTitle } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Permissions · Grants & Sponsors" };
 
@@ -27,11 +27,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto max-w-[1400px] px-6 py-10">
-      <PageHead eyebrowText="GRN · Admin" title="Permissions"
-        actions={ctx.can("settings") ? <Link href="/portal/sponsors/admin/settings" className={btnSmall}>Settings</Link> : null}>
+      <PageHead eyebrowText="GRN · Admin" title="Permissions">
         Each role has defaults. Override any one permission for one person in the People tab. Changes apply right away.
       </PageHead>
-      <SponsorsNav active="admin" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="permissions" can={ctx.can} pending={counts.suggestions + counts.requests} />
       <nav className="mt-4 flex gap-2" aria-label="Permission views">
         {(["roles", "people"] as const).map((t) => (
           <Link key={t} href={`?tab=${t}`} aria-current={tab === t ? "page" : undefined}

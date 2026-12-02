@@ -1,5 +1,6 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { TEAM_STATS_TAG } from "@/lib/team-stats";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -20,6 +21,7 @@ export async function approveMember(formData: FormData) {
   if (!id) return;
   const sb = await createClient();
   await sb.from("profiles").update({ status: "active" }).eq("id", id);
+  updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
 }
 
@@ -56,6 +58,7 @@ export async function setRole(_prev: RoleState, formData: FormData): Promise<Rol
   const sb = await createClient();
   const { error } = await sb.from("profiles").update(update).eq("id", id);
   if (error) return { error: error.message, at: Date.now() };
+  updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
   return { ok: "Saved", at: Date.now() };
 }
@@ -67,6 +70,7 @@ export async function setStatus(formData: FormData) {
   if (!id || !["pending","active","disabled"].includes(status)) return;
   const sb = await createClient();
   await sb.from("profiles").update({ status }).eq("id", id);
+  updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
 }
 
@@ -115,6 +119,7 @@ export async function createAccount(_prev: CreateState, formData: FormData): Pro
     .eq("id", created.user.id);
   if (upErr) return { error: upErr.message };
 
+  updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
   return { ok: `Account created for ${username}.` };
 }

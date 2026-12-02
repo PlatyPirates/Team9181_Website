@@ -95,7 +95,9 @@ export async function signReceipts(sb: SB, paths: (string | null | undefined)[],
 export async function pendingRequests(ctx: FinContext): Promise<number> {
   if (!ctx.can("approve") && !ctx.can("record")) return 0;
   const sb = await createClient();
-  const { count } = await sb.from("fin_expenses").select("id", { count: "exact", head: true }).in("status", ctx.can("approve") ? ["requested"] : ["approved"]);
+  // Requests now live in the Purchases app; count only leftovers from the old Finances flow.
+  const { count } = await sb.from("fin_expenses").select("id", { count: "exact", head: true })
+    .in("status", ctx.can("approve") ? ["requested"] : ["approved"]).is("purchase_id", null);
   return count ?? 0;
 }
 

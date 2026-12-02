@@ -45,14 +45,18 @@ export default async function EditEntry({ params }: { params: Promise<{ kind: st
     );
   }
 
-  const e = data as ExpenseRow;
+  const e = data as ExpenseRow & { purchase_id?: string | null };
+  // Rows written by the Purchases app are changed there, so edits here don't get overwritten.
+  const fromPurchase = e.purchase_id
+    ? ((await sb.from("pur_requests").select("id, num").eq("id", e.purchase_id).maybeSingle()).data as { id: string; num: number } | null)
+    : null;
   const receipt = (await signReceipts(sb, [e.receipt_path]))[e.receipt_path ?? ""] ?? null;
   const st = EXPENSE_STATUS[e.status];
   return (
     <main className="mx-auto max-w-[900px] px-6 py-10">
       <Link href={`/portal/finances/ledger?season=${e.season}`} className={`${linkCls} text-sm`}>← Ledger</Link>
       <PageHead eyebrowText={`FIN · ${seasonLabel(e.season)}`} title={`${money(Number(e.amount))} · ${e.description}`}
-        actions={canEdit ? <DeleteEntry kind="expense" id={id} after="/portal/finances/ledger" /> : null}>
+        actions={canEdit && !e.purchase_id ? <DeleteEntry kind="expense" id={id} after="/portal/finances/ledger" /> : null}>
         <span className="inline-flex flex-wrap items-center gap-3">
           <StatusPill label={st?.label ?? e.status} color={st?.color ?? "#64748b"} />
           <span>{shortDate(e.spent_on, true)} · {ctx.tree.label(e.category_id, true)}</span>
@@ -61,11 +65,18 @@ export default async function EditEntry({ params }: { params: Promise<{ kind: st
         </span>
       </PageHead>
       {e.decision_note && <p className={`mt-3 text-sm ${muted}`}>Note from the approver: {e.decision_note}</p>}
+      {e.purchase_id && (
+        <p className={`${panel} mt-4 text-sm`}>
+          This expense is managed by the Purchases app{fromPurchase ? <> (<Link href={`/portal/purchases/${fromPurchase.id}`} className={linkCls}>P-{String(fromPurchase.num).padStart(4, "0")}</Link>)</> : null}.
+          Its amount, date and status follow the purchase, so change them there.
+        </p>
+      )}
       <section className={`${panel} mt-6`}>
         <h2 className={sectionTitle}>Receipt</h2>
-        <div className="mt-2"><ReceiptBox expenseId={id} url={receipt} canEdit={canEdit || (e.requested_by === ctx.me.id && e.status === "requested")} /></div>
+        <div className="mt-2"><ReceiptBox expenseId={id} url={receipt} canEdit={!e.purchase_id && (canEdit || (e.requested_by === ctx.me.id && e.status === "requested"))} />
+          {e.purchase_id && <p className={`mt-1 text-xs ${muted}`}>Receipts for purchases live on the purchase page.</p>}</div>
       </section>
-      {canEdit && (
+      {canEdit && !e.purchase_id && (
         <div className={`${panel} mt-6`}>
           <EntryForm kind="expense" action={saveExpense.bind(null, id)}
             values={{ ...e, id, amount: String(e.amount) } as unknown as Record<string, string>}

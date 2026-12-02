@@ -61,7 +61,7 @@ export default async function Settings() {
       <PageHead eyebrowText="FIN · Admin" title="Settings">
         Accounts, restricted funds and categories. Season dates follow <Link className={linkCls} href="/portal/sponsors/admin/settings">Grants &amp; Sponsors settings</Link>.
       </PageHead>
-      <FinNav active="admin" can={ctx.can} pending={pending} />
+      <FinNav active="settings" can={ctx.can} pending={pending} />
 
       {settings && (
         <section className={`${panel} mt-6`}>
@@ -99,7 +99,7 @@ export default async function Settings() {
               </li>
             ))}
           </ul>
-          <h3 className="mt-4 font-semibold">Add an account</h3>
+          <h3 className="mt-4 font-semibold text-[color:var(--p-text)]">Add an account</h3>
           <ActionForm action={saveAccount.bind(null, null)} resetOnSave submitLabel="Add account" className="mt-2 grid gap-2 sm:grid-cols-4">
             <input name="name" required placeholder="e.g. Booster bank checking" className={`${inputBase} sm:col-span-2`} aria-label="Name" />
             <select name="kind" className={inputBase} aria-label="Kind">{ACCOUNT_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select>
@@ -141,7 +141,7 @@ export default async function Settings() {
               </li>
             ))}
           </ul>
-          <h3 className="mt-4 font-semibold">Add a fund</h3>
+          <h3 className="mt-4 font-semibold text-[color:var(--p-text)]">Add a fund</h3>
           <ActionForm action={saveFund.bind(null, null)} resetOnSave submitLabel="Add fund" className="mt-2 grid gap-2 sm:grid-cols-4">
             <input name="name" required placeholder="e.g. Trailer savings" className={`${inputBase} sm:col-span-2`} aria-label="Name" />
             <select name="season" defaultValue={ctx.currentSeason} className={inputBase} aria-label="Season">{seasons.map((s) => <option key={s} value={s}>{seasonLabel(s)}</option>)}</select>
@@ -158,7 +158,7 @@ export default async function Settings() {
         </p>
         {(["out", "in"] as const).map((dir) => (
           <div key={dir} className="mt-5">
-            <h3 className="font-semibold">{dir === "out" ? "Spending" : "Money in"}</h3>
+            <h3 className="font-semibold text-[color:var(--p-text)]">{dir === "out" ? "Spending" : "Money in"}</h3>
             <ul className="mt-1">{ctx.tree.roots(dir, true).map((c) => <CatRow key={c.id} c={c} depth={0} />)}</ul>
             <ActionForm action={addCategory} resetOnSave submitLabel="+ Add group" className="mt-2 flex flex-wrap items-center gap-2">
               <input type="hidden" name="direction" value={dir} />

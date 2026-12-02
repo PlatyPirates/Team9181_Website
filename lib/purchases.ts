@@ -1,0 +1,148 @@
+// Purchases: shared types, labels and small helpers (safe in client components).
+// Tables live in supabase/migrations/0014_purchases.sql.
+
+export { shortDate, todayCT, seasonLabel } from "@/lib/funding";
+
+const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Dollars and cents (purchases are small; cents matter on a receipt). */
+export const money = (n: number | null | undefined) => (n == null ? "–" : USD.format(Number(n)));
+
+export const PUR_PERMS = [
+  "view_all", "submit", "approve", "approve_big", "finance_signoff", "order", "receive", "pay_out",
+  "manage_vendors", "export", "settings", "manage_permissions",
+] as const;
+export type PurPerm = (typeof PUR_PERMS)[number];
+
+export const STATUSES = [
+  "draft", "submitted", "approved", "ordered", "received", "reimbursed", "declined", "cancelled",
+] as const;
+export type Status = (typeof STATUSES)[number];
+
+/** Board columns. "approved" splits into To order (team buys) and Owed to buyer (out of pocket). */
+export const COLUMNS = [
+  { key: "draft", label: "Draft", color: "#64748b" },
+  { key: "submitted", label: "Needs approval", color: "#b45309" },
+  { key: "to_order", label: "To order", color: "#1f4e86" },
+  { key: "owed", label: "Owed to buyer", color: "#7c3aed" },
+  { key: "ordered", label: "Ordered", color: "#0e7490" },
+  { key: "received", label: "Received", color: "#2f6b3a" },
+  { key: "reimbursed", label: "Paid back", color: "#2f6b3a" },
+  { key: "declined", label: "Declined", color: "#9f1d1d" },
+  { key: "cancelled", label: "Cancelled", color: "#64748b" },
+] as const;
+export type ColumnKey = (typeof COLUMNS)[number]["key"];
+export const COLUMN: Record<string, { label: string; color: string }> = Object.fromEntries(COLUMNS.map((c) => [c.key, c]));
+
+export function columnOf(r: { status: string; pays: string }): ColumnKey {
+  if (r.status === "approved") return r.pays === "person" ? "owed" : "to_order";
+  return r.status as ColumnKey;
+}
+
+export const OPEN_STATUSES: Status[] = ["draft", "submitted", "approved", "ordered"];
+
+export const PRIORITIES = [
+  { key: "urgent", label: "Urgent", color: "#b91c1c", rank: 0 },
+  { key: "high", label: "High", color: "#c2410c", rank: 1 },
+  { key: "normal", label: "Normal", color: "#64748b", rank: 2 },
+  { key: "low", label: "Low", color: "#94a3b8", rank: 3 },
+] as const;
+export type Priority = (typeof PRIORITIES)[number]["key"];
+export const PRIORITY: Record<string, { label: string; color: string; rank: number }> = Object.fromEntries(PRIORITIES.map((p) => [p.key, p]));
+
+export const METHOD_KINDS = [
+  { key: "card", label: "Team card" },
+  { key: "school_po", label: "School purchase order" },
+  { key: "check", label: "Check from the team account" },
+  { key: "online", label: "Online account (PayPal etc.)" },
+  { key: "in_kind", label: "Donated / in-kind (no expense)" },
+  { key: "other", label: "Other" },
+] as const;
+
+export const PAYOUT_METHODS = [
+  { key: "zelle", label: "Zelle" },
+  { key: "venmo", label: "Venmo" },
+  { key: "check", label: "Check" },
+  { key: "other", label: "Other" },
+] as const;
+
+export const FILE_KINDS = [
+  { key: "receipt", label: "Receipt" },
+  { key: "quote", label: "Quote" },
+  { key: "invoice", label: "Invoice" },
+  { key: "photo", label: "Photo" },
+  { key: "other", label: "Other" },
+] as const;
+
+export const CONDITIONS = [
+  { key: "good", label: "Good" },
+  { key: "damaged", label: "Damaged" },
+  { key: "wrong", label: "Wrong item" },
+] as const;
+
+export interface PurSettings {
+  small_max: number;
+  large_over: number;
+  signoff_over_budget: boolean;
+  signoff_restricted: boolean;
+  overrun_pct: number;
+  overrun_abs: number;
+  emergency_limit: number;
+  submit_mode: "everyone" | "selected";
+  subteams: string[];
+}
+
+export interface Vendor {
+  id: string; name: string; website: string | null; default_category_id: string | null; tax_exempt: boolean;
+  tax_cert_path: string | null; tax_cert_expires: string | null; account_owner: string | null; preferred_method_id: string | null;
+  ship_days: number | null; funder_id: string | null; notes: string | null; archived_at: string | null;
+}
+export const VENDOR_COLS = "id, name, website, default_category_id, tax_exempt, tax_cert_path, tax_cert_expires, account_owner, preferred_method_id, ship_days, funder_id, notes, archived_at";
+
+export interface Method { id: string; name: string; kind: string; account_id: string | null; holder_ids: string[]; sort: number; archived_at: string | null }
+
+export interface PurRequest {
+  id: string; num: number; title: string; vendor_id: string | null; category_id: string | null; fund_id: string | null;
+  subteam: string | null; priority: Priority | null; needed_by: string | null; reason: string | null; pays: "team" | "person";
+  emergency: boolean; est_shipping: number; est_tax: number; est_total: number; approved_total: number | null; actual_total: number | null;
+  purchased_on: string | null; status: Status; season: string | null; overrun_pending: boolean; review_pending: boolean;
+  order_id: string | null; expense_id: string | null; requested_by: string | null; submitted_at: string | null; approved_at: string | null;
+  received_at: string | null; closed_note: string | null; created_at: string; updated_at: string;
+}
+export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at";
+
+export interface Line {
+  id: string; request_id: string; sort: number; name: string; part_no: string | null; url: string | null; qty: number; unit_price: number;
+  qty_received: number; condition: "good" | "damaged" | "wrong" | null; received_by: string | null; received_at: string | null;
+  receive_note: string | null;
+}
+
+export interface Order {
+  id: string; vendor_id: string | null; method_id: string | null; placed_on: string; order_no: string | null; po_no: string | null;
+  subtotal: number; shipping: number; tax: number; discount: number; total: number; tracking_url: string | null; expected_on: string | null;
+  notes: string | null; placed_by: string | null;
+}
+
+export const ref = (num: number) => `P-${String(num).padStart(4, "0")}`;
+
+/** The money that matters right now: actual when known, else approved, else the estimate. */
+export const bestTotal = (r: Pick<PurRequest, "actual_total" | "approved_total" | "est_total">) =>
+  Number(r.actual_total ?? r.approved_total ?? r.est_total ?? 0);
+
+export const lineTotal = (l: { qty: number; unit_price: number }) => Math.round(Number(l.qty) * Number(l.unit_price) * 100) / 100;
+
+/** Sort open work: urgent first, then soonest needed-by, then oldest. */
+export function workOrder(a: PurRequest, b: PurRequest): number {
+  const pa = a.priority ? PRIORITY[a.priority]!.rank : 2, pb = b.priority ? PRIORITY[b.priority]!.rank : 2;
+  if (pa !== pb) return pa - pb;
+  const da = a.needed_by ?? "9999", db = b.needed_by ?? "9999";
+  if (da !== db) return da.localeCompare(db);
+  return a.created_at.localeCompare(b.created_at);
+}
+
+export const isLate = (r: Pick<PurRequest, "needed_by" | "status">, today: string) =>
+  !!r.needed_by && r.needed_by < today && (OPEN_STATUSES as string[]).includes(r.status);
+
+export function vendorUrl(site: string | null): string | null {
+  if (!site) return null;
+  return /^https?:\/\//i.test(site) ? site : `https://${site}`;
+}

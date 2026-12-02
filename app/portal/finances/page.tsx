@@ -31,7 +31,7 @@ export default async function FinancesHome({ searchParams }: { searchParams: Pro
     return (
       <main className="mx-auto max-w-[1200px] px-6 py-10">
         <PageHead eyebrowText="FIN · Finances" title="Finances"
-          actions={ctx.can("submit_expense") ? <Link href="/portal/finances/requests" className={btnCta}>+ Ask for a reimbursement</Link> : null} />
+          actions={ctx.can("submit_expense") ? <Link href="/portal/purchases/new" className={btnCta}>+ Ask for a purchase or reimbursement</Link> : null} />
         <FeesCard charges={mine} />
         {!!reqs?.length && (
           <section className="mt-8">
@@ -161,7 +161,7 @@ export default async function FinancesHome({ searchParams }: { searchParams: Pro
             <SeasonPicker seasons={seasons} value={season} />
             {ctx.can("record") && <Link href="/portal/finances/ledger/new?kind=expense" className={btnCta}>+ Expense</Link>}
             {ctx.can("record") && <Link href="/portal/finances/ledger/new?kind=income" className={btnGhost}>+ Income</Link>}
-            {!ctx.can("record") && ctx.can("submit_expense") && <Link href="/portal/finances/requests" className={btnCta}>+ Ask for a reimbursement</Link>}
+            {!ctx.can("record") && ctx.can("submit_expense") && <Link href="/portal/purchases/new" className={btnCta}>+ Ask for a purchase or reimbursement</Link>}
           </>
         }
       >

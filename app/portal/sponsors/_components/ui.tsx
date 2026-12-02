@@ -1,6 +1,6 @@
 // Small display pieces shared by the Grants & Sponsors pages (portal theme tokens).
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   KIND_SHORT, avatarColor, dueTone, initials, money, shortDate, type Kind,
 } from "@/lib/funding";
@@ -146,23 +146,25 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function SponsorsNav({ active, can, pending }: {
-  active: "home" | "items" | "funders" | "answers" | "requests" | "admin";
+  active: "home" | "items" | "funders" | "answers" | "requests" | "permissions" | "settings";
   can: (p: "view" | "approve" | "manage_permissions" | "settings") => boolean;
   pending?: number;
 }) {
-  const links: { key: typeof active; href: string; label: string; show: boolean; badge?: number }[] = [
+  const links: { key: typeof active; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
     { key: "home", href: "/portal/sponsors", label: "Overview", show: true },
     { key: "items", href: "/portal/sponsors/items", label: "Opportunities", show: true },
     { key: "funders", href: "/portal/sponsors/funders", label: "Funders", show: can("view") },
     { key: "answers", href: "/portal/sponsors/answers", label: "Answer Library", show: true },
     { key: "requests", href: "/portal/sponsors/requests", label: "Requests", show: can("approve"), badge: pending },
-    { key: "admin", href: can("manage_permissions") ? "/portal/sponsors/admin" : "/portal/sponsors/admin/settings", label: "Admin", show: can("manage_permissions") || can("settings") },
+    { key: "permissions", href: "/portal/sponsors/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
+    { key: "settings", href: "/portal/sponsors/admin/settings", admin: true, label: "Settings", show: can("settings") },
   ];
   return (
     <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Grants & Sponsors">
-      {links.filter((l) => l.show).map((l) => (
+      {links.filter((l) => l.show).map((l, i, shown) => (
+        <Fragment key={l.key}>
+        {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
         <Link
-          key={l.key}
           href={l.href}
           aria-current={l.key === active ? "page" : undefined}
           className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] ${
@@ -174,8 +176,18 @@ export function SponsorsNav({ active, can, pending }: {
           {l.label}
           {!!l.badge && <span className="rounded-full bg-[#b91c1c] px-1.5 text-[0.6rem] text-white">{l.badge}</span>}
         </Link>
+        </Fragment>
       ))}
     </nav>
+  );
+}
+
+/** Small "Admin" divider that separates admin-only tabs from the rest of an app's nav. */
+export function AdminTabsLabel() {
+  return (
+    <span className="ml-1 inline-flex items-center self-stretch border-l border-[color:var(--p-border)] pl-3 font-mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--p-text-muted)]" aria-hidden>
+      Admin
+    </span>
   );
 }
 

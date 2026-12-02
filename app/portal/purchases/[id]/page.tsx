@@ -1,0 +1,385 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { createClient } from "@/utils/supabase/server";
+import {
+  budgetInfo, fundOptions, loadFiles, loadLines, loadOrders, loadRequest, loadRules, peopleNames, requirePur, waitingCounts,
+} from "@/lib/purchases-server";
+import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, ref, shortDate, todayCT, vendorUrl } from "@/lib/purchases";
+import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
+import { addReturn, payOut, reclassify, receiveAll, refundReceived, saveReceiptTotal, undoPayout, updateOrder } from "../actions";
+import { ActButton, CancelButton, DecidePanel, FileBox, OwnerActions, ReceiveRow } from "../_components/client";
+import {
+  Field, Flag, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
+} from "../_components/ui";
+import { indentLabel } from "@/lib/finance";
+
+export const metadata: Metadata = { title: "Purchase · Purchases" };
+
+const dt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }) : "");
+
+export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const ctx = await requirePur(`/portal/purchases/${id}`);
+  const sb = await createClient();
+  const r = await loadRequest(sb, id);
+  if (!r) notFound();
+
+  const [lines, orders, files, waiting, rules, { data: canApprove }, { data: approvals }, { data: activity }, { data: payout }, info, { data: finDetail }] = await Promise.all([
+    loadLines(sb, [id]),
+    loadOrders(sb, [r.order_id]),
+    loadFiles(sb, { requestId: id, orderId: r.order_id }),
+    waitingCounts(),
+    r.status === "submitted" ? loadRules(sb, id) : Promise.resolve(null),
+    sb.rpc("pur_can_approve", { req: id }),
+    sb.from("pur_approvals").select("id, approver_id, decision, note, amount, superseded, signoff, created_at").eq("request_id", id).order("created_at"),
+    sb.from("pur_activity").select("id, at, actor_id, action, detail").eq("request_id", id).order("at", { ascending: false }).limit(60),
+    sb.from("pur_payouts").select("*").eq("request_id", id).maybeSingle(),
+    budgetInfo(sb, r.category_id, r.season ?? ctx.currentSeason, r.fund_id),
+    sb.rpc("fin_can", { want: "view_detail" }),
+  ]);
+  const order = r.order_id ? orders.get(r.order_id) ?? null : null;
+  const lineIds = lines.map((l) => l.id);
+  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes] = await Promise.all([
+    lineIds.length ? sb.from("pur_returns").select("*").in("line_id", lineIds).order("created_at") : Promise.resolve({ data: [] }),
+    r.order_id ? sb.from("pur_requests").select("id, num, title").eq("order_id", r.order_id).neq("id", id) : Promise.resolve({ data: [] }),
+    ctx.can("pay_out") && r.requested_by ? sb.from("pur_payout_prefs").select("method, handle").eq("user_id", r.requested_by).maybeSingle() : Promise.resolve({ data: null }),
+    ctx.can("pay_out") ? sb.from("fin_accounts").select("id, name").is("archived_at", null).order("sort") : Promise.resolve({ data: [] }),
+  ]);
+  const names = await peopleNames(sb, [
+    r.requested_by, order?.placed_by, payout?.paid_by,
+    ...(approvals ?? []).map((a) => a.approver_id as string), ...(activity ?? []).map((a) => a.actor_id as string),
+    ...lines.map((l) => l.received_by),
+  ]);
+
+  const mine = r.requested_by === ctx.me.id;
+  const vendor = ctx.vendors.find((v) => v.id === r.vendor_id);
+  const fund = ctx.funds.find((f) => f.id === r.fund_id);
+  const method = order?.method_id ? ctx.methods.find((m) => m.id === order.method_id) : null;
+  const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0);
+  const today = todayCT();
+  const receivable = ctx.can("receive") && (r.status === "ordered" || r.status === "received");
+  const staff = ctx.can("order") || ctx.can("approve") || ctx.can("approve_big");
+  const canCancelAsStaff = !mine && !["received", "reimbursed", "declined", "cancelled"].includes(r.status)
+    && (ctx.can("approve_big") || ctx.can("order") || (ctx.can("approve") && r.status === "submitted"));
+  const decideMode = canApprove ? (r.status === "submitted" ? "approve" : r.overrun_pending ? "overrun" : r.review_pending ? "review" : null) : null;
+  const hasReceipt = files.some((f) => f.request_id === id && f.kind === "receipt");
+  const returnsByLine = new Map<string, Record<string, unknown>[]>();
+  for (const x of (returns ?? []) as Record<string, unknown>[]) returnsByLine.set(x.line_id as string, [...(returnsByLine.get(x.line_id as string) ?? []), x]);
+
+  return (
+    <main className="mx-auto max-w-[1100px] px-6 py-10">
+      <PageHead eyebrowText={`BUY · ${ref(r.num)}`} title={r.title}
+        actions={mine && ["draft", "submitted"].includes(r.status) ? <Link href={`/portal/purchases/${id}/edit`} className={btnGhost}>Edit</Link> : undefined}>
+        <span className="flex flex-wrap items-center gap-3">
+          <StatusChip r={r} />
+          <span className="font-mono text-lg font-bold tabular-nums text-[color:var(--p-text)]">{money(r.actual_total ?? r.approved_total ?? r.est_total)}</span>
+          <PriorityChip p={r.priority} />
+          {r.emergency && <Flag tone="warn">Emergency buy</Flag>}
+        </span>
+      </PageHead>
+      <PurNav active="home" can={ctx.can} waiting={waiting} />
+
+      {r.closed_note && ["declined", "cancelled"].includes(r.status) && (
+        <p className={`${panel} mt-4 text-sm`}><b>{r.status === "declined" ? "Declined" : "Cancelled"}:</b> {r.closed_note}</p>
+      )}
+
+      {mine && (
+        <div className="mt-4"><OwnerActions id={id} status={r.status} neverSubmitted={!r.submitted_at} /></div>
+      )}
+      {canCancelAsStaff && <div className="mt-4"><CancelButton id={id} /></div>}
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="grid min-w-0 content-start gap-6">
+          {decideMode && (
+            <section className={`${panel} border-2 !border-[color:var(--p-cta-bg)]`}>
+              <h2 className={sectionTitle}>{decideMode === "approve" ? "Your decision" : decideMode === "overrun" ? "The cost went up" : "Emergency buy to review"}</h2>
+              {decideMode === "approve" && rules && (
+                <p className={`mt-1 text-sm ${muted}`}>
+                  Needs {rules.needed === 2 ? "two approvals" : "one approval"}{rules.big ? " from someone who can approve large purchases" : ""}
+                  {rules.signoff ? ", including a Finance sign-off" : ""}{rules.reason ? ` (${rules.reason})` : ""}.
+                </p>
+              )}
+              {decideMode === "overrun" && <p className={`mt-1 text-sm ${muted}`}>Approved at {money(r.approved_total)}, actual cost {money(r.actual_total)}.</p>}
+              {decideMode === "review" && <p className={`mt-1 text-sm ${muted}`}>It was approved automatically under the emergency limit. Check it looks right.</p>}
+              <div className="mt-3">
+                <DecidePanel id={id} mode={decideMode} categories={ctx.tree.options("out")} funds={fundOptions(ctx)} categoryId={r.category_id} fundId={r.fund_id} />
+              </div>
+            </section>
+          )}
+
+          <section className={panel}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className={sectionTitle}>Items</h2>
+              {receivable && r.status === "ordered" && <ActButton action={receiveAll.bind(null, id)} label="Everything arrived" />}
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="border-b border-[color:var(--p-border)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
+                    <th className="py-1.5 pr-2">Item</th><th className="py-1.5 pr-2 text-right">Qty</th><th className="py-1.5 pr-2 text-right">Each</th>
+                    <th className="py-1.5 pr-2 text-right">Total</th>{["ordered", "received"].includes(r.status) && <th className="py-1.5 pl-3">Arrived</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.id} className="border-b border-[color:var(--p-border)] align-top">
+                      <td className="py-2 pr-2">
+                        {l.url ? <a href={l.url} target="_blank" rel="noreferrer" className={linkCls}>{l.name}</a> : l.name}
+                        {l.part_no && <span className={`ml-2 font-mono text-xs ${faint}`}>{l.part_no}</span>}
+                        {(returnsByLine.get(l.id) ?? []).map((x) => (
+                          <div key={x.id as string} className={`mt-1 text-xs ${muted}`}>
+                            Return{x.rma_no ? ` · RMA ${x.rma_no}` : ""}{x.reason ? ` · ${x.reason}` : ""}
+                            {x.refund_received_on ? ` · refunded ${money(Number(x.refund_amount))} on ${shortDate(x.refund_received_on as string)}`
+                              : x.refund_expected ? ` · expecting ${money(Number(x.refund_expected))}` : ""}
+                            {!x.refund_received_on && ctx.can("order") && (
+                              <ActionForm action={refundReceived.bind(null, x.id as string)} submitLabel="Refund came in" className="mt-1 flex flex-wrap items-center gap-2">
+                                <input name="refund_amount" placeholder="Amount" defaultValue={x.refund_expected ? String(x.refund_expected) : ""} inputMode="decimal" className={`${inputBase} w-24 py-0.5 text-xs`} aria-label="Refund amount" />
+                                <input name="refund_received_on" type="date" defaultValue={today} className={`${inputBase} py-0.5 text-xs`} aria-label="Refund date" />
+                              </ActionForm>
+                            )}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="py-2 pr-2 text-right tabular-nums">{l.qty}</td>
+                      <td className="py-2 pr-2 text-right font-mono tabular-nums">{money(l.unit_price)}</td>
+                      <td className="py-2 pr-2 text-right font-mono tabular-nums">{money(lineTotal(l))}</td>
+                      {["ordered", "received"].includes(r.status) && (
+                        <td className="py-2 pl-3">
+                          <div className="text-xs">
+                            {l.qty_received > 0
+                              ? <>{l.qty_received} of {l.qty}{l.condition && l.condition !== "good" ? <b className="text-[color:var(--p-error-text)]"> · {CONDITIONS.find((c) => c.key === l.condition)?.label}</b> : ""}
+                                {l.received_by ? <span className={faint}> · {names[l.received_by]}, {dt(l.received_at)}</span> : null}
+                                {l.receive_note ? <span className={faint}> · {l.receive_note}</span> : null}</>
+                              : <span className={faint}>Not yet</span>}
+                          </div>
+                          <div className="mt-1"><ReceiveRow line={l} canReceive={receivable} /></div>
+                          {l.condition && l.condition !== "good" && (ctx.can("order") || ctx.can("receive")) && !(returnsByLine.get(l.id) ?? []).length && (
+                            <ActionForm action={addReturn.bind(null, l.id)} submitLabel="Start a return" className="mt-1 flex flex-wrap items-center gap-2">
+                              <input name="rma_no" placeholder="RMA #" className={`${inputBase} w-24 py-0.5 text-xs`} aria-label="RMA number" />
+                              <input name="refund_expected" placeholder="Refund $" inputMode="decimal" className={`${inputBase} w-24 py-0.5 text-xs`} aria-label="Expected refund" />
+                              <input name="reason" placeholder="Reason" className={`${inputBase} w-36 py-0.5 text-xs`} aria-label="Reason" />
+                            </ActionForm>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="text-sm">
+                  <tr><td colSpan={3} className={`py-1 pr-2 text-right ${muted}`}>Items</td><td className="py-1 pr-2 text-right font-mono tabular-nums">{money(subtotal)}</td></tr>
+                  {!order && <>
+                    <tr><td colSpan={3} className={`py-1 pr-2 text-right ${muted}`}>Shipping (est.)</td><td className="py-1 pr-2 text-right font-mono tabular-nums">{money(r.est_shipping)}</td></tr>
+                    <tr><td colSpan={3} className={`py-1 pr-2 text-right ${muted}`}>Tax (est.)</td><td className="py-1 pr-2 text-right font-mono tabular-nums">{money(r.est_tax)}</td></tr>
+                  </>}
+                  <tr className="font-semibold"><td colSpan={3} className="py-1 pr-2 text-right">Estimate</td><td className="py-1 pr-2 text-right font-mono tabular-nums">{money(r.est_total)}</td></tr>
+                  {r.approved_total != null && <tr><td colSpan={3} className={`py-1 pr-2 text-right ${muted}`}>Approved</td><td className="py-1 pr-2 text-right font-mono tabular-nums">{money(r.approved_total)}</td></tr>}
+                  {r.actual_total != null && <tr className="font-semibold"><td colSpan={3} className="py-1 pr-2 text-right">Actual</td><td className="py-1 pr-2 text-right font-mono tabular-nums">{money(r.actual_total)}</td></tr>}
+                </tfoot>
+              </table>
+            </div>
+          </section>
+
+          {r.pays === "team" && order && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>Order</h2>
+              <p className={`mt-1 text-sm ${muted}`}>
+                Placed {shortDate(order.placed_on, true)} by {names[order.placed_by ?? ""] ?? "someone"} via {method?.name ?? "—"}
+                {order.order_no ? ` · order ${order.order_no}` : ""}{order.po_no ? ` · PO ${order.po_no}` : ""} · total {money(order.total)}
+                {order.tracking_url && <> · <a href={order.tracking_url} target="_blank" rel="noreferrer" className={linkCls}>Track it</a></>}
+                {order.expected_on && ` · expected ${shortDate(order.expected_on)}`}
+              </p>
+              {(siblings ?? []).length > 0 && (
+                <p className={`mt-1 text-sm ${muted}`}>
+                  Same order: {(siblings ?? []).map((s, i) => <span key={s.id as string}>{i ? ", " : ""}<Link href={`/portal/purchases/${s.id}`} className={linkCls}>{ref(s.num as number)} {s.title as string}</Link></span>)}.
+                  Shipping and tax are split by item cost.
+                </p>
+              )}
+              {ctx.can("order") && (
+                <details className="mt-3">
+                  <summary className={`cursor-pointer text-sm ${linkCls}`}>Edit order details</summary>
+                  <ActionForm action={updateOrder.bind(null, order.id)} className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <Field label="Placed on"><input type="date" name="placed_on" defaultValue={order.placed_on} className={inputCls} /></Field>
+                    <Field label="Order #"><input name="order_no" defaultValue={order.order_no ?? ""} className={inputCls} /></Field>
+                    <Field label="PO #"><input name="po_no" defaultValue={order.po_no ?? ""} className={inputCls} /></Field>
+                    <Field label="Items subtotal"><input name="subtotal" defaultValue={order.subtotal} inputMode="decimal" className={inputCls} /></Field>
+                    <Field label="Shipping"><input name="shipping" defaultValue={order.shipping} inputMode="decimal" className={inputCls} /></Field>
+                    <Field label="Tax"><input name="tax" defaultValue={order.tax} inputMode="decimal" className={inputCls} /></Field>
+                    <Field label="Discount"><input name="discount" defaultValue={order.discount} inputMode="decimal" className={inputCls} /></Field>
+                    <Field label="Tracking link"><input name="tracking_url" defaultValue={order.tracking_url ?? ""} className={inputCls} /></Field>
+                    <Field label="Expected"><input type="date" name="expected_on" defaultValue={order.expected_on ?? ""} className={inputCls} /></Field>
+                    <Field label="Notes" wide><input name="notes" defaultValue={order.notes ?? ""} className={inputCls} /></Field>
+                  </ActionForm>
+                </details>
+              )}
+            </section>
+          )}
+          {r.pays === "team" && r.status === "approved" && ctx.can("order") && (
+            <p className={`${panel} text-sm`}>Approved and ready to order. <Link href={`/portal/purchases/order${r.vendor_id ? `?vendor=${r.vendor_id}` : ""}`} className={linkCls}>Record the order →</Link></p>
+          )}
+
+          {r.pays === "person" && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>Paying {mine ? "you" : names[r.requested_by ?? ""] ?? "them"} back</h2>
+              {payout ? (
+                <div className="mt-2 text-sm">
+                  Paid {money(Number(payout.amount))} by {PAYOUT_METHODS.find((m) => m.key === payout.method)?.label ?? payout.method} on {shortDate(payout.paid_on as string, true)}
+                  {payout.reference ? ` (ref ${payout.reference})` : ""}{payout.paid_by ? `, recorded by ${names[payout.paid_by as string]}` : ""}.
+                  {ctx.can("pay_out") && <span className="ml-2"><ActButton action={undoPayout.bind(null, id)} label="Undo" confirm="Yes, undo this payout" /></span>}
+                </div>
+              ) : (
+                <div className="mt-2 grid gap-3 text-sm">
+                  {!hasReceipt && <p className={muted}>{mine ? "Upload your receipt below so you can be paid back." : "Waiting for the receipt."}</p>}
+                  {mine && r.status === "approved" && (
+                    <ActionForm action={saveReceiptTotal.bind(null, id)} submitLabel="Save receipt total" className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Receipt total"><input name="actual_total" defaultValue={r.actual_total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
+                      <Field label="Bought on"><input type="date" name="purchased_on" defaultValue={r.purchased_on ?? ""} className={inputCls} /></Field>
+                    </ActionForm>
+                  )}
+                  {ctx.can("pay_out") && !mine && r.status === "approved" && (
+                    <>
+                      <p className={muted}>
+                        {payPref ? <>They prefer <b>{PAYOUT_METHODS.find((m) => m.key === payPref.method)?.label}</b>{payPref.handle ? <>: <span className="font-mono">{payPref.handle as string}</span></> : null}.</> : "They haven't said how they'd like to be paid."}
+                      </p>
+                      <ActionForm action={payOut.bind(null, id)} submitLabel="Mark paid back" className="grid gap-3 sm:grid-cols-3">
+                        <Field label="Amount"><input name="amount" defaultValue={r.actual_total ?? r.approved_total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
+                        <Field label="Paid on"><input type="date" name="paid_on" defaultValue={today} className={inputCls} /></Field>
+                        <Field label="How">
+                          <select name="method" defaultValue={(payPref?.method as string) ?? "zelle"} className={inputCls}>
+                            {PAYOUT_METHODS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                          </select>
+                        </Field>
+                        <Field label="Check # or reference"><input name="reference" maxLength={120} className={inputCls} /></Field>
+                        <Field label="From account">
+                          <select name="account_id" className={inputCls}>
+                            <option value="">—</option>
+                            {((accountsRes.data ?? []) as { id: string; name: string }[]).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                          </select>
+                        </Field>
+                      </ActionForm>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className={panel}>
+            <h2 className={sectionTitle}>Files</h2>
+            <div className="mt-2">
+              <FileBox target={{ requestId: id }} canAdd={(mine || staff || ctx.can("pay_out") || ctx.can("receive")) && !["declined", "cancelled"].includes(r.status)}
+                defaultKind={r.pays === "person" ? "receipt" : r.status === "draft" || r.status === "submitted" ? "quote" : "receipt"}
+                files={files.filter((f) => f.request_id === id).map((f) => ({ id: f.id, name: f.name, kind: f.kind, url: f.url, canRemove: f.uploaded_by === ctx.me.id || ctx.can("order") || ctx.can("pay_out") }))} />
+              {order && (ctx.can("order") || ctx.can("view_all")) && (
+                <div className="mt-4">
+                  <h3 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]`}>Order invoice and receipt</h3>
+                  <div className="mt-1">
+                    <FileBox target={{ orderId: order.id }} canAdd={ctx.can("order")} defaultKind="invoice"
+                      files={files.filter((f) => f.order_id === order.id).map((f) => ({ id: f.id, name: f.name, kind: f.kind, url: f.url, canRemove: ctx.can("order") }))} />
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className={panel}>
+            <h2 className={sectionTitle}>History</h2>
+            <ul className="mt-2 grid gap-1.5 text-sm">
+              {((activity ?? []) as { id: number; at: string; actor_id: string | null; action: string; detail: string | null }[]).map((a) => (
+                <li key={a.id}>
+                  <span className={`font-mono text-xs ${faint}`}>{dt(a.at)}</span>{" "}
+                  <b>{a.action}</b>{a.actor_id ? ` by ${names[a.actor_id] ?? "someone"}` : ""}{a.detail ? <span className={muted}> · {a.detail}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        <aside className="grid content-start gap-4">
+          <div className={`${panel} grid gap-2 text-sm`}>
+            <Row k="Requested by">{names[r.requested_by ?? ""] ?? "—"}</Row>
+            <Row k="Vendor">{vendor ? <Link href={`/portal/purchases/vendors/${vendor.id}`} className={linkCls}>{vendor.name}</Link> : "—"}
+              {vendor?.website && <> · <a href={vendorUrl(vendor.website)!} target="_blank" rel="noreferrer" className={linkCls}>site</a></>}
+              {vendor?.tax_exempt && <span className={`block text-xs ${faint}`}>Tax exempt on file</span>}</Row>
+            <Row k="Category">{ctx.tree.label(r.category_id, true)}</Row>
+            <Row k="Paid from">{fund ? fund.name : "General (unrestricted)"}</Row>
+            {r.subteam && <Row k="Sub-team">{r.subteam}</Row>}
+            <Row k="Priority">{r.priority ? PRIORITY[r.priority]?.label : "—"}</Row>
+            {r.needed_by && <Row k="Needed by"><span className={r.needed_by < today && ["draft", "submitted", "approved", "ordered"].includes(r.status) ? "font-semibold text-[color:var(--p-error-text)]" : ""}>{shortDate(r.needed_by, true)}</span></Row>}
+            <Row k="Who pays">{r.pays === "person" ? "Out of pocket, paid back" : "The team"}</Row>
+            {r.reason && <Row k="Why">{r.reason}</Row>}
+            {r.submitted_at && <Row k="Submitted">{dt(r.submitted_at)}</Row>}
+            {r.approved_at && <Row k="Approved">{dt(r.approved_at)}</Row>}
+          </div>
+
+          {(info.budget || info.fund) && (
+            <div className={`${panel} grid gap-2 text-sm`}>
+              {info.budget && (
+                <Row k={`Budget: ${ctx.tree.label(info.budget.categoryId)}`}>
+                  {money(Math.max(0, info.budget.budget - info.budget.used))} left of {money(info.budget.budget)}
+                  {info.budget.used > info.budget.budget && <Flag tone="bad">Over by {money(info.budget.used - info.budget.budget)}</Flag>}
+                </Row>
+              )}
+              {info.fund && fund && (
+                <Row k={fund.name}>
+                  {info.fund.size != null ? <>{money(Math.max(0, info.fund.size - info.fund.used))} left of {money(info.fund.size)}</> : <>{money(info.fund.used)} spent so far</>}
+                  {fund.spend_by && <span className={`block text-xs ${faint}`}>Spend by {shortDate(fund.spend_by, true)}</span>}
+                </Row>
+              )}
+              {r.expense_id && finDetail && <Link href={`/portal/finances/ledger/expense/${r.expense_id}`} className={linkCls}>View in the Finances ledger →</Link>}
+            </div>
+          )}
+
+          {staff && ["submitted", "approved", "ordered"].includes(r.status) && (
+            <details className={panel}>
+              <summary className={`cursor-pointer text-sm ${linkCls}`}>Change category, fund or sub-team</summary>
+              <ActionForm action={reclassify.bind(null, id)} className="mt-3 grid gap-3">
+                <Field label="Category">
+                  <select name="category_id" defaultValue={r.category_id ?? ""} className={inputCls}>
+                    {ctx.tree.options("out").map((o) => <option key={o.id} value={o.id}>{indentLabel(o)}</option>)}
+                  </select>
+                </Field>
+                <Field label="Paid from">
+                  <select name="fund_id" defaultValue={r.fund_id ?? "general"} className={inputCls}>
+                    <option value="general">General (unrestricted)</option>
+                    {fundOptions(ctx).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Sub-team">
+                  <select name="subteam" defaultValue={r.subteam ?? ""} className={inputCls}>
+                    <option value="">—</option>
+                    {ctx.settings.subteams.map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </Field>
+              </ActionForm>
+            </details>
+          )}
+
+          {(approvals ?? []).length > 0 && (
+            <div className={`${panel} text-sm`}>
+              <h2 className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Approvals</h2>
+              <ul className="mt-2 grid gap-1.5">
+                {((approvals ?? []) as { id: string; approver_id: string | null; decision: string; note: string | null; superseded: boolean; signoff: boolean; created_at: string }[]).map((a) => (
+                  <li key={a.id} className={a.superseded && a.decision === "approve" ? "line-through opacity-60" : ""}>
+                    <b>{{ approve: "Approved", decline: "Declined", send_back: "Sent back", auto: "Auto-approved", overrun_ok: "Approved new total", reviewed: "Reviewed" }[a.decision] ?? a.decision}</b>
+                    {a.approver_id ? ` by ${names[a.approver_id] ?? "someone"}` : ""}{a.signoff ? " (Finance)" : ""}
+                    <span className={`block text-xs ${faint}`}>{dt(a.created_at)}{a.note ? ` · ${a.note}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function Row({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">{k}</div>
+      <div className="text-[color:var(--p-text)]">{children}</div>
+    </div>
+  );
+}

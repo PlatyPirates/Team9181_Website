@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { requireFunding, pendingCounts } from "@/lib/funding-server";
 import { GROUPS, KINDS, STEPS, prevSeason, seasonChoices, seasonLabel } from "@/lib/funding";
@@ -20,9 +19,8 @@ export default async function SettingsPage() {
 
   return (
     <main className="mx-auto max-w-[1100px] px-6 py-10">
-      <PageHead eyebrowText="GRN · Admin" title="Settings"
-        actions={ctx.can("manage_permissions") ? <Link href="/portal/sponsors/admin" className={btnSmall}>Permissions</Link> : null} />
-      <SponsorsNav active="admin" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <PageHead eyebrowText="GRN · Admin" title="Settings" />
+      <SponsorsNav active="settings" can={ctx.can} pending={counts.suggestions + counts.requests} />
 
       <section className={`${panel} mt-6`}>
         <h2 className={sectionTitle}>Season and goal</h2>

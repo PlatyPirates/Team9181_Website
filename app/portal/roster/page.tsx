@@ -6,19 +6,25 @@ import { requireMember, roleLabel } from "@/lib/auth";
 import { CARD_COLS, displayName, gradeFor, type CardRow } from "@/lib/profile";
 import { shownPhotoPath, signPhotos } from "@/lib/profile-server";
 import Avatar from "@/components/profile/Avatar";
+import TeamStatsTiles from "./_components/TeamStatsTiles";
 
 export const metadata: Metadata = { title: "Crew Roster" };
 
 const ROLE_ORDER: Record<string, number> = { lead: 0, mentor: 1, student: 2, parent: 3 };
 
 export default async function RosterPage() {
-  await requireMember("/portal/roster");
+  const me = await requireMember("/portal/roster");
   return (
     <main className="mx-auto max-w-[1200px] px-6 py-10">
       <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">PORTAL</span>
       <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">Crew Roster</h1>
       <p className="mt-3 max-w-xl text-[color:var(--p-text-muted)]">Active members of FRC 9181. Open a card to see the full profile.</p>
       <div className="mt-8">
+        <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading counts…</p>}>
+          <TeamStatsTiles isLead={me.role === "lead"} />
+        </Suspense>
+      </div>
+      <div className="mt-10">
         <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading the crew…</p>}>
           <RosterList />
         </Suspense>
