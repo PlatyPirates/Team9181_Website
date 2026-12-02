@@ -60,7 +60,7 @@ export interface FundingStatus {
   is_preset: boolean;
 }
 
-export const STEPS = ["Research", "Plan", "Draft", "Review", "Submit", "Decision", "Follow-up", "Retro"] as const;
+export const STEPS = ["Research", "Plan", "Draft", "Review", "Submit", "Decision", "Follow-up", "Handoff notes"] as const;
 /** Status a step button moves to. Step 6 opens the decision form instead. */
 export const STEP_STATUS: Record<number, string | null> = {
   1: "prospect", 2: "planning", 3: "drafting", 4: "review", 5: "submitted", 6: null, 7: "reporting", 8: "completed",
@@ -286,6 +286,17 @@ export function nextSeason(season: string): string {
   return `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 }
 export const seasonLabel = (s: string) => s.replace("-", "–");
+export function prevSeason(season: string): string {
+  const y = parseInt(season.slice(0, 4), 10) - 1;
+  return `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+}
+/** Seasons people can file a record under: next season, this one, and `back` past ones (newest first). */
+export function seasonChoices(current: string, back = 8): string[] {
+  const out = [nextSeason(current), current];
+  let s = current;
+  for (let k = 0; k < back; k++) { s = prevSeason(s); out.push(s); }
+  return out;
+}
 
 export function progressOf(tasks: Pick<TaskRow, "done_at">[], override: number | null): { pct: number; done: number; total: number; manual: boolean } {
   const total = tasks.length;

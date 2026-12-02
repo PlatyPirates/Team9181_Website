@@ -166,7 +166,8 @@ export async function importWebsiteSponsors(_: ActionState, fd: FormData): Promi
   try {
     const { me, ctx, sb } = await need("settings");
     const addItems = fd.get("add_items") === "on";
-    const season = seasonFor(new Date(), ctx.settings.season_start_month);
+    const picked = String(fd.get("season") ?? "");
+    const season = /^\d{4}-\d{2}$/.test(picked) ? picked : seasonFor(new Date(), ctx.settings.season_start_month);
     let funders = 0;
     let items = 0;
     for (const s of SPONSORS) {

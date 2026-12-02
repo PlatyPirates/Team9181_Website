@@ -6,7 +6,7 @@ import { createClient } from "@/utils/supabase/server";
 import { activeMembers, loadItem, requireFunding, seasonsInUse } from "@/lib/funding-server";
 import {
   ASSIGNEE_ROLES, ASSIGNEE_ROLE_LABEL, DATE_TYPES, DATE_TYPE_LABEL, DECISIONS, DOC_TAG_LABEL, FUNDER_KIND_LABEL, KIND_LABEL,
-  METHOD_LABEL, OBLIGATION_LABEL, OBLIGATION_TYPES, ROUND_LABEL, dateTime, money, nextSeason, progressOf, seasonLabel, shortDate,
+  METHOD_LABEL, OBLIGATION_LABEL, OBLIGATION_TYPES, ROUND_LABEL, dateTime, money, nextSeason, progressOf, seasonChoices, seasonLabel, shortDate,
   timeLabel, todayCT,
 } from "@/lib/funding";
 import {
@@ -29,7 +29,7 @@ const TABS = [
   { key: "subs", label: "Submissions" },
   { key: "about", label: "About" },
   { key: "after", label: "After award" },
-  { key: "retro", label: "Retro" },
+  { key: "retro", label: "Handoff notes" },
   { key: "activity", label: "Activity" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -181,7 +181,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
                       <ResponseEditor itemId={item.id} r={r} canEdit={canEdit} />
                     </div>
                   ))}
-                  {canEdit && <NewQuestion itemId={item.id} />}
+                  {canEdit && <NewQuestion itemId={item.id} pastSeason={item.season < ctx.currentSeason} />}
                 </section>
               </>
             )}
@@ -311,7 +311,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
               <section className={panel}>
                 <AboutForm item={item} money={m} canEdit={canEdit} amounts={amounts} canConfidential={ctx.can("edit_any")}
                   funders={((fundersList.data ?? []) as { id: string; name: string }[])}
-                  seasons={Array.from(new Set([...seasons, item.season, nextSeason(ctx.currentSeason)])).sort().reverse()} />
+                  seasons={Array.from(new Set([...seasons, ...seasonChoices(ctx.currentSeason), item.season])).sort().reverse()} />
               </section>
             )}
 
@@ -360,7 +360,8 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
 
             {tab === "retro" && (
               <section className={panel}>
-                <h2 className={sectionTitle}>Notes for next year&apos;s team</h2>
+                <h2 className={sectionTitle}>Handoff notes</h2>
+                <p className={`mt-1 text-sm ${muted}`}>What next year&apos;s team should know before they take this on.</p>
                 {!decided && <p className={`mt-1 text-sm ${muted}`}>Usually filled in once there&apos;s a decision, but you can start any time.</p>}
                 {loaded.retro?.written_by && <p className={`mt-1 text-xs ${faint}`}>Last saved by {nameOf(loaded.retro.written_by)}, {dateTime(loaded.retro.updated_at)}</p>}
                 <div className="mt-3"><RetroForm itemId={item.id} retro={loaded.retro} canEdit={canEdit} /></div>
@@ -596,7 +597,7 @@ function describe(a: { kind: string; detail: Record<string, unknown> }, statuses
     case "submission": return `recorded a submission (${ROUND_LABEL[String(d.round)] ?? d.round}, ${METHOD_LABEL[String(d.method)] ?? d.method})`;
     case "decision": return `recorded the decision: ${DECISIONS.find((x) => x.key === d.decision)?.label ?? "cleared"}`;
     case "assign": return d.added ? `added ${nameOf(String(d.user_id))} as ${ASSIGNEE_ROLE_LABEL[String(d.role)] ?? d.role}` : `removed ${nameOf(String(d.user_id))}`;
-    case "retro": return "updated the retro";
+    case "retro": return "updated the handoff notes";
     case "comment": return "commented";
     default: return a.kind;
   }

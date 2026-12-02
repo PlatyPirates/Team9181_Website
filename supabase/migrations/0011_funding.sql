@@ -4,7 +4,7 @@
 -- Funders persist across years. A funding item is one ask to one funder in one
 -- season (grant, sponsorship, in-kind, matching gift). Everything else hangs off
 -- the item: assignees, checklist, dates, Q&A, submissions (insert-only), files,
--- obligations (thank-you queue), retro and an activity log.
+-- obligations (thank-you queue), handoff notes and an activity log.
 --
 -- Permissions: role defaults are looked up live (funding_role_key), and a Lead can
 -- override any single permission for one person. Team Admins pass every check.
@@ -35,7 +35,7 @@ create table if not exists public.funding_perms (
 );
 
 insert into public.funding_perms (key, label, description, grp, sort) values
-  ('view',               'View',              'Open the app, lists, records, files and retros', 'seeing', 10),
+  ('view',               'View',              'Open the app, lists, records, files and handoff notes', 'seeing', 10),
   ('view_amounts',       'Amounts',           'See dollar amounts asked, awarded and where it was paid', 'seeing', 20),
   ('view_contacts',      'Contacts',          'See funder contact names, emails and phones', 'seeing', 30),
   ('view_confidential',  'Confidential',      'Open records marked confidential and private funder notes', 'seeing', 40),
@@ -158,7 +158,7 @@ create table if not exists public.funding_settings (
 insert into public.funding_settings (id) values (true) on conflict do nothing;
 
 -- grp: pipeline | progress | waiting | won | closed  (the collapsible blocks)
--- step: 1 Research, 2 Plan, 3 Draft, 4 Review, 5 Submit, 6 Decision, 7 Follow-up, 8 Retro
+-- step: 1 Research, 2 Plan, 3 Draft, 4 Review, 5 Submit, 6 Decision, 7 Follow-up, 8 Handoff notes
 create table if not exists public.funding_statuses (
   key text primary key,
   label text not null,

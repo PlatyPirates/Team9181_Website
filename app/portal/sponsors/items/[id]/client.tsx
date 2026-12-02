@@ -166,7 +166,7 @@ export function ResponseEditor({ itemId, r, canEdit, isNew, onDone }: {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:col-span-3">
         <label className="flex items-center gap-2">
           <input type="checkbox" name="in_bank" defaultChecked={r?.in_bank} className="size-4 accent-[color:var(--p-cta-bg)]" />
-          Add to the answer bank
+          Add to the Answer Library
         </label>
         <span className={`text-xs ${faint}`}>Topics:</span>
         {TOPICS.map((t) => (
@@ -179,7 +179,7 @@ export function ResponseEditor({ itemId, r, canEdit, isNew, onDone }: {
   );
 }
 
-export function NewQuestion({ itemId }: { itemId: string }) {
+export function NewQuestion({ itemId, pastSeason = false }: { itemId: string; pastSeason?: boolean }) {
   const [mode, setMode] = useState<"" | "one" | "paste">("");
   if (!mode) {
     return (
@@ -199,6 +199,10 @@ export function NewQuestion({ itemId }: { itemId: string }) {
           <Field label="Paste the questions and answers" hint={'Start each question with "Q:" (or Q1., Question 1:) and each answer with "A:". Each pair becomes its own row.'}>
             <textarea name="text" rows={10} className={inputCls} placeholder={"Q: Tell us about your team.\nA: The Platy Pirates are…\n\nQ: How will you use the funds?\nA: …"} />
           </Field>
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" name="final" defaultChecked={pastSeason} className="size-4 accent-[color:var(--p-cta-bg)]" />
+            These were already sent. Mark them final and add them to the Answer Library.
+          </label>
         </ActionForm>
       )}
       <button type="button" className={`${btnSmall} mt-3`} onClick={() => setMode("")}>Cancel</button>
@@ -482,7 +486,7 @@ export function ObligationCheck({ itemId, id, done }: { itemId: string; id: stri
 
 export function RetroForm({ itemId, retro, canEdit }: { itemId: string; retro: RetroRow | null; canEdit: boolean }) {
   return (
-    <ActionForm action={(p, fd) => saveRetro(itemId, p, fd)} disabled={!canEdit} submitLabel="Save retro" className="grid gap-4 sm:grid-cols-2">
+    <ActionForm action={(p, fd) => saveRetro(itemId, p, fd)} disabled={!canEdit} submitLabel="Save handoff notes" className="grid gap-4 sm:grid-cols-2">
       <Field label="What went well" wide><textarea name="went_well" rows={3} className={inputCls} defaultValue={retro?.went_well ?? ""} /></Field>
       <Field label="What we'd do differently" wide><textarea name="change_next" rows={3} className={inputCls} defaultValue={retro?.change_next ?? ""} /></Field>
       <Field label="Roughly how many hours did it take?" hint="Everyone together. A guess is fine.">

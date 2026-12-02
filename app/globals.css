@@ -264,7 +264,12 @@
 :root[data-theme="dark"] body {
   background-image: radial-gradient(rgba(201, 162, 75, 0.05) 1px, transparent 1px);
 }
-:root[data-theme="dark"] a:hover { color: var(--color-gold-light); }
+/* In base so button utilities (hover:text-*) still win, and kept out of the
+   portal and .theme-fixed areas, which have their own link colors. Unlayered,
+   it turned the portal's gold Back button text gold-on-gold on hover. */
+@layer base {
+  :root[data-theme="dark"] a:hover:not(:is(.portal-root, .theme-fixed) a) { color: var(--color-gold-light); }
+}
 
 :root[data-theme="dark"] :is(.theme-fixed, .portal-root) {
   color-scheme: light;

@@ -1,0 +1,55 @@
+// Shared look for the Finances pages: same tokens and pieces as Grants & Sponsors.
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { FinPerm } from "@/lib/finance";
+
+export * from "@/app/portal/sponsors/_components/ui";
+
+export function FinNav({ active, can, pending }: {
+  active: "home" | "ledger" | "budget" | "fees" | "requests" | "import" | "admin";
+  can: (p: FinPerm) => boolean;
+  pending?: number;
+}) {
+  const links: { key: typeof active; href: string; label: string; show: boolean; badge?: number }[] = [
+    { key: "home", href: "/portal/finances", label: "Overview", show: true },
+    { key: "ledger", href: "/portal/finances/ledger", label: "Ledger", show: can("view_detail") || can("record") },
+    { key: "budget", href: "/portal/finances/budget", label: "Budget", show: can("view_summary") },
+    { key: "fees", href: "/portal/finances/fees", label: "Fees", show: true },
+    { key: "requests", href: "/portal/finances/requests", label: "Requests", show: can("submit_expense") || can("approve") || can("record"), badge: pending },
+    { key: "import", href: "/portal/finances/import", label: "Import", show: can("record") || can("manage_budget") },
+    { key: "admin", href: can("manage_permissions") ? "/portal/finances/admin" : "/portal/finances/admin/settings", label: "Admin", show: can("manage_permissions") || can("settings") },
+  ];
+  return (
+    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Finances">
+      {links.filter((l) => l.show).map((l) => (
+        <Link
+          key={l.key}
+          href={l.href}
+          aria-current={l.key === active ? "page" : undefined}
+          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] ${
+            l.key === active
+              ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
+              : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
+          }`}
+        >
+          {l.label}
+          {!!l.badge && <span className="rounded-full bg-[#b91c1c] px-1.5 text-[0.6rem] text-white">{l.badge}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function Tile({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad" }) {
+  return (
+    <div className="portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4">
+      <div className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">{label}</div>
+      <div className={`mt-1 font-display text-2xl font-extrabold tabular-nums ${tone === "bad" ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-[color:var(--p-text-muted)]">{sub}</div>}
+    </div>
+  );
+}
+
+export function Swatch({ color }: { color: string }) {
+  return <span className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: color }} aria-hidden />;
+}

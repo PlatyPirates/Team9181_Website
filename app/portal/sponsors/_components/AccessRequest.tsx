@@ -20,7 +20,7 @@ export default function AccessRequest({ pending }: { pending: { level: string; c
           <label>
             <span className={labelCls}>What do you need?</span>
             <select name="level" className={inputCls} defaultValue="read">
-              <option value="read">Read only: browse records, files and retros</option>
+              <option value="read">Read only: browse records, files and handoff notes</option>
               <option value="contributor">Contributor: also suggest prospects and work on what I&apos;m assigned</option>
               <option value="item">Just the record I&apos;m helping with</option>
             </select>

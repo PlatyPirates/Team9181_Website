@@ -154,7 +154,7 @@ export function SponsorsNav({ active, can, pending }: {
     { key: "home", href: "/portal/sponsors", label: "Overview", show: true },
     { key: "items", href: "/portal/sponsors/items", label: "Opportunities", show: true },
     { key: "funders", href: "/portal/sponsors/funders", label: "Funders", show: can("view") },
-    { key: "answers", href: "/portal/sponsors/answers", label: "Answer bank", show: true },
+    { key: "answers", href: "/portal/sponsors/answers", label: "Answer Library", show: true },
     { key: "requests", href: "/portal/sponsors/requests", label: "Requests", show: can("approve"), badge: pending },
     { key: "admin", href: can("manage_permissions") ? "/portal/sponsors/admin" : "/portal/sponsors/admin/settings", label: "Admin", show: can("manage_permissions") || can("settings") },
   ];

@@ -111,7 +111,7 @@ export default async function SponsorsHome({ searchParams }: { searchParams: Pro
             <SeasonPicker seasons={seasons} value={season} />
             <Link href="/portal/sponsors/items" className={btnGhost}>All opportunities</Link>
             {(ctx.can("create") || ctx.can("suggest")) && (
-              <Link href="/portal/sponsors/items/new" className={btnCta}>{ctx.can("create") ? "+ New" : "+ Suggest"}</Link>
+              <Link href={`/portal/sponsors/items/new${season !== ctx.currentSeason && season !== "all" ? `?season=${season}` : ""}`} className={btnCta}>{ctx.can("create") ? "+ New" : "+ Suggest"}</Link>
             )}
           </>
         }

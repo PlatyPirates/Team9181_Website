@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { requireFunding, pendingCounts } from "@/lib/funding-server";
-import { GROUPS, KINDS, STEPS, seasonLabel } from "@/lib/funding";
+import { GROUPS, KINDS, STEPS, prevSeason, seasonChoices, seasonLabel } from "@/lib/funding";
 import { addStatus, addTemplateStep, deleteStatus, deleteTemplateStep, saveStatus } from "../actions";
 import { ImportForm, SettingsForm } from "./forms";
 import { ActButton } from "../../items/[id]/client";
@@ -105,9 +105,9 @@ export default async function SettingsPage() {
       <section className={`${panel} mt-6`}>
         <h2 className={sectionTitle}>Import the website&apos;s sponsors</h2>
         <p className={`mt-1 text-sm ${muted}`}>
-          Creates a funder for each sponsor listed on the public Sponsors page (lib/sponsors.ts), with its tier and blurb. Funders that already exist are skipped.
+          Creates a funder for each sponsor listed on the public Sponsors page (lib/sponsors.ts), with its tier and blurb. Funders that already exist are skipped, and so are records that already exist for that season.
         </p>
-        <div className="mt-3"><ImportForm /></div>
+        <div className="mt-3"><ImportForm seasons={seasonChoices(ctx.currentSeason).map((s) => ({ value: s, label: `${seasonLabel(s)}${s === ctx.currentSeason ? " (this season)" : ""}` }))} defaultSeason={prevSeason(ctx.currentSeason)} /></div>
       </section>
     </main>
   );

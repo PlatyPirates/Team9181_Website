@@ -6,7 +6,7 @@ import { TOPICS, countWords, seasonLabel } from "@/lib/funding";
 import { PageHead, SponsorsNav, btnSmall, faint, inputBase, linkCls, muted, panel } from "../_components/ui";
 import UseAnswer from "./UseAnswer";
 
-export const metadata: Metadata = { title: "Answer bank · Grants & Sponsors" };
+export const metadata: Metadata = { title: "Answer Library · Grants & Sponsors" };
 
 export default async function AnswersPage({ searchParams }: { searchParams: Promise<{ q?: string; topic?: string; for?: string; all?: string }> }) {
   const ctx = await requireFunding("/portal/sponsors/answers");
@@ -50,7 +50,7 @@ export default async function AnswersPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="mx-auto max-w-[1100px] px-6 py-10">
-      <PageHead eyebrowText="GRN · Grants & Sponsors" title="Answer bank">
+      <PageHead eyebrowText="GRN · Grants & Sponsors" title="Answer Library">
         Final answers from past applications, searchable. Start a new application from what worked before.
       </PageHead>
       <SponsorsNav active="answers" can={ctx.can} pending={counts.suggestions + counts.requests} />
@@ -65,7 +65,7 @@ export default async function AnswersPage({ searchParams }: { searchParams: Prom
         <input name="q" defaultValue={q} placeholder="Search questions and answers" aria-label="Search" className={`${inputBase} min-w-[220px] flex-1`} />
         {sp.topic && <input type="hidden" name="topic" value={sp.topic} />}
         {sp.for && <input type="hidden" name="for" value={sp.for} />}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="all" value="1" defaultChecked={sp.all === "1"} /> Include answers not in the bank</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="all" value="1" defaultChecked={sp.all === "1"} /> Include answers not in the library</label>
         <button className={btnSmall}>Search</button>
       </form>
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -77,7 +77,7 @@ export default async function AnswersPage({ searchParams }: { searchParams: Prom
 
       <p className={`mt-4 text-xs ${muted}`}>{rows.length} answer{rows.length === 1 ? "" : "s"}{rows.length === 100 ? " (showing the newest 100)" : ""}</p>
       <ul className="mt-2 flex flex-col gap-3">
-        {rows.length === 0 && <li className={`${panel} text-sm ${muted}`}>Nothing yet. On an application&apos;s Work tab, tick &ldquo;Add to the answer bank&rdquo; on answers worth reusing.</li>}
+        {rows.length === 0 && <li className={`${panel} text-sm ${muted}`}>Nothing yet. On an application&apos;s Work tab, tick &ldquo;Add to the Answer Library&rdquo; on answers worth reusing.</li>}
         {rows.map((r) => {
           const it = itemBy.get(r.item_id as string);
           const unit = r.limit_unit as string;
@@ -88,7 +88,7 @@ export default async function AnswersPage({ searchParams }: { searchParams: Prom
                 {it && <Link href={`/portal/sponsors/items/${it.id}`} className={linkCls}>{it.funders?.name ?? ""} · {it.title} · {seasonLabel(it.season)}</Link>}
                 {(r.topics as string[]).map((t) => <span key={t} className="rounded-full bg-[color:var(--p-hint-bg)] px-2 py-0.5">{t}</span>)}
                 <span className={`font-mono ${faint}`}>{used.toLocaleString()} {unit === "words" ? "words" : "chars"}{r.limit_value ? ` / ${(r.limit_value as number).toLocaleString()}` : ""}</span>
-                {!r.in_bank && <span className={faint}>not in bank · {r.stage as string}</span>}
+                {!r.in_bank && <span className={faint}>not in library · {r.stage as string}</span>}
               </div>
               <p className="mt-2 font-semibold">{r.prompt as string}</p>
               <details className="mt-1 text-sm">

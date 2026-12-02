@@ -19,13 +19,18 @@ export function SettingsForm({ month, goal }: { month: number; goal: number | nu
   );
 }
 
-export function ImportForm() {
+export function ImportForm({ seasons, defaultSeason }: { seasons: { value: string; label: string }[]; defaultSeason: string }) {
   return (
-    <ActionForm action={importWebsiteSponsors} submitLabel="Import sponsors">
+    <ActionForm action={importWebsiteSponsors} submitLabel="Import sponsors" className="grid gap-3">
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="add_items" defaultChecked />
-        Also add an &ldquo;Awarded&rdquo; sponsorship record for each one this season (so they show on the overview). You can fill in amounts and change the kind afterwards.
+        Also add an &ldquo;Awarded&rdquo; sponsorship record for each one in the season below. You can fill in amounts and change the kind afterwards.
       </label>
+      <Field label="Sponsor season" hint="The season these sponsors gave in. Running it again for another season adds that season's records too.">
+        <select name="season" className={`${inputCls} max-w-xs`} defaultValue={defaultSeason}>
+          {seasons.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
+      </Field>
     </ActionForm>
   );
 }

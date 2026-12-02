@@ -38,7 +38,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           <>
             <SeasonPicker seasons={seasons} value={season} allowAll />
             {(ctx.can("create") || ctx.can("suggest")) && (
-              <Link href="/portal/sponsors/items/new" className={btnCta}>{ctx.can("create") ? "+ New" : "+ Suggest"}</Link>
+              <Link href={`/portal/sponsors/items/new${season !== ctx.currentSeason && season !== "all" ? `?season=${season}` : ""}`} className={btnCta}>{ctx.can("create") ? "+ New" : "+ Suggest"}</Link>
             )}
           </>
         }

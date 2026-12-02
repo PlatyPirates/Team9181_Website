@@ -53,6 +53,7 @@ function fail(e: unknown, fallback = "Couldn't save."): ActionState {
 
 function refresh(itemId?: string) {
   revalidatePath("/portal/sponsors", "layout");
+  revalidatePath("/portal/finances", "layout");
   if (itemId) revalidatePath(`/portal/sponsors/items/${itemId}`);
 }
 
@@ -109,6 +110,12 @@ export async function createItem(_: ActionState, fd: FormData): Promise<ActionSt
 
     const season = /^\d{4}-\d{2}$/.test(str(fd, "season")) ? str(fd, "season") : ctx.currentSeason;
     const status = canCreate ? (ctx.statusMap.has(str(fd, "status")) && str(fd, "status") !== "suggested" ? str(fd, "status") : "prospect") : "suggested";
+    const grp = ctx.statusMap.get(status)?.grp;
+    // Backfilled records can start already decided (awarded, declined…).
+    const decided = grp === "won" || grp === "closed";
+    if (decided && !ctx.can("record_decision")) return { error: "Starting a record as awarded or closed needs the Record decision permission." };
+    const decision = grp === "won" ? "awarded" : (Object.keys(DECISION_STATUS).find((d) => DECISION_STATUS[d] === status) ?? null);
+    const past = season < ctx.currentSeason;
     newId = crypto.randomUUID();
     const { error } = await sb.from("funding_items").insert({
       id: newId,
@@ -120,17 +127,27 @@ export async function createItem(_: ActionState, fd: FormData): Promise<ActionSt
       priority: oneOf(str(fd, "priority"), PRIORITIES, "medium"),
       apply_url: urlOrNull(str(fd, "apply_url", 500)),
       recurring: fd.get("recurring") === "on",
+      ...(decided && decision ? { decision } : {}),
       created_by: me.id,
     });
     if (error) return { error: error.message };
 
-    // Checklist from the kind's template.
+    // Checklist from the kind's template. A past season's checklist is ticked off already.
     const { data: tpl } = await sb.from("funding_task_templates").select("label, sort").eq("kind", kind).order("sort");
-    if (tpl?.length) await sb.from("funding_tasks").insert(tpl.map((t) => ({ item_id: newId, label: t.label, sort: t.sort })));
+    const doneAt = past && decided ? new Date().toISOString() : null;
+    if (tpl?.length) await sb.from("funding_tasks").insert(tpl.map((t) => ({ item_id: newId, label: t.label, sort: t.sort, ...(doneAt ? { done_at: doneAt, done_by: me.id } : {}) })));
     const due = dateOrNull(str(fd, "due_on"));
-    if (due) await sb.from("funding_dates").insert({ item_id: newId, type: "app_due", on_date: due });
-    const asked = moneyOrNull(str(fd, "amount_requested"));
-    if (asked != null && ctx.can("view_amounts")) await sb.from("funding_item_money").update({ amount_requested: asked }).eq("item_id", newId);
+    if (due) await sb.from("funding_dates").insert({ item_id: newId, type: "app_due", on_date: due, ...(past ? { done_at: new Date().toISOString(), done_by: me.id } : {}) });
+    if (ctx.can("view_amounts")) {
+      const asked = moneyOrNull(str(fd, "amount_requested"));
+      const awarded = grp === "won" && ctx.can("record_decision") ? moneyOrNull(str(fd, "amount_awarded")) : null;
+      if (asked != null || awarded != null) {
+        await sb.from("funding_item_money").update({
+          ...(asked != null ? { amount_requested: asked } : {}),
+          ...(awarded != null ? { amount_awarded: awarded } : {}),
+        }).eq("item_id", newId);
+      }
+    }
     refresh();
   } catch (e) {
     return fail(e);
@@ -486,8 +503,13 @@ export async function pasteResponses(itemId: string, _: ActionState, fd: FormDat
     if (!pairs.length) return { error: "Couldn't find any questions. Start each question with \"Q:\" and each answer with \"A:\"." };
     const { data: last } = await sb.from("funding_responses").select("sort").eq("item_id", itemId).order("sort", { ascending: false }).limit(1);
     const start = ((last?.[0]?.sort as number) ?? 0) + 10;
+    // Backfilling answers that were already sent: mark them final and put them in the Answer Library.
+    const final = fd.get("final") === "on";
     const { error } = await sb.from("funding_responses").insert(
-      pairs.map((p, k) => ({ item_id: itemId, prompt: p.prompt, answer: p.answer, sort: start + k * 10, updated_by: me.id })),
+      pairs.map((p, k) => ({
+        item_id: itemId, prompt: p.prompt, answer: p.answer, sort: start + k * 10, updated_by: me.id,
+        ...(final ? { stage: "final", in_bank: true } : {}),
+      })),
     );
     if (error) return { error: error.message };
     refresh(itemId);
