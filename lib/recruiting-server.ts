@@ -67,7 +67,7 @@ interface Recipient {
   kinds: string[];
 }
 
-async function recipientsFor(kind: InquiryKind): Promise<Recipient[]> {
+async function recipientsFor(kind: InquiryKind | "signups"): Promise<Recipient[]> {
   const admin = createAdminClient();
   const { data: leads } = await admin
     .from("profiles")
@@ -90,7 +90,7 @@ async function recipientsFor(kind: InquiryKind): Promise<Recipient[]> {
         email_alerts: p ? Boolean(p.email_alerts) : true,
         ntfy_enabled: p ? Boolean(p.ntfy_enabled) : false,
         ntfy_topic: (p?.ntfy_topic as string | null) ?? null,
-        kinds: (p?.kinds as string[] | undefined) ?? ["student", "mentor", "sponsor"],
+        kinds: (p?.kinds as string[] | undefined) ?? ["student", "mentor", "sponsor", "signups"],
       };
     })
     .filter((r) => kind === "other" || r.kinds.includes(kind));
@@ -172,6 +172,90 @@ export async function notifyNewInquiry(id: string, inq: NewInquiry) {
     await Promise.allSettled(jobs);
   } catch (e) {
     console.error("[recruiting] notify failed", e);
+  }
+}
+
+export interface NewSignup {
+  full_name: string;
+  username: string;
+  email: string;
+  joining_as: string;
+  student_names: string[];
+}
+
+/**
+ * A new portal account was created and is waiting for approval. Email the team
+ * address and every Lead who wants "New portal accounts" alerts, and push to
+ * their phones. Never throws.
+ */
+export async function notifyNewSignup(s: NewSignup) {
+  try {
+    const recipients = await recipientsFor("signups");
+    const joining = s.joining_as === "mentor" ? "mentor or volunteer" : s.joining_as === "parent" ? "parent or guardian" : "student";
+    const title = `New account waiting for approval: ${s.full_name || s.username}`;
+    const link = `${siteUrl()}/portal/admin`;
+    const lines: [string, string][] = [
+      ["Name", s.full_name],
+      ["Username", s.username],
+      ["Email", s.email],
+      ["Joining as", joining],
+      ...(s.student_names.length ? ([["Their student(s)", s.student_names.join(", ")]] as [string, string][]) : []),
+    ];
+    const jobs: Promise<unknown>[] = [];
+
+    const team = (process.env.SIGNUP_ALERT_EMAIL || process.env.RECRUITING_ALERT_EMAIL || "")
+      .split(",").map((e) => e.trim()).filter(Boolean);
+    const emailTo = [
+      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+    ];
+    const resendKey = process.env.RESEND_API_KEY;
+    if (resendKey && emailTo.length) {
+      const rows = lines
+        .map(([q, a]) => `<tr><td style="padding:4px 12px 4px 0;vertical-align:top;color:#6b1e2a"><b>${esc(q)}</b></td><td style="padding:4px 0">${esc(a)}</td></tr>`)
+        .join("");
+      const html = `<div style="font-family:system-ui,sans-serif">
+              <h2 style="margin:0 0 8px">${esc(title)}</h2>
+              <p style="margin:0 0 16px;color:#555">Someone just created a Member Portal account. It stays pending until a Lead approves it. They've been asked to confirm their email address.</p>
+              <table style="border-collapse:collapse">${rows}</table>
+              <p style="margin-top:20px"><a href="${esc(link)}">Review it in Admin →</a></p>
+            </div>`;
+      for (const to of emailTo) {
+        jobs.push(
+          fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: process.env.RECRUITING_FROM_EMAIL || "Platy Pirates <onboarding@resend.dev>",
+              to: [to],
+              reply_to: s.email || undefined,
+              subject: title,
+              html,
+            }),
+          }).then(async (r) => {
+            if (!r.ok) console.error("[signup] Resend failed for", to, r.status, await r.text());
+          }),
+        );
+      }
+    }
+
+    const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
+    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    const message = `${s.full_name || s.username} signed up as a ${joining} (${s.email}). Tap to review.`;
+    for (const topic of topics) {
+      jobs.push(
+        fetch(ntfyServer, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic, title, message, click: link, tags: ["pirate_flag"] }),
+        }).then((r) => {
+          if (!r.ok) console.error("[signup] ntfy failed", r.status);
+        }),
+      );
+    }
+
+    await Promise.allSettled(jobs);
+  } catch (e) {
+    console.error("[signup] notify failed", e);
   }
 }
 

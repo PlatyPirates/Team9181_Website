@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
-import { CONDITIONS, FILE_KINDS, lineTotal, money, type Line, type PurRequest, type Vendor } from "@/lib/purchases";
+import { CONDITIONS, FILE_KINDS, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
 import {
-  addFile, cancelRequest, decide, deleteDraft, receiveLine, removeFile, saveRequest, submitDraft, type ActionState,
+  addFile, cancelRequest, decide, deleteDraft, lookupPrices, receiveLine, removeFile, saveRequest, submitDraft, type ActionState,
 } from "../actions";
 import { Field, btnCta, btnGhost, btnSmall, errorBox, inputBase, inputCls, muted, faint } from "@/app/portal/sponsors/_components/ui";
 
@@ -38,6 +38,54 @@ export function ActButton({ action, label, confirm, className, after }: {
       )}
       {msg && <span className={errText} role="alert">{msg}</span>}
     </span>
+  );
+}
+
+// ---------------------------------------------------------------- price hints
+
+/** Under a request line: what this part (or a similar item) cost before. Looks up after typing pauses. */
+export function PriceHint({ part, name, exclude, price, vendorId, onPick }: {
+  part: string; name: string; exclude: string | null; price: number; vendorId: string; onPick: (price: number) => void;
+}) {
+  const key = `${part.trim().toUpperCase()}|${name.trim().toLowerCase()}`;
+  const usable = part.trim().length >= 2 || name.trim().length >= 3;
+  const [found, setFound] = useState<{ key: string; points: PricePoint[] } | null>(null);
+  useEffect(() => {
+    if (!usable) return;
+    let live = true;
+    const t = setTimeout(() => {
+      lookupPrices(part, name, exclude).then((points) => { if (live) setFound({ key, points }); }).catch(() => {});
+    }, 450);
+    return () => { live = false; clearTimeout(t); };
+  }, [key, usable, part, name, exclude]);
+  if (!usable || !found || found.key !== key || !found.points.length) return null;
+
+  const s = priceSummary(found.points);
+  const q = part.trim() || name.trim();
+  const all = <a href={`/portal/purchases/prices?q=${encodeURIComponent(q)}`} target="_blank" rel="noreferrer" className="underline">all prices</a>;
+  const pick = (p: PricePoint) => (
+    <button type="button" onClick={() => onPick(p.unit_price)} className="font-mono font-semibold text-[color:var(--p-accent)] underline decoration-dotted"
+      title="Use this price">{money(p.unit_price)}</button>
+  );
+  if (!s.last) {
+    return s.quote ? (
+      <p className={`text-xs ${faint}`}>Quoted {pick(s.quote)} at {s.quote.vendor_name ?? "a vendor"} on {ref(s.quote.num)}, not bought yet · {all}</p>
+    ) : null;
+  }
+  const change = priceChange(price, s.last.unit_price);
+  const cheaperElsewhere = s.low && s.low.vendor_id && s.low.vendor_id !== vendorId && s.low.unit_price < (price || s.last.unit_price) - 0.005;
+  return (
+    <p className={`text-xs ${muted}`}>
+      {s.similar ? <>Similar item &ldquo;{s.last.item}&rdquo;: </> : null}
+      Last bought {pick(s.last)} at {s.last.vendor_name ?? "an unknown vendor"} on {shortDate(s.last.bought_on, true)} ({ref(s.last.num)})
+      {s.low && s.low.line_id !== s.last.line_id && <> · lowest {pick(s.low)} at {s.low.vendor_name ?? "an unknown vendor"}</>}
+      {s.n > 1 && <> · bought {s.n} times</>}
+      {change && change.pct !== 0 && price > 0 && (
+        <span className={change.pct > 15 ? "font-semibold text-[color:var(--p-error-text)]" : ""}> · {change.label}</span>
+      )}
+      {cheaperElsewhere && <span className="font-semibold"> · cheaper at {s.low!.vendor_name}</span>}
+      {" · "}{all}
+    </p>
   );
 }
 
@@ -178,7 +226,8 @@ export function RequestForm(p: FormProps) {
             </thead>
             <tbody>
               {lines.map((l) => (
-                <tr key={l.key}>
+                <Fragment key={l.key}>
+                <tr>
                   <td className="py-1 pr-2"><input value={l.name} onChange={(e) => set(l.key, { name: e.target.value })} maxLength={200} className={inputCls} aria-label="Item" placeholder="What" /></td>
                   <td className="py-1 pr-2"><input value={l.part_no} onChange={(e) => set(l.key, { part_no: e.target.value })} maxLength={80} className={inputCls} aria-label="Part number" /></td>
                   <td className="py-1 pr-2"><input value={l.url} onChange={(e) => set(l.key, { url: e.target.value })} maxLength={1000} className={inputCls} aria-label="Link" placeholder="https://" /></td>
@@ -189,6 +238,11 @@ export function RequestForm(p: FormProps) {
                     {lines.length > 1 && <button type="button" className={btnSmall} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Remove item">×</button>}
                   </td>
                 </tr>
+                <tr><td colSpan={7} className="pb-1.5">
+                  <PriceHint part={l.part_no} name={l.name} exclude={r?.id ?? null} price={n(l.unit_price)} vendorId={vendorId}
+                    onPick={(price) => set(l.key, { unit_price: price.toFixed(2) })} />
+                </td></tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

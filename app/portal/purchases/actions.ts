@@ -6,7 +6,7 @@ import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import { getPurContext } from "@/lib/purchases-server";
 import { parseAmount } from "@/lib/finance";
-import type { PurPerm } from "@/lib/purchases";
+import type { PricePoint, PurPerm } from "@/lib/purchases";
 import { notifyApprovers, notifyOrderers, notifyProblem, notifyRequester } from "@/lib/purchases-notify";
 
 export type ActionState = { error?: string; ok?: boolean; savedAt?: number; message?: string; id?: string };
@@ -40,6 +40,19 @@ function refresh() {
 async function statusOf(sb: Awaited<ReturnType<typeof createClient>>, id: string) {
   const { data } = await sb.from("pur_requests").select("status, review_pending, overrun_pending, pays").eq("id", id).maybeSingle();
   return data as { status: string; review_pending: boolean; overrun_pending: boolean; pays: string } | null;
+}
+
+// ---------------------------------------------------------------- price history
+
+/** Past prices for a part number or a similar item name (request form hints). */
+export async function lookupPrices(part: string, name: string, exclude: string | null): Promise<PricePoint[]> {
+  await requireMember("/portal/purchases");
+  const sb = await createClient();
+  const { data } = await sb.rpc("pur_price_lookup", {
+    p_part: part.trim().slice(0, 80) || null, p_name: name.trim().slice(0, 200) || null,
+    p_exclude: uuidOrNull(exclude), p_limit: 40,
+  });
+  return ((data ?? []) as PricePoint[]).map((p) => ({ ...p, unit_price: Number(p.unit_price), qty: Number(p.qty) }));
 }
 
 // ---------------------------------------------------------------- requests

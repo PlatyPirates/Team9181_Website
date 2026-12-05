@@ -41,6 +41,7 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute =
     pathname === "/portal/login" ||
     pathname === "/portal/signup" ||
+    pathname.startsWith("/portal/signup/") ||
     pathname === "/portal/forgot-password" ||
     pathname === "/portal/reset-password" ||
     pathname.startsWith("/portal/auth");

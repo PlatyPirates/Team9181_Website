@@ -5,7 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import {
   budgetInfo, fundOptions, loadFiles, loadLines, loadOrders, loadRequest, loadRules, peopleNames, requirePur, waitingCounts,
 } from "@/lib/purchases-server";
-import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, ref, shortDate, todayCT, vendorUrl } from "@/lib/purchases";
+import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, ref, shortDate, todayCT, vendorUrl, type LineHistory } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { addReturn, payOut, reclassify, receiveAll, refundReceived, saveReceiptTotal, undoPayout, updateOrder } from "../actions";
 import { ActButton, CancelButton, DecidePanel, FileBox, OwnerActions, ReceiveRow } from "../_components/client";
@@ -40,12 +40,16 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   ]);
   const order = r.order_id ? orders.get(r.order_id) ?? null : null;
   const lineIds = lines.map((l) => l.id);
-  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes] = await Promise.all([
+  // Price history while the price still matters (before it's ordered).
+  const showPrices = ["draft", "submitted", "approved"].includes(r.status) || r.overrun_pending;
+  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes, { data: hist }] = await Promise.all([
     lineIds.length ? sb.from("pur_returns").select("*").in("line_id", lineIds).order("created_at") : Promise.resolve({ data: [] }),
     r.order_id ? sb.from("pur_requests").select("id, num, title").eq("order_id", r.order_id).neq("id", id) : Promise.resolve({ data: [] }),
     ctx.can("pay_out") && r.requested_by ? sb.from("pur_payout_prefs").select("method, handle").eq("user_id", r.requested_by).maybeSingle() : Promise.resolve({ data: null }),
     ctx.can("pay_out") ? sb.from("fin_accounts").select("id, name").is("archived_at", null).order("sort") : Promise.resolve({ data: [] }),
+    showPrices && lineIds.length ? sb.rpc("pur_line_history", { p_request: id }) : Promise.resolve({ data: [] }),
   ]);
+  const histBy = new Map(((hist ?? []) as LineHistory[]).filter((h) => h.last_price != null).map((h) => [h.line_id, h]));
   const names = await peopleNames(sb, [
     r.requested_by, order?.placed_by, payout?.paid_by,
     ...(approvals ?? []).map((a) => a.approver_id as string), ...(activity ?? []).map((a) => a.actor_id as string),
@@ -127,6 +131,20 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
                       <td className="py-2 pr-2">
                         {l.url ? <a href={l.url} target="_blank" rel="noreferrer" className={linkCls}>{l.name}</a> : l.name}
                         {l.part_no && <span className={`ml-2 font-mono text-xs ${faint}`}>{l.part_no}</span>}
+                        {(() => {
+                          const h = histBy.get(l.id);
+                          if (!h) return null;
+                          const ch = priceChange(Number(l.unit_price), Number(h.last_price));
+                          return (
+                            <div className={`mt-0.5 text-xs ${muted}`}>
+                              {h.match === "name" ? "Similar item last " : "Last "}bought for <span className="font-mono">{money(Number(h.last_price))}</span>
+                              {h.last_vendor ? ` at ${h.last_vendor}` : ""}{h.last_on ? `, ${shortDate(h.last_on, true)}` : ""}
+                              {h.last_request && h.last_num != null && <> (<Link href={`/portal/purchases/${h.last_request}`} className={linkCls}>{ref(h.last_num)}</Link>)</>}
+                              {h.low_price != null && Number(h.low_price) < Number(h.last_price) && <> · lowest <span className="font-mono">{money(Number(h.low_price))}</span>{h.low_vendor ? ` at ${h.low_vendor}` : ""}</>}
+                              {ch && ch.pct !== 0 && <> · {ch.pct > 15 ? <Flag tone="bad">{ch.label}</Flag> : ch.label}</>}
+                            </div>
+                          );
+                        })()}
                         {(returnsByLine.get(l.id) ?? []).map((x) => (
                           <div key={x.id as string} className={`mt-1 text-xs ${muted}`}>
                             Return{x.rma_no ? ` · RMA ${x.rma_no}` : ""}{x.reason ? ` · ${x.reason}` : ""}

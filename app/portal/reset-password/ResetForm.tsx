@@ -1,4 +1,5 @@
 "use client";
+import PasswordInput from "@/components/PasswordInput";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { resetAction, type ResetState } from "./actions";
 
@@ -16,7 +17,7 @@ export default function ResetForm() {
         <span className="mb-1 block font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">
           New password
         </span>
-        <input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} />
+        <PasswordInput name="password" required minLength={8} autoComplete="new-password" className={input} />
       </label>
       {state.error ? (
         <p className="rounded border border-[color:var(--p-error-border)] bg-[color:var(--p-error-bg)] px-3 py-2 text-sm text-[color:var(--p-error-text)]">

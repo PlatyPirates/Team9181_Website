@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
-import { OPEN_STATUSES, money, ref, seasonLabel, shortDate, vendorUrl } from "@/lib/purchases";
+import { OPEN_STATUSES, money, ref, seasonLabel, shortDate, vendorUrl, type VendorItem } from "@/lib/purchases";
 import { indentLabel } from "@/lib/finance";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { mergeVendor, saveVendor, setVendorCert } from "../../actions";
@@ -18,7 +18,10 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
   const v = ctx.vendors.find((x) => x.id === id);
   if (!v) notFound();
   const sb = await createClient();
-  const [rows, waiting] = await Promise.all([loadRequests(sb, ctx.me, { vendor: id, limit: 200 }), waitingCounts()]);
+  const [rows, waiting, { data: itemRows }] = await Promise.all([
+    loadRequests(sb, ctx.me, { vendor: id, limit: 200 }), waitingCounts(), sb.rpc("pur_vendor_items", { p_vendor: id }),
+  ]);
+  const items = (itemRows ?? []) as VendorItem[];
   const visible = rows.filter((r) => r.status !== "draft" || r.requested_by === ctx.me.id);
   const names = await peopleNames(sb, visible.map((r) => r.requested_by));
   const edit = ctx.can("manage_vendors");
@@ -52,6 +55,36 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
               ))}
             </ul>
           ) : <p className={`mt-3 text-sm ${muted}`}>No purchases yet.</p>}
+
+          <h2 className={`${sectionTitle} mt-8`}>Items bought here</h2>
+          {items.length ? (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
+                    <th className="py-1.5 pr-2">Item</th><th className="py-1.5 pr-2 text-right">Last price</th><th className="py-1.5 pr-2 text-right">Range</th>
+                    <th className="py-1.5 pr-2 text-right">Times</th><th className="py-1.5">Last bought</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((it) => (
+                    <tr key={`${it.part_no ?? ""}|${it.item}`} className="border-b border-[color:var(--p-border)]">
+                      <td className="py-1.5 pr-2">
+                        <Link href={`/portal/purchases/prices?q=${encodeURIComponent(it.part_no || it.item)}`} className={linkCls}>{it.item}</Link>
+                        {it.part_no && <span className={`ml-2 font-mono text-xs ${faint}`}>{it.part_no}</span>}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right font-mono tabular-nums">{money(Number(it.last_price))}</td>
+                      <td className={`py-1.5 pr-2 text-right font-mono text-xs tabular-nums ${muted}`}>
+                        {Number(it.low_price) === Number(it.high_price) ? "–" : `${money(Number(it.low_price))}–${money(Number(it.high_price))}`}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">{it.times}</td>
+                      <td className={`py-1.5 ${muted}`}><Link href={`/portal/purchases/${it.last_request}`} className="underline">{shortDate(it.last_on, true)}</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className={`mt-3 text-sm ${muted}`}>Prices show up here once something from this vendor is ordered.</p>}
         </section>
 
         <aside className="grid content-start gap-4">

@@ -146,3 +146,39 @@ export function vendorUrl(site: string | null): string | null {
   if (!site) return null;
   return /^https?:\/\//i.test(site) ? site : `https://${site}`;
 }
+
+// ---------------------------------------------------------------- price history (0015_purchase_prices.sql)
+
+/** One past price for a part or a similar item (pur_price_lookup). */
+export interface PricePoint {
+  line_id: string; request_id: string; num: number; title: string; item: string; part_no: string | null;
+  unit_price: number; qty: number; vendor_id: string | null; vendor_name: string | null; bought_on: string;
+  kind: "bought" | "quote"; match: "part" | "name"; score: number;
+}
+/** Per line of one request: last and lowest price paid before (pur_line_history). */
+export interface LineHistory {
+  line_id: string; n: number; last_price: number | null; last_vendor: string | null; last_on: string | null;
+  last_num: number | null; last_request: string | null; low_price: number | null; low_vendor: string | null; match: "part" | "name" | null;
+}
+/** One item bought at a vendor (pur_vendor_items). */
+export interface VendorItem {
+  item: string; part_no: string | null; last_price: number; low_price: number; high_price: number;
+  times: number; total_qty: number; last_on: string; last_request: string;
+}
+
+/** Last and lowest bought price from a lookup, preferring part-number hits over similar names. */
+export function priceSummary(points: PricePoint[]) {
+  const bought = points.filter((p) => p.kind === "bought");
+  const best = bought.some((p) => p.match === "part") ? bought.filter((p) => p.match === "part") : bought;
+  const last = [...best].sort((a, b) => b.bought_on.localeCompare(a.bought_on) || b.num - a.num)[0] ?? null;
+  const low = [...best].sort((a, b) => a.unit_price - b.unit_price || b.bought_on.localeCompare(a.bought_on))[0] ?? null;
+  const quote = last ? null : points.find((p) => p.kind === "quote") ?? null;
+  return { last, low, quote, n: best.length, similar: !!last && last.match === "name" };
+}
+
+/** "+18%" / "−5%" / "same" versus an earlier price; null when there is nothing to compare. */
+export function priceChange(now: number, before: number | null | undefined) {
+  if (before == null || !(before > 0) || !(now > 0)) return null;
+  const pct = Math.round(((now - before) / before) * 100);
+  return { pct, label: pct === 0 ? "same as last time" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}% vs last time` };
+}

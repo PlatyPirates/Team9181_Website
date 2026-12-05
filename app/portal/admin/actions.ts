@@ -1,4 +1,5 @@
 "use server";
+import { requestOrigin } from "@/lib/site-origin";
 import { revalidatePath, updateTag } from "next/cache";
 import { TEAM_STATS_TAG } from "@/lib/team-stats";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
@@ -129,7 +130,7 @@ export async function sendPasswordReset(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   if (!email) return;
   const admin = createAdminClient();
-  await admin.auth.resetPasswordForEmail(email);
+  await admin.auth.resetPasswordForEmail(email, { redirectTo: `${await requestOrigin()}/portal/auth/reset` });
   revalidatePath("/portal/admin");
 }
 

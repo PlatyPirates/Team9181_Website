@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { savePrefs, type PrefsState } from "@/app/portal/recruiting/actions";
-import { KIND_LABEL, KINDS } from "@/lib/recruiting";
+import { ALERT_KINDS, ALERT_LABEL } from "@/lib/recruiting";
 
 export interface Prefs {
   email_alerts: boolean;
@@ -29,10 +29,10 @@ export default function AlertsForm({ prefs, suggestedTopic }: { prefs: Prefs; su
       <fieldset>
         <legend className="font-semibold">Alert me about</legend>
         <div className="mt-2 flex flex-wrap gap-4">
-          {KINDS.map((k) => (
+          {ALERT_KINDS.map((k) => (
             <label key={k} className="flex items-center gap-2">
               <input type="checkbox" name={`kind_${k}`} defaultChecked={prefs.kinds.includes(k)} />
-              {KIND_LABEL[k]}
+              {ALERT_LABEL[k]}
             </label>
           ))}
         </div>

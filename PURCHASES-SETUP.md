@@ -35,5 +35,17 @@ certificate on the vendor's page. Add your usual vendors and their typical ship 
 - Each person picks their Purchases email and phone alerts, and their pay-back preference
   (Check, Zelle or Venmo), on the Purchases home page.
 
-## Not in v1
-Card statement matching, low-stock reorder, and vendor price history.
+## v2: price history
+Run `supabase/migrations/0015_purchase_prices.sql` after 0014. It turns on the `pg_trgm` extension
+(fuzzy item-name matching) and adds read-only price lookups. Nothing to set up after that:
+- Request form: under each item, the last and lowest price paid for that part number (or a similar
+  item name). Click a price to use it.
+- Request page: each item shows how its price compares with last time, flagged when it's over 15% higher.
+- Vendor page: "Items bought here" with last price, range and times bought.
+- New Prices tab: look up any part or item, see every time it was bought, a trend line, and a CSV.
+
+Prices count once a request is ordered, received or paid back. Approved-but-not-ordered items show
+as quotes. Anyone in Purchases sees prices, vendors and request numbers, never who asked.
+
+## Not built yet
+Card statement matching, grant spending reports, low-stock reorder.

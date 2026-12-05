@@ -2,7 +2,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireLead, requireMember } from "@/lib/auth";
-import { KINDS, STATUSES, cleanGoogleUrl, type InquiryStatus } from "@/lib/recruiting";
+import { ALERT_KINDS, KINDS, STATUSES, cleanGoogleUrl, type InquiryStatus } from "@/lib/recruiting";
 import { SOURCES_TAG } from "@/lib/recruiting-sources";
 import { sendTestPush } from "@/lib/recruiting-server";
 
@@ -63,7 +63,7 @@ export interface PrefsState { ok?: string; error?: string }
 
 export async function savePrefs(_prev: PrefsState, formData: FormData): Promise<PrefsState> {
   const me = await requireMember("/portal/profile");
-  const kinds = KINDS.filter((k) => formData.get(`kind_${k}`) === "on");
+  const kinds = ALERT_KINDS.filter((k) => formData.get(`kind_${k}`) === "on");
   const ntfy_enabled = formData.get("ntfy_enabled") === "on";
   const ntfy_topic = String(formData.get("ntfy_topic") ?? "").trim();
   if (ntfy_topic && !/^[A-Za-z0-9_-]{6,64}$/.test(ntfy_topic))

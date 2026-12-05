@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { signupAction, type SignupState } from "./actions";
 
@@ -52,7 +53,7 @@ export default function SignupForm() {
         <input name="username" required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._-]{3,32}" className={input} />
       </Label>
       <Label text="Email"><input name="email" type="email" required autoComplete="email" className={input} /></Label>
-      <Label text="Password"><input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} /></Label>
+      <Label text="Password"><PasswordInput name="password" required minLength={8} autoComplete="new-password" className={input} /></Label>
       {state.error ? <p className={err}>{state.error}</p> : null}
       <button type="submit" disabled={pending} className={cta}>{pending ? "Creating…" : "Create account"}</button>
     </form>

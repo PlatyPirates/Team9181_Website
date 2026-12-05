@@ -7,7 +7,7 @@ import type { Waiting } from "@/lib/purchases-server";
 
 export * from "@/app/portal/sponsors/_components/ui";
 
-export type PurTab = "home" | "board" | "table" | "approvals" | "order" | "receiving" | "payback" | "vendors" | "permissions" | "settings";
+export type PurTab = "home" | "board" | "table" | "approvals" | "order" | "receiving" | "payback" | "vendors" | "prices" | "permissions" | "settings";
 
 export function PurNav({ active, can, waiting }: { active: PurTab; can: (p: PurPerm) => boolean; waiting?: Waiting }) {
   const approver = can("approve") || can("approve_big") || can("finance_signoff");
@@ -20,6 +20,7 @@ export function PurNav({ active, can, waiting }: { active: PurTab; can: (p: PurP
     { key: "receiving", href: "/portal/purchases/receiving", label: "Receiving", show: can("receive"), badge: waiting?.to_receive },
     { key: "payback", href: "/portal/purchases/reimbursements", label: "Pay back", show: can("pay_out"), badge: waiting?.to_pay },
     { key: "vendors", href: "/portal/purchases/vendors", label: "Vendors", show: true },
+    { key: "prices", href: "/portal/purchases/prices", label: "Prices", show: true },
     { key: "permissions", href: "/portal/purchases/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/purchases/admin/settings", label: "Settings", show: can("settings"), admin: true },
   ];

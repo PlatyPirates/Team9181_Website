@@ -1,6 +1,9 @@
 "use server";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { requestOrigin } from "@/lib/site-origin";
+import { notifyNewSignup } from "@/lib/recruiting-server";
 
 export interface SignupState { error?: string }
 
@@ -31,16 +34,30 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
     return { error: "Password must be at least 8 characters." };
 
   const sb = await createClient();
-  const { error } = await sb.auth.signUp({
+  const origin = await requestOrigin();
+  const { data, error } = await sb.auth.signUp({
     email,
     password,
     options: {
       data: { full_name, username, joining_as, student_names },
-      emailRedirectTo: undefined,
+      // The confirmation link in the email lands here, then on the sign-in page.
+      emailRedirectTo: `${origin}/portal/auth/confirm`,
     },
   });
   if (error) return { error: error.message };
+  // Supabase answers an already-registered email with a user that has no identities.
+  if (data.user && data.user.identities?.length === 0)
+    return { error: "An account with this email already exists. Sign in, or use Forgot password." };
 
-  // Trigger created a 'pending' profile. Session is now set; show the hold page.
-  redirect("/portal/pending");
+  // Tell the team (email + phone) once the response is on its way.
+  after(() => notifyNewSignup({ full_name, username, email, joining_as, student_names }));
+
+  // The trigger created a 'pending' profile. With email confirmation on there is no
+  // session yet; if confirmation is off, sign out so everyone goes through sign-in,
+  // which explains pending / deactivated accounts.
+  if (data.session) {
+    await sb.auth.signOut();
+    redirect("/portal/signup/welcome");
+  }
+  redirect("/portal/signup/welcome?confirm=1");
 }
