@@ -1,5 +1,7 @@
 "use server";
 import { requestOrigin } from "@/lib/site-origin";
+import { after } from "next/server";
+import { notifyAccountCreated } from "@/lib/recruiting-server";
 import { refresh, revalidatePath, updateTag } from "next/cache";
 import { TEAM_STATS_TAG } from "@/lib/team-stats";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
@@ -157,7 +159,7 @@ export async function setSubteams(formData: FormData) {
 export interface CreateState { error?: string; ok?: string }
 
 export async function createAccount(_prev: CreateState, formData: FormData): Promise<CreateState> {
-  await assertLead();
+  const me = await requireLead("/portal/admin");
   const full_name = String(formData.get("full_name") ?? "").trim();
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -188,10 +190,27 @@ export async function createAccount(_prev: CreateState, formData: FormData): Pro
     .eq("id", created.user.id);
   if (upErr) return { error: upErr.message };
 
+  // A one-time "choose your password" link for the welcome email (no email is sent by this call).
+  let setPasswordUrl: string | null = null;
+  const origin = await requestOrigin();
+  const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+    type: "recovery",
+    email,
+    options: { redirectTo: `${origin}/portal/auth/reset` },
+  });
+  if (linkErr) console.error("[admin] set-password link failed", linkErr.message);
+  const hashed = linkData?.properties?.hashed_token;
+  if (hashed) setPasswordUrl = `${origin}/portal/auth/reset?token_hash=${encodeURIComponent(hashed)}&type=recovery`;
+
+  const roleName = role === "lead" ? "Lead" : role === "mentor" ? "Mentor" : role === "parent" ? "Parent" : "Student";
+  after(() =>
+    notifyAccountCreated({ full_name, username, email, role: roleName, created_by: me.full_name || me.username, setPasswordUrl }),
+  );
+
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
   refresh();
-  return { ok: `Account created for ${username}.` };
+  return { ok: `Account created for ${username}. A welcome email is on its way to ${email}.` };
 }
 
 export interface ResetState { ok?: string; error?: string; at?: number }

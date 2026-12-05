@@ -214,6 +214,19 @@
   --p-error-border: rgba(220,38,38,0.4);
   --p-error-text: #7f1d1d;
 }
+/* Heritage text boxes and dropdowns are cream, so their text must be dark even
+   when the form sits right on the maroon background (not inside a card). */
+.portal-root[data-portal-theme="heritage"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="range"]):not([type="color"]), select, textarea) {
+  --p-text: #3f0f1a;
+  --p-text-muted: rgba(63,15,26,0.72);
+  --p-text-faint: rgba(63,15,26,0.5);
+  --p-border: rgba(63,15,26,0.25);
+  --p-accent-strong: #6b1e2a;
+  color: #3f0f1a;
+}
+.portal-root[data-portal-theme="heritage"] :is(input, textarea)::placeholder {
+  color: rgba(63,15,26,0.45);
+}
 .portal-root[data-portal-theme="dark"] {
   --p-bg: #0f0d0c;
   --p-grid-color: rgba(201,162,75,0.07);

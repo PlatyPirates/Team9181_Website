@@ -259,6 +259,99 @@ export async function notifyNewSignup(s: NewSignup) {
   }
 }
 
+/**
+ * A Lead created an account in Admin (it starts active). Email the team address and
+ * every Lead who wants "New portal accounts" alerts, push to their phones, and send
+ * the new member a welcome email. Never throws.
+ */
+export async function notifyAccountCreated(x: {
+  full_name: string;
+  username: string;
+  email: string;
+  role: string;
+  created_by: string;
+  setPasswordUrl: string | null;
+}) {
+  try {
+    const { welcomeEmail } = await import("@/lib/portal-emails");
+    const recipients = await recipientsFor("signups");
+    const title = `New account created: ${x.full_name || x.username}`;
+    const link = `${siteUrl()}/portal/admin`;
+    const lines: [string, string][] = [
+      ["Name", x.full_name],
+      ["Username", x.username],
+      ["Email", x.email],
+      ["Role", x.role],
+      ["Created by", x.created_by],
+    ];
+    const jobs: Promise<unknown>[] = [];
+    const resendKey = process.env.RESEND_API_KEY;
+    const send = (to: string, subject: string, html: string, from: string, replyTo?: string) =>
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to: [to], reply_to: replyTo, subject, html }),
+      }).then(async (r) => {
+        if (!r.ok) console.error("[account-created] Resend failed for", to, r.status, await r.text());
+      });
+
+    if (!resendKey) console.error("[account-created] RESEND_API_KEY is not set, so no emails were sent");
+
+    // Team + Leads
+    const team = (process.env.SIGNUP_ALERT_EMAIL || process.env.RECRUITING_ALERT_EMAIL || "")
+      .split(",").map((e) => e.trim()).filter(Boolean);
+    const emailTo = [
+      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+    ];
+    if (resendKey && emailTo.length) {
+      const rows = lines
+        .map(([q, a]) => `<tr><td style="padding:4px 12px 4px 0;vertical-align:top;color:#6b1e2a"><b>${esc(q)}</b></td><td style="padding:4px 0">${esc(a)}</td></tr>`)
+        .join("");
+      const html = `<div style="font-family:system-ui,sans-serif">
+              <h2 style="margin:0 0 8px">${esc(title)}</h2>
+              <p style="margin:0 0 16px;color:#555">A Lead created this Member Portal account in Admin. It's already active, and a welcome email went to the new member.</p>
+              <table style="border-collapse:collapse">${rows}</table>
+              <p style="margin-top:20px"><a href="${esc(link)}">Open Admin →</a></p>
+            </div>`;
+      const from = process.env.RECRUITING_FROM_EMAIL || "Platy Pirates <onboarding@resend.dev>";
+      for (const to of emailTo) jobs.push(send(to, title, html, from));
+    }
+
+    // The new member
+    if (resendKey && x.email) {
+      const w = welcomeEmail({
+        full_name: x.full_name,
+        username: x.username,
+        email: x.email,
+        setPasswordUrl: x.setPasswordUrl,
+        loginUrl: `${siteUrl()}/portal/login`,
+      });
+      const from = process.env.PORTAL_FROM_EMAIL || "PlatyPirates Team 9181 <noreply@team9181.org>";
+      jobs.push(send(x.email, w.subject, w.html, from, "team@platypirates.org"));
+    }
+
+    // Phone push
+    const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
+    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    const message = `${x.created_by} created an account for ${x.full_name || x.username} (${x.role}, ${x.email}).`;
+    for (const topic of topics) {
+      jobs.push(
+        fetch(ntfyServer, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic, title, message, click: link, tags: ["pirate_flag"] }),
+        }).then((r) => {
+          if (!r.ok) console.error("[account-created] ntfy failed", r.status);
+        }),
+      );
+    }
+
+    await Promise.allSettled(jobs);
+  } catch (e) {
+    console.error("[account-created] notify failed", e);
+  }
+}
+
 /** Lead email + push when the same account is locked again within 24 hours. Never throws. */
 export async function notifyAccountLocked(x: { username: string; full_name: string; email: string; locks: number; minutes: number }) {
   try {
