@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { requireLead } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
-import { approveMember, linkGuardian, setStatus, setSubteams, sendPasswordReset, unlinkGuardian } from "./actions";
+import { approveMember, declineMember, deleteDeclined, linkGuardian, restoreDeclined, setStatus, setSubteams, sendPasswordReset, unlinkGuardian } from "./actions";
+import { createAdminClient } from "@/utils/supabase/admin";
+import ConfirmSubmit from "./ConfirmSubmit";
 import { SUBTEAMS } from "@/lib/profile";
 import CreateAccountForm from "./CreateAccountForm";
 import RoleEditor from "./RoleEditor";
@@ -23,7 +25,7 @@ interface Row {
   has_student: boolean | null;
   is_team_admin: boolean | null;
   is_alumni: boolean | null;
-  status: "pending" | "active" | "disabled";
+  status: "pending" | "active" | "disabled" | "declined";
   subteams: string[];
 }
 
@@ -31,6 +33,10 @@ const btnSmall =
   "rounded border border-[color:var(--p-border-strong)] px-2 py-1 text-xs text-[color:var(--p-accent)] hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)]";
 const btnCta =
   "rounded border-2 border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] px-4 py-2 font-bold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)]";
+const btnGhost =
+  "rounded border border-[color:var(--p-border-strong)] px-4 py-2 text-[color:var(--p-text)] hover:bg-[color:var(--p-hint-bg)]";
+const btnDanger =
+  "rounded border border-[color:var(--p-error-border)] px-2 py-1 text-xs text-[color:var(--p-error-text)] hover:bg-[color:var(--p-error-bg)]";
 const selectCls =
   "rounded border border-[color:var(--p-border)] bg-[color:var(--p-input-bg)] px-2 py-1 text-[color:var(--p-text)]";
 
@@ -49,6 +55,17 @@ export default async function AdminPage() {
         <h2 className="mb-4 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Pending approvals</h2>
         <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
           <PendingList />
+        </Suspense>
+      </section>
+
+      <section className="mt-12" id="declined">
+        <h2 className="mb-2 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Declined accounts</h2>
+        <p className="mb-4 max-w-2xl text-[color:var(--p-text-muted)]">
+          Declined accounts can&apos;t sign in. Each one is deleted automatically 30 days after it was declined, or you can
+          delete it now. Restore sends it back to Pending approvals.
+        </p>
+        <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
+          <DeclinedList />
         </Suspense>
       </section>
 
@@ -140,12 +157,87 @@ async function PendingList() {
             <div className="font-display text-lg font-extrabold text-[color:var(--p-text)]">{m.full_name || m.username}</div>
             <div className="font-mono text-xs text-[color:var(--p-text-muted)]">@{m.username} · {m.email}</div>
           </div>
-          <form action={approveMember}>
-            <input type="hidden" name="id" value={m.id} />
-            <button className={btnCta}>Approve</button>
-          </form>
+          <div className="flex items-center gap-2">
+            <form action={declineMember}>
+              <input type="hidden" name="id" value={m.id} />
+              <ConfirmSubmit
+                className={btnGhost}
+                message={`Decline ${m.full_name || m.username}? They won't be able to sign in, and the account is deleted in 30 days unless you restore it.`}
+              >
+                Decline
+              </ConfirmSubmit>
+            </form>
+            <form action={approveMember}>
+              <input type="hidden" name="id" value={m.id} />
+              <button className={btnCta}>Approve</button>
+            </form>
+          </div>
         </li>
       ))}
+    </ul>
+  );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const shortDate = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+
+/** Whole days from now until `d` (never below 0). */
+function daysUntil(d: Date) {
+  return Math.max(0, Math.ceil((d.getTime() - Date.now()) / DAY));
+}
+
+async function DeclinedList() {
+  // Clear out anything past its 30 days first (the daily job does this too, if it's set up).
+  await createAdminClient().rpc("purge_declined_accounts");
+  const sb = await createClient();
+  const { data } = await sb
+    .from("profiles")
+    .select("id, full_name, username, email, declined_at")
+    .eq("status", "declined")
+    .order("declined_at", { ascending: true });
+  const rows = (data ?? []) as { id: string; full_name: string; username: string; email: string; declined_at: string | null }[];
+  if (rows.length === 0)
+    return (
+      <p className="rounded border border-dashed border-[color:var(--p-border-strong)] p-6 text-[color:var(--p-text-muted)]">
+        No declined accounts.
+      </p>
+    );
+  return (
+    <ul className="space-y-2">
+      {rows.map((m) => {
+        const declined = m.declined_at ? new Date(m.declined_at) : null;
+        const deletes = declined ? new Date(declined.getTime() + 30 * DAY) : null;
+        const daysLeft = deletes ? daysUntil(deletes) : null;
+        const name = m.full_name || m.username;
+        return (
+          <li
+            key={m.id}
+            className="portal-surface flex flex-wrap items-center justify-between gap-3 rounded border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4"
+          >
+            <div>
+              <div className="font-display text-lg font-extrabold text-[color:var(--p-text)]">{name}</div>
+              <div className="font-mono text-xs text-[color:var(--p-text-muted)]">@{m.username} · {m.email}</div>
+              {declined && deletes ? (
+                <div className="mt-1 text-xs text-[color:var(--p-text-muted)]">
+                  Declined {shortDate(declined)} · deletes {shortDate(deletes)} ({daysLeft} {daysLeft === 1 ? "day" : "days"} left)
+                </div>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2">
+              <form action={restoreDeclined}>
+                <input type="hidden" name="id" value={m.id} />
+                <button className={btnSmall}>Restore</button>
+              </form>
+              <form action={deleteDeclined}>
+                <input type="hidden" name="id" value={m.id} />
+                <ConfirmSubmit className={btnDanger} message={`Delete ${name}'s account for good? This can't be undone.`}>
+                  Delete now
+                </ConfirmSubmit>
+              </form>
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -155,6 +247,7 @@ async function AllMembers() {
   const { data } = await sb
     .from("profiles")
     .select("id, full_name, username, email, role, lead_title, student_title, mentor_title, has_student, is_team_admin, is_alumni, status, subteams")
+    .neq("status", "declined")
     .order("role", { ascending: true })
     .order("full_name", { ascending: true });
   const rows = (data ?? []) as Row[];
@@ -239,8 +332,8 @@ async function GuardianLinks() {
   ]);
   const all = (people ?? []) as { id: string; full_name: string; username: string; role: string; status: string }[];
   const name = new Map(all.map((p) => [p.id, p.full_name || p.username]));
-  const students = all.filter((p) => p.role === "student" && p.status !== "disabled");
-  const adults = all.filter((p) => p.role !== "student" && p.status !== "disabled");
+  const students = all.filter((p) => p.role === "student" && p.status !== "disabled" && p.status !== "declined");
+  const adults = all.filter((p) => p.role !== "student" && p.status !== "disabled" && p.status !== "declined");
   return (
     <div className="portal-surface rounded border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4">
       <form action={linkGuardian} className="flex flex-wrap items-center gap-2">

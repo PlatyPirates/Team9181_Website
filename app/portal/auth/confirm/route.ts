@@ -5,35 +5,52 @@ import { createClient } from "@/utils/supabase/server";
 /**
  * Where the "confirm your email" link lands.
  *
- * Supabase confirms the address before it redirects here with ?code=..., so a code
- * means the email is confirmed even if the code can't be swapped for a session
- * (for example when the link is opened on a different device than the signup).
- * A ?token_hash=...&type=... link (custom email template) is verified here instead.
- * Either way the person is sent to sign in, which reports pending / deactivated accounts.
+ * Our email template links here directly with ?token_hash=...&type=email, so the
+ * link people see is on team9181.org and works on any device. Supabase's default
+ * link (?code=..., after a stop at supabase.co) also works: Supabase confirms the
+ * address before redirecting, so a code means confirmed even if it can't be
+ * swapped for a session on this device.
+ *
+ * Either way the person lands on /portal/auth/confirmed, which says the email is
+ * confirmed and whether the account is still waiting for approval. They're left
+ * signed out, so signing in later still explains a pending account.
  */
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
-  const type = url.searchParams.get("type") as EmailOtpType | null;
+  const type = (url.searchParams.get("type") ?? "email") as EmailOtpType;
 
   const sb = await createClient();
   let confirmed = false;
-  if (code) {
-    const { error } = await sb.auth.exchangeCodeForSession(code);
-    if (!error) await sb.auth.signOut();
-    confirmed = true;
-  } else if (tokenHash && type) {
+  let signedIn = false;
+  if (tokenHash) {
     const { error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type });
-    if (!error) {
-      await sb.auth.signOut();
-      confirmed = true;
+    confirmed = signedIn = !error;
+  } else if (code) {
+    const { error } = await sb.auth.exchangeCodeForSession(code);
+    signedIn = !error;
+    confirmed = true;
+  }
+
+  let status = "unknown";
+  if (signedIn) {
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) {
+      const { data: p } = await sb.from("profiles").select("status").eq("id", user.id).maybeSingle();
+      if (p?.status) status = p.status as string;
     }
+    await sb.auth.signOut();
   }
 
   const dest = url.clone();
-  dest.pathname = "/portal/login";
   dest.search = "";
-  dest.searchParams.set("confirmed", confirmed ? "1" : "expired");
+  if (confirmed) {
+    dest.pathname = "/portal/auth/confirmed";
+    dest.searchParams.set("status", status);
+  } else {
+    dest.pathname = "/portal/login";
+    dest.searchParams.set("confirmed", "expired");
+  }
   return NextResponse.redirect(dest);
 }

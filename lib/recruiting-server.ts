@@ -259,6 +259,68 @@ export async function notifyNewSignup(s: NewSignup) {
   }
 }
 
+/** Lead email + push when the same account is locked again within 24 hours. Never throws. */
+export async function notifyAccountLocked(x: { username: string; full_name: string; email: string; locks: number; minutes: number }) {
+  try {
+    // Security alerts go to every Lead with alerts on, whatever topics they picked.
+    const recipients = await recipientsFor("other");
+    const who = x.full_name || x.username;
+    const title = `Account locked again: ${who}`;
+    const link = `${siteUrl()}/portal/admin`;
+    const message = `${who} (@${x.username}) has been locked out ${x.locks} times in 24 hours after 15 wrong passwords each time. It could be a forgotten password or someone guessing.`;
+    const jobs: Promise<unknown>[] = [];
+
+    const team = (process.env.SIGNUP_ALERT_EMAIL || process.env.RECRUITING_ALERT_EMAIL || "")
+      .split(",").map((e) => e.trim()).filter(Boolean);
+    const emailTo = [
+      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+    ];
+    const resendKey = process.env.RESEND_API_KEY;
+    if (resendKey && emailTo.length) {
+      const html = `<div style="font-family:system-ui,sans-serif">
+              <h2 style="margin:0 0 8px">${esc(title)}</h2>
+              <p style="margin:0 0 12px">${esc(message)}</p>
+              <p style="margin:0 0 12px;color:#555">Each lock lasts ${x.minutes} minutes. If it isn't them, consider sending a password reset from Admin or reaching out at ${esc(x.email)}.</p>
+              <p style="margin-top:20px"><a href="${esc(link)}">Open Admin →</a></p>
+            </div>`;
+      for (const to of emailTo) {
+        jobs.push(
+          fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: process.env.RECRUITING_FROM_EMAIL || "Platy Pirates <onboarding@resend.dev>",
+              to: [to],
+              subject: title,
+              html,
+            }),
+          }).then(async (r) => {
+            if (!r.ok) console.error("[lockout] Resend failed for", to, r.status, await r.text());
+          }),
+        );
+      }
+    }
+
+    const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
+    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    for (const topic of topics) {
+      jobs.push(
+        fetch(ntfyServer, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic, title, message, click: link, tags: ["lock"], priority: 4 }),
+        }).then((r) => {
+          if (!r.ok) console.error("[lockout] ntfy failed", r.status);
+        }),
+      );
+    }
+
+    await Promise.allSettled(jobs);
+  } catch (e) {
+    console.error("[lockout] notify failed", e);
+  }
+}
+
 /** Send one test push so a Lead can confirm their phone is set up. */
 export async function sendTestPush(topic: string) {
   const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");

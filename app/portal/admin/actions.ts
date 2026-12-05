@@ -12,7 +12,7 @@ import { SUBTEAMS } from "@/lib/profile";
 type Role = "student" | "mentor" | "lead" | "parent";
 type LeadTitle = "coach" | "team_admin";
 type StudentTitle = "team_captain" | "subteam_lead";
-type Status = "pending" | "active" | "disabled";
+type Status = "pending" | "active" | "disabled" | "declined";
 
 async function assertLead() { await requireLead("/portal/admin"); }
 
@@ -21,8 +21,50 @@ export async function approveMember(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   const sb = await createClient();
-  await sb.from("profiles").update({ status: "active" }).eq("id", id);
+  await sb.from("profiles").update({ status: "active", declined_at: null, declined_by: null }).eq("id", id);
   updateTag(TEAM_STATS_TAG);
+  revalidatePath("/portal/admin");
+}
+
+/** Decline a pending signup. It can't sign in, and is deleted for good after 30 days. */
+export async function declineMember(formData: FormData) {
+  const me = await requireLead("/portal/admin");
+  const id = String(formData.get("id") ?? "");
+  if (!id || id === me.id) return;
+  const sb = await createClient();
+  await sb
+    .from("profiles")
+    .update({ status: "declined", declined_at: new Date().toISOString(), declined_by: me.id })
+    .eq("id", id)
+    .eq("status", "pending");
+  revalidatePath("/portal/admin");
+}
+
+/** Undo a decline: back to the pending list. */
+export async function restoreDeclined(formData: FormData) {
+  await assertLead();
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+  const sb = await createClient();
+  await sb
+    .from("profiles")
+    .update({ status: "pending", declined_at: null, declined_by: null })
+    .eq("id", id)
+    .eq("status", "declined");
+  revalidatePath("/portal/admin");
+}
+
+/** Delete a declined account now instead of waiting for the 30-day clean-up. */
+export async function deleteDeclined(formData: FormData) {
+  await assertLead();
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+  const admin = createAdminClient();
+  // Only ever delete accounts that are actually declined.
+  const { data: p } = await admin.from("profiles").select("status").eq("id", id).maybeSingle();
+  if (p?.status !== "declined") return;
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) console.error("[admin] delete declined failed", error.message);
   revalidatePath("/portal/admin");
 }
 
@@ -70,7 +112,7 @@ export async function setStatus(formData: FormData) {
   const status = String(formData.get("status") ?? "") as Status;
   if (!id || !["pending","active","disabled"].includes(status)) return;
   const sb = await createClient();
-  await sb.from("profiles").update({ status }).eq("id", id);
+  await sb.from("profiles").update({ status, declined_at: null, declined_by: null }).eq("id", id);
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
 }

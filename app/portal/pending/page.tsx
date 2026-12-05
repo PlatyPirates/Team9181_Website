@@ -17,7 +17,13 @@ export default async function PendingPage() {
         eyebrow="FRC 9181"
         title={`Hi, ${m.full_name || m.username}!`}
         subtitle={
-          m.status === "disabled" ? (
+          m.status === "declined" ? (
+            <>
+              This account request wasn&apos;t approved. If you think that&apos;s a mistake, email{" "}
+              <a href={`mailto:${TEAM_EMAIL}`} className="text-[color:var(--p-accent)] underline">{TEAM_EMAIL}</a> and
+              we&apos;ll take another look.
+            </>
+          ) : m.status === "disabled" ? (
             <>
               This account has been deactivated. If you think that&apos;s a mistake, email{" "}
               <a href={`mailto:${TEAM_EMAIL}`} className="text-[color:var(--p-accent)] underline">{TEAM_EMAIL}</a> to appeal it

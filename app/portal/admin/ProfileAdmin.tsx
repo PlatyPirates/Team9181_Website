@@ -51,7 +51,7 @@ export async function LinkRequests() {
   ]);
   const all = (people ?? []) as Person[];
   const byId = new Map(all.map((p) => [p.id, p]));
-  const students = all.filter((p) => p.role === "student" && p.status !== "disabled");
+  const students = all.filter((p) => p.role === "student" && p.status !== "disabled" && p.status !== "declined");
   const rows = (reqs ?? []) as { id: string; parent_id: string; student_name: string; created_at: string }[];
   if (rows.length === 0) return <p className={empty}>No parent link requests waiting.</p>;
   return (

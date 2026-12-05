@@ -20,6 +20,8 @@ it ever does, or if someone sends one from the Supabase dashboard.
 Templates use Go template syntax: `{{ .ConfirmationURL }}`, `{{ .Email }}`, `{{ .NewEmail }}`,
 `{{ .Token }}` (6-digit code), `{{ .TokenHash }}`, `{{ .RedirectTo }}` and `{{ .Data.full_name }}` (from signup metadata).
 
+`confirm-signup.html` and `reset-password.html` link straight to team9181.org (no supabase.co hop):
+`confirm-signup.html` → `{{ .RedirectTo }}?token_hash=...&type=email` (redirectTo = <site>/portal/auth/confirm).
 `reset-password.html` links to `{{ .RedirectTo }}?token_hash=...&type=recovery`; the app always
 passes `redirectTo = <site>/portal/auth/reset`, which must be in Authentication → URL Configuration →
 Redirect URLs. That route verifies the token, so the link works on any device.

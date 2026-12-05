@@ -7,7 +7,7 @@ import { roleTreeLabel } from "@/lib/roles";
 export type Role = "student" | "mentor" | "lead" | "parent";
 export type LeadTitle = "lead_coach_1" | "lead_coach_2" | "finance" | "coach" | null;
 export type StudentTitle = "team_captain" | "subteam_lead" | null;
-export type Status = "pending" | "active" | "disabled";
+export type Status = "pending" | "active" | "disabled" | "declined";
 
 export interface Member {
   id: string;

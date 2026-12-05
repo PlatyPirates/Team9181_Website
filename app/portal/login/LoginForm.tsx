@@ -44,6 +44,12 @@ export default function LoginForm({ next }: { next: string }) {
           If you think that&apos;s a mistake, email <Mail /> to appeal it and we&apos;ll sort it out.
         </div>
       ) : null}
+      {state.notice === "declined" ? (
+        <div role="alert" className={err}>
+          <strong className="block">This account request wasn&apos;t approved.</strong>
+          If you think that&apos;s a mistake, email <Mail /> and we&apos;ll take another look.
+        </div>
+      ) : null}
       {state.notice === "unconfirmed" ? (
         <div role="status" className={hint}>
           <strong className="block">Confirm your email first.</strong>
