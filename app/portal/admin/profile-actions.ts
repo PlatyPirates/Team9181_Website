@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireLead } from "@/lib/auth";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
@@ -33,6 +33,7 @@ export async function createGrant(_prev: GrantState, fd: FormData): Promise<Gran
   );
   if (error) return { error: error.message };
   revalidatePath("/portal/admin");
+  refresh();
   return { ok: `Access given (${scopes.length}).` };
 }
 
@@ -45,6 +46,7 @@ export async function revokeGrant(fd: FormData): Promise<void> {
     .eq("id", str(fd, "id"))
     .is("revoked_at", null);
   revalidatePath("/portal/admin");
+  refresh();
 }
 
 export async function decideLinkRequest(fd: FormData): Promise<void> {
@@ -73,6 +75,7 @@ export async function decideLinkRequest(fd: FormData): Promise<void> {
       .eq("id", id);
   }
   revalidatePath("/portal/admin");
+  refresh();
   revalidatePath("/portal/roster");
 }
 
@@ -89,6 +92,7 @@ export async function decidePhoto(fd: FormData): Promise<void> {
     await sb.from("profiles").update({ photo_status: "rejected", avatar_mode: "avatar" }).eq("id", id);
   }
   revalidatePath("/portal/admin");
+  refresh();
   revalidatePath("/portal/roster");
 }
 
@@ -97,4 +101,5 @@ export async function setAutoApprove(fd: FormData): Promise<void> {
   const sb = await createClient();
   await sb.from("profiles").update({ photo_auto_approve: str(fd, "value") === "on" }).eq("id", str(fd, "id"));
   revalidatePath("/portal/admin");
+  refresh();
 }

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireLead } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
-import { approveMember, declineMember, deleteDeclined, linkGuardian, restoreDeclined, setStatus, setSubteams, sendPasswordReset, unlinkGuardian } from "./actions";
+import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuardian, restoreDeclined, setStatus, setSubteams, sendPasswordReset, unlinkGuardian } from "./actions";
 import { createAdminClient } from "@/utils/supabase/admin";
 import ConfirmSubmit from "./ConfirmSubmit";
 import { SUBTEAMS } from "@/lib/profile";
@@ -41,14 +41,15 @@ const selectCls =
   "rounded border border-[color:var(--p-border)] bg-[color:var(--p-input-bg)] px-2 py-1 text-[color:var(--p-text)]";
 
 export default async function AdminPage() {
-  await requireLead("/portal/admin");
+  const me = await requireLead("/portal/admin");
   return (
     <main className="mx-auto max-w-[1200px] px-6 py-10">
       <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">LEAD</span>
       <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">Admin</h1>
       <p className="mt-3 max-w-2xl text-[color:var(--p-text-muted)]">
         Approve new accounts, change roles, create accounts for members who didn&apos;t sign up themselves,
-        and send password resets.
+        and send password resets. To delete an approved account, set its status to Disabled first, and a Delete
+        account button appears next to it.
       </p>
 
       <section className="mt-10">
@@ -104,7 +105,7 @@ export default async function AdminPage() {
       <section className="mt-12">
         <h2 className="mb-4 font-display text-2xl font-extrabold text-[color:var(--p-text)]">All members</h2>
         <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
-          <AllMembers />
+          <AllMembers meId={me.id} />
         </Suspense>
       </section>
 
@@ -242,7 +243,7 @@ async function DeclinedList() {
   );
 }
 
-async function AllMembers() {
+async function AllMembers({ meId }: { meId: string }) {
   const sb = await createClient();
   const { data } = await sb
     .from("profiles")
@@ -287,7 +288,7 @@ async function AllMembers() {
                 {m.role === "parent" ? (
                   <span className="text-xs text-[color:var(--p-text-faint)]">—</span>
                 ) : (
-                  <form action={setSubteams} className="flex flex-wrap items-center gap-1.5">
+                  <form key={(m.subteams ?? []).join(",")} action={setSubteams} className="flex flex-wrap items-center gap-1.5">
                     <input type="hidden" name="id" value={m.id} />
                     {SUBTEAMS.map((t) => (
                       <label key={t} className="flex items-center gap-1 text-xs">
@@ -300,7 +301,7 @@ async function AllMembers() {
                 )}
               </td>
               <td className="px-4 py-3 align-top">
-                <form action={setStatus} className="flex items-center gap-2">
+                <form key={m.status} action={setStatus} className="flex items-center gap-2">
                   <input type="hidden" name="id" value={m.id} />
                   <select name="status" defaultValue={m.status} className={selectCls}>
                     <option value="pending">Pending</option>
@@ -311,10 +312,23 @@ async function AllMembers() {
                 </form>
               </td>
               <td className="px-4 py-3 text-right align-top">
-                <form action={sendPasswordReset}>
-                  <input type="hidden" name="email" value={m.email} />
-                  <button className={btnSmall}>Email reset link</button>
-                </form>
+                <div className="flex flex-col items-end gap-2">
+                  <form action={sendPasswordReset}>
+                    <input type="hidden" name="email" value={m.email} />
+                    <button className={btnSmall}>Email reset link</button>
+                  </form>
+                  {m.status === "disabled" && m.id !== meId ? (
+                    <form action={deleteDisabled}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <ConfirmSubmit
+                        className={btnDanger}
+                        message={`Delete ${m.full_name || m.username}'s account for good? Their sign-in and profile are removed, and this can't be undone.`}
+                      >
+                        Delete account
+                      </ConfirmSubmit>
+                    </form>
+                  ) : null}
+                </div>
               </td>
             </tr>
           ))}

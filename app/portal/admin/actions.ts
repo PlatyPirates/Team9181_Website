@@ -1,6 +1,6 @@
 "use server";
 import { requestOrigin } from "@/lib/site-origin";
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { TEAM_STATS_TAG } from "@/lib/team-stats";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
 import { createClient } from "@/utils/supabase/server";
@@ -24,6 +24,7 @@ export async function approveMember(formData: FormData) {
   await sb.from("profiles").update({ status: "active", declined_at: null, declined_by: null }).eq("id", id);
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
+  refresh();
 }
 
 /** Decline a pending signup. It can't sign in, and is deleted for good after 30 days. */
@@ -38,6 +39,7 @@ export async function declineMember(formData: FormData) {
     .eq("id", id)
     .eq("status", "pending");
   revalidatePath("/portal/admin");
+  refresh();
 }
 
 /** Undo a decline: back to the pending list. */
@@ -52,6 +54,7 @@ export async function restoreDeclined(formData: FormData) {
     .eq("id", id)
     .eq("status", "declined");
   revalidatePath("/portal/admin");
+  refresh();
 }
 
 /** Delete a declined account now instead of waiting for the 30-day clean-up. */
@@ -66,6 +69,26 @@ export async function deleteDeclined(formData: FormData) {
   const { error } = await admin.auth.admin.deleteUser(id);
   if (error) console.error("[admin] delete declined failed", error.message);
   revalidatePath("/portal/admin");
+  refresh();
+}
+
+/**
+ * Delete an approved account for good. It must be disabled first, so nobody is
+ * deleted by one stray click on an active account.
+ */
+export async function deleteDisabled(formData: FormData) {
+  const me = await requireLead("/portal/admin");
+  const id = String(formData.get("id") ?? "");
+  if (!id || id === me.id) return;
+  const admin = createAdminClient();
+  const { data: p } = await admin.from("profiles").select("status").eq("id", id).maybeSingle();
+  if (p?.status !== "disabled") return;
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) console.error("[admin] delete disabled failed", error.message);
+  updateTag(TEAM_STATS_TAG);
+  revalidatePath("/portal/admin");
+  revalidatePath("/portal/roster");
+  refresh();
 }
 
 export interface RoleState { ok?: string; error?: string; at?: number }
@@ -103,6 +126,7 @@ export async function setRole(_prev: RoleState, formData: FormData): Promise<Rol
   if (error) return { error: error.message, at: Date.now() };
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
+  refresh();
   return { ok: "Saved", at: Date.now() };
 }
 
@@ -115,6 +139,7 @@ export async function setStatus(formData: FormData) {
   await sb.from("profiles").update({ status, declined_at: null, declined_by: null }).eq("id", id);
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
+  refresh();
 }
 
 export async function setSubteams(formData: FormData) {
@@ -125,6 +150,7 @@ export async function setSubteams(formData: FormData) {
   const sb = await createClient();
   await sb.from("profiles").update({ subteams }).eq("id", id);
   revalidatePath("/portal/admin");
+  refresh();
   revalidatePath("/portal/roster");
 }
 
@@ -164,6 +190,7 @@ export async function createAccount(_prev: CreateState, formData: FormData): Pro
 
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
+  refresh();
   return { ok: `Account created for ${username}.` };
 }
 
@@ -174,6 +201,7 @@ export async function sendPasswordReset(formData: FormData) {
   const admin = createAdminClient();
   await admin.auth.resetPasswordForEmail(email, { redirectTo: `${await requestOrigin()}/portal/auth/reset` });
   revalidatePath("/portal/admin");
+  refresh();
 }
 
 export async function linkGuardian(formData: FormData) {
@@ -184,6 +212,7 @@ export async function linkGuardian(formData: FormData) {
   const sb = await createClient();
   await sb.from("guardian_links").upsert({ parent_id, student_id, created_by: me.id }, { onConflict: "parent_id,student_id", ignoreDuplicates: true });
   revalidatePath("/portal/admin");
+  refresh();
   queueGoogleSync();
 }
 
@@ -195,5 +224,6 @@ export async function unlinkGuardian(formData: FormData) {
   const sb = await createClient();
   await sb.from("guardian_links").delete().eq("parent_id", parent_id).eq("student_id", student_id);
   revalidatePath("/portal/admin");
+  refresh();
   queueGoogleSync();
 }
