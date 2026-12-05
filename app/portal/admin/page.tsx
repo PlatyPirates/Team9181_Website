@@ -3,9 +3,11 @@ import { Suspense } from "react";
 import { requireLead } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
-import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuardian, restoreDeclined, setStatus, setSubteams, sendPasswordReset, unlinkGuardian } from "./actions";
+import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuardian, restoreDeclined, setStatus, setSubteams, unlinkGuardian } from "./actions";
 import { createAdminClient } from "@/utils/supabase/admin";
 import ConfirmSubmit from "./ConfirmSubmit";
+import ResetLinkButton from "./ResetLinkButton";
+import Toaster from "./Toaster";
 import { SUBTEAMS } from "@/lib/profile";
 import CreateAccountForm from "./CreateAccountForm";
 import RoleEditor from "./RoleEditor";
@@ -44,6 +46,7 @@ export default async function AdminPage() {
   const me = await requireLead("/portal/admin");
   return (
     <main className="mx-auto max-w-[1200px] px-6 py-10">
+      <Toaster />
       <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">LEAD</span>
       <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">Admin</h1>
       <p className="mt-3 max-w-2xl text-[color:var(--p-text-muted)]">
@@ -313,10 +316,7 @@ async function AllMembers({ meId }: { meId: string }) {
               </td>
               <td className="px-4 py-3 text-right align-top">
                 <div className="flex flex-col items-end gap-2">
-                  <form action={sendPasswordReset}>
-                    <input type="hidden" name="email" value={m.email} />
-                    <button className={btnSmall}>Email reset link</button>
-                  </form>
+                  <ResetLinkButton email={m.email} className={btnSmall} />
                   {m.status === "disabled" && m.id !== meId ? (
                     <form action={deleteDisabled}>
                       <input type="hidden" name="id" value={m.id} />

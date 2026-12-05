@@ -194,14 +194,23 @@ export async function createAccount(_prev: CreateState, formData: FormData): Pro
   return { ok: `Account created for ${username}.` };
 }
 
-export async function sendPasswordReset(formData: FormData) {
+export interface ResetState { ok?: string; error?: string; at?: number }
+
+export async function sendPasswordReset(_prev: ResetState, formData: FormData): Promise<ResetState> {
   await assertLead();
   const email = String(formData.get("email") ?? "").trim();
-  if (!email) return;
+  if (!email) return { error: "This account has no email address.", at: Date.now() };
   const admin = createAdminClient();
-  await admin.auth.resetPasswordForEmail(email, { redirectTo: `${await requestOrigin()}/portal/auth/reset` });
-  revalidatePath("/portal/admin");
-  refresh();
+  const { error } = await admin.auth.resetPasswordForEmail(email, { redirectTo: `${await requestOrigin()}/portal/auth/reset` });
+  if (error) {
+    console.error("[admin] reset email failed", error.message);
+    const wait = /rate|seconds|too many/i.test(error.message);
+    return {
+      error: wait ? "Too many reset emails just now. Wait a minute and try again." : `Couldn't send the email: ${error.message}`,
+      at: Date.now(),
+    };
+  }
+  return { ok: `Password reset email sent to ${email}.`, at: Date.now() };
 }
 
 export async function linkGuardian(formData: FormData) {
