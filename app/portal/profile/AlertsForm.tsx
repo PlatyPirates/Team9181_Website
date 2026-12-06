@@ -19,13 +19,14 @@ const btnCta =
 const btnGhost =
   "rounded border border-[color:var(--p-border-strong)] px-4 py-2 text-[color:var(--p-accent)] hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)] disabled:opacity-60";
 
-export default function AlertsForm({ prefs, suggestedTopic }: { prefs: Prefs; suggestedTopic: string }) {
+export default function AlertsForm({ prefs, suggestedTopic, showKinds = true }: { prefs: Prefs; suggestedTopic: string; showKinds?: boolean }) {
   const [state, action, pending] = useKeptActionState<PrefsState, FormData>(savePrefs, {});
   const [push, setPush] = useState(prefs.ntfy_enabled);
   const [topic, setTopic] = useState(prefs.ntfy_topic ?? suggestedTopic);
 
   return (
     <form onSubmit={action} className="portal-surface max-w-2xl space-y-5 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-6 text-[color:var(--p-text)]">
+      {showKinds ? (
       <fieldset>
         <legend className="font-semibold">Alert me about</legend>
         <div className="mt-2 flex flex-wrap gap-4">
@@ -37,6 +38,7 @@ export default function AlertsForm({ prefs, suggestedTopic }: { prefs: Prefs; su
           ))}
         </div>
       </fieldset>
+      ) : null}
 
       <label className="flex items-center gap-2">
         <input type="checkbox" name="email_alerts" defaultChecked={prefs.email_alerts} />

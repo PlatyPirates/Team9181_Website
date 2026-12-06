@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import {
   AVATAR_OPTIONS,
+  appliesTo,
   SECTIONS,
   selectOptions,
   isYearSelect,
@@ -117,6 +118,11 @@ export async function saveSection(
 
   let birthday: { month: number; day: number; is_public: boolean } | null | undefined;
 
+  // The "finish your profile" walk-through doesn't move on until this section's required fields are filled.
+  const guided = fd.get("_guided") === "1";
+  const empty: string[] = [];
+  const mustFill = (f: (typeof section.fields)[number]) => guided && !!f.required && appliesTo(f.required, subj.role);
+
   for (const f of section.fields) {
     if (f.leadOnly && !isLead) continue;
     if (f.type === "birthday") {
@@ -130,6 +136,7 @@ export async function saveSection(
     }
     if (f.type === "consent") {
       const on = fd.get(f.key) === "on";
+      if (!on && mustFill(f)) empty.push(f.short ?? f.label);
       const at = consents?.[`${f.key}_at`] ?? null;
       put(f.table, `${f.key}_at`, on ? at ?? new Date().toISOString() : null);
       put(f.table, `${f.key}_by`, on ? (at ? consents?.[`${f.key}_by`] ?? me.id : me.id) : null);
@@ -138,6 +145,7 @@ export async function saveSection(
     if (f.type === "yesno") {
       const raw = str(fd, f.key);
       const v = raw === "yes" ? true : raw === "no" ? false : null;
+      if (v === null && mustFill(f)) empty.push(f.short ?? f.label);
       const changed = v !== (consents?.[f.key] ?? null);
       put(f.table, f.key, v);
       put(f.table, `${f.key}_at`, v === null ? null : changed ? new Date().toISOString() : consents?.[`${f.key}_at`] ?? new Date().toISOString());
@@ -147,8 +155,11 @@ export async function saveSection(
     const { value, error } = parseField(f, fd);
     if (error) return { error };
     if (f.key === "full_name" && !value) return { error: "Full name can't be empty." };
+    if (mustFill(f) && (value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)))
+      empty.push(f.short ?? f.label);
     put(f.table, f.key, value);
   }
+  if (empty.length) return { error: `Still needed: ${empty.join(", ")}.` };
 
   for (const [table, row] of byTable) {
     const res =
@@ -183,7 +194,8 @@ export async function saveGuardian(subjectId: string, _prev: SaveState, fd: Form
     updated_at: new Date().toISOString(),
   };
   if (!row.name) return { error: "Add the guardian's name." };
-  if (!row.email && !row.phone) return { error: "Add an email or a phone number so the team can reach them." };
+  if (!row.relationship) return { error: "Add how they're related (for example Mom, Dad or Grandparent)." };
+  if (!row.phone) return { error: "Add the guardian's phone number so the team can reach them." };
   if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return { error: "That email doesn't look right." };
   if (!id) {
     const { count } = await sb.from("profile_guardians").select("id", { count: "exact", head: true }).eq("student_id", subjectId);
@@ -268,6 +280,45 @@ export async function requestStudentLink(_prev: SaveState, fd: FormData): Promis
   revalidatePath("/portal/profile");
   revalidatePath("/portal/admin");
   return { ok: true, savedAt: Date.now() };
+}
+
+/** A student asks to be linked to a parent who already has a portal account. A Lead picks the account. */
+export async function requestParentLink(_prev: SaveState, fd: FormData): Promise<SaveState> {
+  const me = await requireMember("/portal/profile");
+  if (me.role !== "student") return { error: "Only student accounts can ask to link a parent." };
+  const name = str(fd, "parent_name").slice(0, 120);
+  const email = str(fd, "parent_email").slice(0, 160).toLowerCase();
+  if (name.length < 2) return { error: "Type your parent's full name." };
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "That email doesn't look right." };
+  const sb = await createClient();
+  const { count } = await sb
+    .from("guardian_link_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("student_id", me.id)
+    .is("parent_id", null)
+    .eq("status", "pending");
+  if ((count ?? 0) >= 4) return { error: "You have several requests waiting already. A Lead will review them soon." };
+  const { error } = await sb
+    .from("guardian_link_requests")
+    .insert({ student_id: me.id, requested_by: me.id, parent_name: name, parent_email: email || null });
+  if (error) return { error: error.message };
+  revalidatePath("/portal/profile");
+  revalidatePath("/portal/admin");
+  return { ok: true, savedAt: Date.now() };
+}
+
+export async function withdrawParentLink(fd: FormData): Promise<void> {
+  const me = await requireMember("/portal/profile");
+  const sb = await createClient();
+  await sb
+    .from("guardian_link_requests")
+    .delete()
+    .eq("id", str(fd, "id"))
+    .eq("requested_by", me.id)
+    .is("parent_id", null)
+    .eq("status", "pending");
+  revalidatePath("/portal/profile");
+  revalidatePath("/portal/admin");
 }
 
 export async function withdrawLinkRequest(fd: FormData): Promise<void> {

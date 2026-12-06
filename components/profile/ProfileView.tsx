@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { roleLabel, type Member } from "@/lib/auth";
 import {
+  appliesTo,
   canEditField,
   canSeeField,
   displayName,
@@ -11,12 +12,15 @@ import {
   sectionOfChange,
   sectionsFor,
   type Change,
+  type Section,
   type SectionKey,
 } from "@/lib/profile";
-import { missingRequired, requiredCount, shownPhotoPath, signPhotos, type LoadedProfile } from "@/lib/profile-server";
+import { GUARDIAN_NEEDED, missingRequired, requiredCount, shownPhotoPath, signPhotos, type LoadedProfile } from "@/lib/profile-server";
 import AvatarPanel from "./AvatarPanel";
 import GuardiansCard, { type ParentItem } from "./GuardiansCard";
-import SectionCard, { type CardField } from "./SectionCard";
+import SectionCard, { type AccountItem, type CardField } from "./SectionCard";
+import SignInEmailCard from "./SignInEmailCard";
+import UsernameCard from "./UsernameCard";
 import StudentsCard from "./StudentsCard";
 import { card, chip, muted } from "./styles";
 
@@ -26,6 +30,17 @@ interface Props {
   tab: "profile" | "history";
   basePath: string;
   pendingRequests?: { id: string; student_name: string; created_at: string }[];
+  /** A student's own requests to link a parent account. */
+  parentRequests?: { id: string; parent_name: string; created_at: string }[];
+  /** Your own sign-in details, shown inside Basics (username) and Contact (email). */
+  account?: {
+    email: string;
+    pendingEmail: string | null;
+    emailNotice: string | null;
+    usernameRequest: { id: string; new_username: string } | null;
+  };
+  /** Sent here by the portal because the required profile isn't finished. */
+  setup?: { redirected: boolean; from: string | null };
 }
 
 function sectionNote(key: SectionKey, self: boolean, isParentAccount: boolean): string | null {
@@ -65,7 +80,7 @@ function editTags(changes: Change[], subjectId: string, names: Record<string, st
   return tags;
 }
 
-export default async function ProfileView({ me, p, tab, basePath, pendingRequests }: Props) {
+export default async function ProfileView({ me, p, tab, basePath, pendingRequests, parentRequests, setup, account }: Props) {
   const { subject, viewer, values, names } = p;
   const role = subject.role;
   const canEditAny = viewer.isSelf || viewer.isLead || viewer.isParentOf;
@@ -96,6 +111,50 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
     viewer.isSelf || viewer.isLead || viewer.isFamily ||
     canSeeField({ see: "contact" }, viewer, { isParentAccount: true, subteams: subject.subteams ?? [] });
   const employerVisible = viewer.isSelf || viewer.isLead || viewer.isFamily || canSeeField({ see: "address" }, viewer, subjectCtx);
+
+  // "Finish your profile" walk-through: one section with required fields at a time, on your own profile.
+  const missingIn = (s: Section) =>
+    s.key === "guardians"
+      ? missing.filter((m) => m === GUARDIAN_NEEDED)
+      : s.fields.filter((f) => f.required && appliesTo(f.required, role) && missing.includes(f.short ?? f.label)).map((f) => f.short ?? f.label);
+  const steps = sections.filter((s) =>
+    s.key === "guardians" ? role === "student" : s.fields.some((f) => f.required && appliesTo(f.required, role)),
+  );
+  const guiding = viewer.isSelf && tab === "profile" && missing.length > 0;
+  const current = guiding ? steps.find((s) => missingIn(s).length > 0) : undefined;
+  const stepNo = current ? steps.indexOf(current) + 1 : 0;
+  const lastStep = current ? steps.filter((s) => missingIn(s).length > 0).length === 1 : false;
+  const appsLocked = me.role !== "lead";
+  const isStudent = role === "student";
+  const accountItem = (key: SectionKey): AccountItem | null => {
+    if (!account || !viewer.isSelf) return null;
+    if (key === "basics")
+      return {
+        label: "Username",
+        value: `@${subject.username}`,
+        lockedNote: isStudent
+          ? "Can't be edited here. Use “Change username” below it; a parent or Lead approves the change."
+          : "Can't be edited here. Use “Change username” below it.",
+        changeLabel: account.usernameRequest ? "Change username (request waiting)" : "Change username",
+        changeId: "username",
+        open: !!account.usernameRequest,
+        change: <UsernameCard username={subject.username} isStudent={isStudent} pending={account.usernameRequest} />,
+      };
+    if (key === "contact")
+      return {
+        label: "Your email",
+        value: account.email,
+        lockedNote: "The email linked to your account. Can't be edited here. Use “Change email” below it.",
+        changeLabel: "Change email",
+        changeId: "sign-in-email",
+        open: !!account.emailNotice || !!account.pendingEmail,
+        change: <SignInEmailCard email={account.email} pendingEmail={account.pendingEmail} notice={account.emailNotice} />,
+      };
+    return null;
+  };
+  // While guiding, everything but the next section is shaded out (hover or tab in to bring one back).
+  const dim = (on: boolean) =>
+    current && on ? "opacity-40 grayscale-[50%] transition-opacity duration-200 hover:opacity-100 hover:grayscale-0 focus-within:opacity-100 focus-within:grayscale-0" : "";
 
   return (
     <div className="space-y-6">
@@ -139,7 +198,7 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-[color:var(--p-hint-bg)]">
                 <div className="h-full rounded-full bg-[color:var(--p-cta-bg)]" style={{ width: `${pct}%` }} />
               </div>
-              {missing.length ? <p className={`mt-1.5 text-xs ${muted}`}>Still needed: {missing.join(", ")}.</p> : null}
+              {missing.length && !current ? <p className={`mt-1.5 text-xs ${muted}`}>Still needed: {missing.join(", ")}.</p> : null}
             </div>
           ) : null}
         </div>
@@ -166,12 +225,37 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
       {tab === "history" && canSeeHistory ? (
         <History changes={p.changes} names={names} subjectId={subject.id} showValues={viewer.isLead} />
       ) : (
+        <>
+        {current ? (
+          <SetupGuide
+            missing={missing}
+            next={{ key: current.key, title: current.title }}
+            appsLocked={appsLocked}
+            redirected={!!setup?.redirected}
+          />
+        ) : null}
+        {!guiding && viewer.isSelf && tab === "profile" && setup?.redirected && total > 0 ? (
+          <div role="status" className={`${card} border-2 border-[color:var(--p-accent)] p-5`}>
+            <p className="font-display text-xl font-extrabold text-[color:var(--p-text)]">You&apos;re all set!</p>
+            <p className={`mt-1 text-sm ${muted}`}>Your profile has everything it needs, and every portal app is unlocked.</p>
+            <Link
+              href={setup.from ?? "/portal"}
+              className="mt-3 inline-block rounded bg-[color:var(--p-cta-bg)] px-4 py-2 text-sm font-bold text-[color:var(--p-cta-text)] no-underline hover:bg-[color:var(--p-cta-hover-bg)]"
+            >
+              {setup.from ? "Continue where you were going →" : "Go to the portal →"}
+            </Link>
+          </div>
+        ) : null}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {sections.map((s) => {
+            const guided = current?.key === s.key ? { step: stepNo, total: steps.length, last: lastStep } : null;
+            const order = `[&>section]:h-full ${dim(!guided)}`;
             if (s.key === "guardians") {
               return (
+                <div key={guided ? `guardians-step-${stepNo}` : "guardians"} className={order}>
                 <GuardiansCard
-                  key="guardians"
+                  guided={guided}
+                  linkRequests={viewer.isSelf ? parentRequests ?? [] : null}
                   subjectId={subject.id}
                   parents={parentItems}
                   guardians={p.guardians}
@@ -180,8 +264,9 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
                   showEmployer={employerVisible}
                   note={sectionNote("guardians", viewer.isSelf, false)!}
                   tag={tags.guardians}
-                  missing={missing.includes("A parent or guardian")}
+                  missing={missing.includes(GUARDIAN_NEEDED)}
                 />
+                </div>
               );
             }
             const fields: CardField[] = s.fields
@@ -193,11 +278,13 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
               ? "Skills are visible only to this member, their parents and Leads."
               : sectionNote(s.key, viewer.isSelf, p.isParentAccount);
             return (
+              <div key={guided ? `${s.key}-step-${missingIn(s).join("|")}` : s.key} className={order}>
               <SectionCard
-                key={s.key}
+                guided={guided}
                 subjectId={subject.id}
                 sectionKey={s.key}
-                title={s.title}
+                title={s.key === "contact" && viewer.isSelf ? "My Contact Info" : s.title}
+                account={accountItem(s.key)}
                 note={note}
                 tag={tags[s.key]}
                 fields={fields}
@@ -205,10 +292,12 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
                 names={names}
                 missing={missing}
               />
+              </div>
             );
           })}
 
-          {p.isParentAccount || role === "parent" || viewer.isSelf ? (
+          {p.isParentAccount || role === "parent" || (viewer.isSelf && role !== "student") ? (
+            <div className={`[&>*]:h-full ${dim(true)}`}>
             <StudentsCard
               students={p.students.map((c) => ({
                 id: c.id,
@@ -222,10 +311,12 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
               isSelf={viewer.isSelf}
               collapsed={!p.isParentAccount && role !== "parent"}
             />
+            </div>
           ) : null}
 
           {viewer.isLead && !viewer.isSelf ? <LeadGrantsNote me={me} subjectRole={role} /> : null}
         </div>
+        </>
       )}
     </div>
   );
@@ -296,5 +387,44 @@ function History({ changes, names, subjectId, showValues }: { changes: Change[];
         );
       })}
     </ol>
+  );
+}
+
+function SetupGuide({
+  missing,
+  next,
+  appsLocked,
+  redirected,
+}: {
+  missing: string[];
+  next: { key: string; title: string };
+  appsLocked: boolean;
+  redirected: boolean;
+}) {
+  return (
+    <div className={`${card} border-2 border-[#b91c1c] p-5`}>
+      <h2 className="font-display text-2xl font-extrabold text-[color:var(--p-text)]">Finish your profile</h2>
+      <p className={`mt-1 max-w-2xl text-sm ${muted}`}>
+        {appsLocked
+          ? redirected
+            ? "The other portal apps open up once your profile has the basics. "
+            : "The other portal apps unlock once your profile has the basics. "
+          : ""}
+        The highlighted section is next: fill in everything marked <strong className="text-[color:var(--p-text)]">Needed</strong> and
+        press <strong className="text-[color:var(--p-text)]">Save and continue</strong>.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-[color:var(--p-text)]">Still needed:</span>
+        {missing.map((m) => (
+          <span key={m} className="rounded-md bg-[#b91c1c] px-2 py-0.5 text-xs font-bold text-white">{m}</span>
+        ))}
+      </div>
+      <a
+        href={`#${next.key}-step`}
+        className="mt-4 inline-block rounded bg-[color:var(--p-cta-bg)] px-4 py-2 text-sm font-bold text-[color:var(--p-cta-text)] no-underline hover:bg-[color:var(--p-cta-hover-bg)]"
+      >
+        Go to {next.title} ↓
+      </a>
+    </div>
   );
 }

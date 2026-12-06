@@ -6,7 +6,7 @@ const tab = (active: boolean) =>
   `rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.14em] no-underline ${
     active
       ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-      : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-surface)]"
+      : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]"
   }`;
 
 export type CalendarTab = "calendar" | "requests" | "settings" | "permissions" | "categories" | "groups";

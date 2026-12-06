@@ -52,7 +52,7 @@ export default async function RecruitingPage({ searchParams }: { searchParams: P
             className={`rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.14em] ${
               t === tab
                 ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-                : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-surface)]"
+                : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]"
             }`}
           >
             {t === "all" ? "All" : KIND_LABEL[t]}

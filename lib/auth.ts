@@ -50,7 +50,23 @@ export async function requireMember(nextPath?: string): Promise<Member> {
     redirect(`/portal/login${q}`);
   }
   if (m.status !== "active") redirect("/portal/pending");
+  // Non-Leads finish the required profile before the other apps open up.
+  if (nextPath && !openBeforeProfile(nextPath) && m.role !== "lead") {
+    const { profileGateBlocks } = await import("@/lib/profile-server");
+    if (await profileGateBlocks(m)) redirect(`/portal/profile?setup=1&from=${encodeURIComponent(nextPath)}`);
+  }
   return m;
+}
+
+/** Portal pages a member can open before their required profile is complete. */
+export function openBeforeProfile(path: string): boolean {
+  return (
+    path === "/portal" ||
+    path === "/portal/profile" ||
+    path.startsWith("/portal/profile/") ||
+    path.startsWith("/portal/profile?") ||
+    path.startsWith("/portal/pending")
+  );
 }
 
 export async function requireLead(nextPath?: string): Promise<Member> {

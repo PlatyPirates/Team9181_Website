@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import type { Member } from "@/lib/auth";
@@ -202,17 +203,27 @@ const filled = (v: unknown) =>
 
 /** Required fields still empty, for the completeness bar and the portal nudge. */
 export function missingRequired(p: Pick<LoadedProfile, "subject" | "values" | "guardians" | "parents">): string[] {
-  const role = p.subject.role;
+  return missingFrom(p.subject.role, p.values, p.guardians.some(guardianComplete) || p.parents.length > 0);
+}
+
+function missingFrom(role: ProfileRow["role"], values: Values, hasGuardian: boolean): string[] {
   const out: string[] = [];
   for (const s of sectionsFor(role)) {
     for (const f of s.fields) {
       if (!f.required || !appliesTo(f.required, role)) continue;
-      if (!filled(p.values[f.key])) out.push(f.short ?? f.label);
+      if (!filled(values[f.key])) out.push(f.short ?? f.label);
     }
   }
-  if (role === "student" && p.guardians.length === 0 && p.parents.length === 0) out.push("A parent or guardian");
+  if (role === "student" && !hasGuardian) out.push(GUARDIAN_NEEDED);
   return out;
 }
+
+/** A guardian without a portal account counts once they have a relationship and a phone number. */
+export const guardianComplete = (g: { relationship: string | null; phone: string | null }) =>
+  !!g.relationship?.trim() && !!g.phone?.trim();
+
+/** Name used for the guardian step in the "still needed" list. */
+export const GUARDIAN_NEEDED = "A parent or guardian";
 
 export function requiredCount(role: ProfileRow["role"]): number {
   let n = role === "student" ? 1 : 0;
@@ -220,11 +231,51 @@ export function requiredCount(role: ProfileRow["role"]): number {
   return n;
 }
 
-/** Lightweight check for the portal home nudge. */
-export async function myMissingFields(me: Member): Promise<{ missing: string[]; total: number } | null> {
-  const loaded = await loadProfile(me, me.id);
-  if (!loaded) return null;
-  return { missing: missingRequired(loaded), total: requiredCount(loaded.subject.role) };
+/**
+ * The signed-in member's missing required fields. Reads only the tables that hold
+ * required fields (not the whole profile), and is cached per request so the portal
+ * layout, the page guard and the home nudge share one lookup.
+ */
+export const myMissingFields = cache(async (me: Member): Promise<{ missing: string[]; total: number } | null> => {
+  const sb = await createClient();
+  const id = me.id;
+  const [prof, contact, household, health, logistics, consents, guardians, links] = await Promise.all([
+    sb.from("profiles").select("role, full_name, grad_year, school").eq("id", id).maybeSingle(),
+    sb.from("profile_contact").select("phone").eq("user_id", id).maybeSingle(),
+    sb.from("profile_household").select("address_line1, city, state, zip").eq("user_id", id).maybeSingle(),
+    sb.from("profile_health").select("emergency_name, emergency_phone").eq("user_id", id).maybeSingle(),
+    sb.from("profile_logistics").select("shirt_size").eq("user_id", id).maybeSingle(),
+    sb.from("profile_consents").select("parental_permission_at, media_consent, contact_ack_at").eq("user_id", id).maybeSingle(),
+    sb.from("profile_guardians").select("relationship, phone").eq("student_id", id),
+    sb.from("guardian_links").select("parent_id", { count: "exact", head: true }).eq("student_id", id),
+  ]);
+  if (!prof.data) return null;
+  const role = (prof.data as { role: ProfileRow["role"] }).role;
+  const c = (consents.data ?? {}) as Record<string, unknown>;
+  const values: Values = {
+    ...(prof.data as Values),
+    ...(contact.data ?? {}),
+    ...(household.data ?? {}),
+    ...(health.data ?? {}),
+    ...(logistics.data ?? {}),
+    parental_permission: c.parental_permission_at ?? null,
+    media_consent: c.media_consent ?? null,
+    contact_ack: c.contact_ack_at ?? null,
+  };
+  const hasGuardian =
+    ((guardians.data ?? []) as { relationship: string | null; phone: string | null }[]).some(guardianComplete) ||
+    (links.count ?? 0) > 0;
+  return { missing: missingFrom(role, values, hasGuardian), total: requiredCount(role) };
+});
+
+/**
+ * Non-Leads must finish the required profile before using the other portal apps.
+ * Returns true when this member should be sent to Profile.
+ */
+export async function profileGateBlocks(me: Member): Promise<boolean> {
+  if (me.role === "lead") return false;
+  const r = await myMissingFields(me);
+  return !!r && r.missing.length > 0;
 }
 
 export { SECTIONS };

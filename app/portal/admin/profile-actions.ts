@@ -53,19 +53,21 @@ export async function decideLinkRequest(fd: FormData): Promise<void> {
   const me = await requireLead("/portal/admin");
   const id = str(fd, "id");
   const decision = str(fd, "decision");
-  const studentId = str(fd, "student_id");
   const sb = await createClient();
-  const { data: req } = await sb.from("guardian_link_requests").select("id, parent_id, status").eq("id", id).maybeSingle();
+  const { data: req } = await sb.from("guardian_link_requests").select("id, parent_id, student_id, status").eq("id", id).maybeSingle();
   if (!req || req.status !== "pending") return;
   if (decision === "approve") {
-    if (!studentId || studentId === req.parent_id) return;
+    // Parent asked: the Lead picks the student. Student asked: the Lead picks the parent account.
+    const parentId = req.parent_id ?? str(fd, "parent_id");
+    const studentId = req.parent_id ? str(fd, "student_id") : req.student_id;
+    if (!parentId || !studentId || studentId === parentId) return;
     const { error } = await sb
       .from("guardian_links")
-      .upsert({ parent_id: req.parent_id, student_id: studentId, created_by: me.id }, { onConflict: "parent_id,student_id", ignoreDuplicates: true });
+      .upsert({ parent_id: parentId, student_id: studentId, created_by: me.id }, { onConflict: "parent_id,student_id", ignoreDuplicates: true });
     if (error) return;
     await sb
       .from("guardian_link_requests")
-      .update({ status: "approved", student_id: studentId, decided_by: me.id, decided_at: new Date().toISOString() })
+      .update({ status: "approved", parent_id: parentId, student_id: studentId, decided_by: me.id, decided_at: new Date().toISOString() })
       .eq("id", id);
     queueGoogleSync();
   } else if (decision === "decline") {

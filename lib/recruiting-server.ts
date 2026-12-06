@@ -96,6 +96,26 @@ async function recipientsFor(kind: InquiryKind | "signups"): Promise<Recipient[]
     .filter((r) => kind === "other" || r.kinds.includes(kind));
 }
 
+/**
+ * The team inbox address(es) from the environment, unless a Lead turned this kind of
+ * alert off for the team inbox (Profile → Alerts → Team inbox).
+ */
+async function teamEmails(kind: string): Promise<string[]> {
+  const list = (process.env.SIGNUP_ALERT_EMAIL && kind !== "student" && kind !== "mentor" && kind !== "sponsor" && kind !== "other"
+    ? process.env.SIGNUP_ALERT_EMAIL
+    : process.env.RECRUITING_ALERT_EMAIL || ""
+  ).split(",").map((e) => e.trim()).filter(Boolean);
+  if (!list.length || kind === "other") return list;
+  try {
+    const { data } = await createAdminClient().from("team_alert_settings").select("email_kinds").maybeSingle();
+    // No row yet (migration not run) means everything stays on.
+    if (data && !(data.email_kinds as string[]).includes(kind)) return [];
+  } catch (e) {
+    console.error("[alerts] team settings read failed", e);
+  }
+  return list;
+}
+
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -120,7 +140,7 @@ export async function notifyNewInquiry(id: string, inq: NewInquiry) {
 
     // One email per address: until a domain is verified, Resend rejects a
     // whole send if any recipient isn't the account owner, so keep them apart.
-    const team = (process.env.RECRUITING_ALERT_EMAIL || "").split(",").map((e) => e.trim()).filter(Boolean);
+    const team = await teamEmails(inq.kind);
     const emailTo = [
       ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
@@ -203,8 +223,7 @@ export async function notifyNewSignup(s: NewSignup) {
     ];
     const jobs: Promise<unknown>[] = [];
 
-    const team = (process.env.SIGNUP_ALERT_EMAIL || process.env.RECRUITING_ALERT_EMAIL || "")
-      .split(",").map((e) => e.trim()).filter(Boolean);
+    const team = await teamEmails("signups");
     const emailTo = [
       ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
@@ -298,8 +317,7 @@ export async function notifyAccountCreated(x: {
     if (!resendKey) console.error("[account-created] RESEND_API_KEY is not set, so no emails were sent");
 
     // Team + Leads
-    const team = (process.env.SIGNUP_ALERT_EMAIL || process.env.RECRUITING_ALERT_EMAIL || "")
-      .split(",").map((e) => e.trim()).filter(Boolean);
+    const team = await teamEmails("signups");
     const emailTo = [
       ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
@@ -363,8 +381,7 @@ export async function notifyAccountLocked(x: { username: string; full_name: stri
     const message = `${who} (@${x.username}) has been locked out ${x.locks} times in 24 hours after 15 wrong passwords each time. It could be a forgotten password or someone guessing.`;
     const jobs: Promise<unknown>[] = [];
 
-    const team = (process.env.SIGNUP_ALERT_EMAIL || process.env.RECRUITING_ALERT_EMAIL || "")
-      .split(",").map((e) => e.trim()).filter(Boolean);
+    const team = await teamEmails("lockouts");
     const emailTo = [
       ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];

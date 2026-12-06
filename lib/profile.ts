@@ -218,7 +218,9 @@ export interface Field {
   placeholder?: string;                 // select only: text on the empty "pick one" option
   leadOnly?: boolean;
   roles?: Role[];                       // who has this field (default: everyone)
-  required?: Role[];                    // required for these roles
+  // Required for these roles. Adding a required field? Also read it in
+  // myMissingFields (lib/profile-server.ts), which gates the other portal apps.
+  required?: Role[];
   max?: number;
   short?: string;                       // name used in the "still needed" list
 }

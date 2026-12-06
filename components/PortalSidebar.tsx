@@ -13,6 +13,8 @@ export interface SidebarApp {
   icon: IconName;
   color: string;
   soon?: boolean;
+  /** Profile isn't finished yet; the link goes to Profile instead. */
+  locked?: boolean;
 }
 
 // Pages that aren't inside an app: no side panel there.
@@ -61,8 +63,8 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
         return (
           <li key={a.key}>
             <Link
-              href={a.href}
-              title={rail ? a.title : undefined}
+              href={a.locked ? "/portal/profile?setup=1" : a.href}
+              title={a.locked ? `${a.title}: finish your profile to unlock` : rail ? a.title : undefined}
               aria-current={on ? "page" : undefined}
               className={`flex items-center gap-3 rounded-lg p-1.5 no-underline transition-colors ${
                 on
@@ -71,14 +73,17 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
               } ${rail ? "justify-center" : ""}`}
             >
               <span
-                className={`flex size-8 shrink-0 items-center justify-center rounded-md ${a.color} ${a.soon && !on ? "opacity-60" : ""}`}
+                className={`flex size-8 shrink-0 items-center justify-center rounded-md ${a.color} ${(a.soon || a.locked) && !on ? "opacity-60" : ""}`}
               >
                 <PortalIcon name={a.icon} className="size-[18px]" />
               </span>
               {!rail && (
                 <span className={`min-w-0 flex-1 truncate text-sm ${on ? "font-bold" : "font-medium"}`}>{a.title}</span>
               )}
-              {!rail && a.soon && (
+              {!rail && a.locked && (
+                <span className="font-mono text-[0.55rem] uppercase tracking-[0.12em] text-[color:var(--p-text-faint)]">locked</span>
+              )}
+              {!rail && a.soon && !a.locked && (
                 <span className="font-mono text-[0.55rem] uppercase tracking-[0.12em] text-[color:var(--p-text-faint)]">soon</span>
               )}
             </Link>

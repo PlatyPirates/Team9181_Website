@@ -2,7 +2,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireLead, requireMember } from "@/lib/auth";
-import { ALERT_KINDS, KINDS, STATUSES, cleanGoogleUrl, type InquiryStatus } from "@/lib/recruiting";
+import { ALERT_KINDS, KINDS, STATUSES, TEAM_EMAIL_KINDS, cleanGoogleUrl, type InquiryStatus } from "@/lib/recruiting";
 import { SOURCES_TAG } from "@/lib/recruiting-sources";
 import { sendTestPush } from "@/lib/recruiting-server";
 
@@ -70,12 +70,14 @@ export async function savePrefs(_prev: PrefsState, formData: FormData): Promise<
     return { error: "Topic name: 6–64 letters, numbers, dashes or underscores." };
   if (ntfy_enabled && !ntfy_topic) return { error: "Add a topic name to turn on phone alerts." };
   const sb = await createClient();
+  // Only Leads pick Join Us / sign-up alert kinds; everyone else just sets email + phone
+  // (used for calendar alerts and reminders), so leave their kinds alone.
   const { error } = await sb.from("notification_prefs").upsert({
     user_id: me.id,
     email_alerts: formData.get("email_alerts") === "on",
     ntfy_enabled,
     ntfy_topic: ntfy_topic || null,
-    kinds,
+    ...(me.role === "lead" ? { kinds } : {}),
     updated_at: new Date().toISOString(),
   });
   if (error) return { error: error.message };
@@ -88,3 +90,19 @@ export async function savePrefs(_prev: PrefsState, formData: FormData): Promise<
   return { ok: "Saved." };
 }
 
+
+/** Which alert emails go to the team inbox. Shared by all Leads. */
+export async function saveTeamEmailPrefs(_prev: PrefsState, formData: FormData): Promise<PrefsState> {
+  const me = await requireLead("/portal/profile");
+  const email_kinds = TEAM_EMAIL_KINDS.filter((k) => formData.get(`team_${k}`) === "on");
+  const sb = await createClient();
+  const { data, error } = await sb
+    .from("team_alert_settings")
+    .update({ email_kinds, updated_at: new Date().toISOString(), updated_by: me.id })
+    .eq("id", true)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: "Run migration 0020_team_alert_settings.sql in Supabase first." };
+  revalidatePath("/portal/profile");
+  return { ok: "Saved for the whole team." };
+}

@@ -351,6 +351,16 @@
   font-size: 1.4rem;
   color: var(--p-text, #3f0f1a);
 }
+/* Heritage: the calendar sits on a cream card, where the "pressed" button colour
+   and the gold button text are both dark. Use maroon with cream text instead. */
+.portal-root[data-portal-theme="heritage"] .cal-theme .fc {
+  --fc-button-active-bg-color: #6b1e2a;
+  --fc-button-active-border-color: #6b1e2a;
+}
+.portal-root[data-portal-theme="heritage"] .cal-theme .fc .fc-button-primary:not(:disabled).fc-button-active,
+.portal-root[data-portal-theme="heritage"] .cal-theme .fc .fc-button-primary:not(:disabled):active {
+  color: #fff8e4;
+}
 .cal-theme .fc .fc-button {
   font-family: var(--font-mono);
   font-size: 0.72rem;

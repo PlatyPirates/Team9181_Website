@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import PortalSidebar from "@/components/PortalSidebar";
 import { visibleApps } from "@/lib/portal-apps";
 import { SIDEBAR_COOKIE } from "@/lib/portal-sidebar";
+import { profileGateBlocks } from "@/lib/profile-server";
 
 // Portal reads cookies + DB on every render; skip the Next 16
 // cacheComponents prerender for the whole /portal subtree.
@@ -25,7 +26,12 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   }
   // App switcher on the left of app pages; remembers if it was collapsed.
   const sidebar = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed" ? "collapsed" : "open";
-  const apps = visibleApps(member.role).map(({ key, title, href, icon, color, soon }) => ({ key, title, href, icon, color, soon }));
+  // Until a non-Lead finishes the required profile, every app but Profile is locked.
+  const locked = member.status === "active" && (await profileGateBlocks(member));
+  const apps = visibleApps(member.role).map(({ key, title, href, icon, color, soon }) => ({
+    key, title, href, icon, color, soon,
+    locked: locked && key !== "profile",
+  }));
   return (
     <div data-portal-theme={theme} className={SHELL}>
       <PortalHeader member={member} theme={theme} />

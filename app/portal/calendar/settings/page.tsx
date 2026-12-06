@@ -50,6 +50,7 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
     .select("cal_alerts, email_alerts, ntfy_enabled, ntfy_topic, cal_reminders, cal_reminder_minutes, cal_reminder_email, cal_reminder_ntfy")
     .eq("user_id", member.id)
     .maybeSingle();
+  const phoneReady = !!(prefs?.ntfy_enabled && prefs?.ntfy_topic);
   const notice = GOOGLE_NOTICE[(await searchParams).google ?? ""];
   const googleMissing = googleSetupMissing();
   let google: GoogleLink | null = null;
@@ -116,54 +117,92 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
           </div>
         </section>
 
-        <section className={`${card} p-5`}>
-          <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Alerts</h2>
-          <p className={`mt-2 text-sm ${muted}`}>
-            Calendar alerts (a request needs approval, your request was approved or not) use the email and phone settings on your{" "}
-            <a href="/portal/profile#alerts" className="text-[color:var(--p-accent)] underline">Profile</a>.
-            Right now: email {prefs?.email_alerts === false ? "off" : "on"}, phone {prefs?.ntfy_enabled ? "on" : "off"}.
+        <section id="notifications" className={`${card} p-5`}>
+          <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Reminders and alerts</h2>
+          <p className={`mt-1 text-sm ${muted}`}>
+            Email and phone push use the settings on your{" "}
+            <a href="/portal/profile#alerts" className="text-[color:var(--p-accent)] underline">Profile</a>. Right now: email{" "}
+            {prefs?.email_alerts === false ? "off" : "on"}, phone {phoneReady ? "on" : "not set up"}.
           </p>
-          <form action={saveAlertsForm} className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="cal_alerts" defaultChecked={prefs?.cal_alerts !== false} /> Send me calendar alerts
-            </label>
-            <button className={btnGhost}>Save</button>
-          </form>
 
-<form action={saveRemindersForm} className="mt-6 grid gap-3 border-t border-[color:var(--p-border)] pt-5 text-sm">
-            <h3 className="font-display text-lg font-extrabold text-[color:var(--p-text)]">Event reminders</h3>
-            <p className={muted}>
-              {google && google.status === "active"
-                ? "Google Calendar sends your reminders now. Turn these on too only if you also want an email or phone push."
-                : "Get a reminder before each event you can see (skipped for events you said you can\u2019t go to). With Google sync on, Google sends reminders instead."}
-            </p>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="cal_reminders" defaultChecked={Boolean(prefs?.cal_reminders)} /> Remind me
-            </label>
-            <label className="flex flex-wrap items-center gap-2">
-              <span>When</span>
-              <select name="cal_reminder_minutes" defaultValue={String(prefs?.cal_reminder_minutes ?? 60)} className={inputBase}>
-                {REMINDER_CHOICES.map((c) => (
-                  <option key={c.minutes} value={c.minutes}>{c.label}</option>
-                ))}
-              </select>
-            </label>
-            <div className="flex flex-wrap gap-4">
+          <details id="reminders" className="group mt-4 scroll-mt-24 rounded-lg border border-[color:var(--p-border)]">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span>
+                <span className="font-display text-lg font-extrabold text-[color:var(--p-text)]">Event reminders</span>
+                <span className={`ml-2 text-xs ${muted}`}>
+                  {prefs?.cal_reminders
+                    ? `On · ${REMINDER_CHOICES.find((c) => c.minutes === (prefs?.cal_reminder_minutes ?? 60))?.label ?? ""}`
+                    : "Off"}
+                </span>
+              </span>
+              <span aria-hidden="true" className="text-[color:var(--p-accent)] transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <form action={saveRemindersForm} className="grid gap-3 border-t border-[color:var(--p-border)] px-4 py-4 text-sm">
+              <p className={muted}>
+                {google && google.status === "active"
+                  ? "Google Calendar sends your reminders now. Turn these on too only if you also want an email or phone push."
+                  : "Get a reminder before each event you can see (skipped for events you said you can\u2019t go to). With Google sync on, Google sends reminders instead."}
+              </p>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="cal_reminder_email" defaultChecked={prefs?.cal_reminder_email !== false} /> Email
+                <input type="checkbox" name="cal_reminders" defaultChecked={Boolean(prefs?.cal_reminders)} /> Remind me
               </label>
+              <label className="flex flex-wrap items-center gap-2">
+                <span>When</span>
+                <select name="cal_reminder_minutes" defaultValue={String(prefs?.cal_reminder_minutes ?? 60)} className={inputBase}>
+                  {REMINDER_CHOICES.map((c) => (
+                    <option key={c.minutes} value={c.minutes}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-4">
+                <label className={`flex items-center gap-2 ${phoneReady ? "" : "opacity-50"}`}>
+                  <input
+                    type="checkbox"
+                    name="cal_reminder_ntfy"
+                    defaultChecked={phoneReady && prefs?.cal_reminder_ntfy !== false}
+                    disabled={!phoneReady}
+                  />
+                  Phone push
+                </label>
+                {!phoneReady && prefs?.cal_reminder_ntfy !== false ? (
+                  // Keep the choice while phone push isn't set up yet.
+                  <input type="hidden" name="cal_reminder_ntfy" value="on" />
+                ) : null}
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="cal_reminder_email" defaultChecked={prefs?.cal_reminder_email === true} /> Email
+                </label>
+              </div>
+              {!phoneReady ? (
+                <p className={`text-xs ${muted}`}>
+                  Phone push is off until you{" "}
+                  <a href="/portal/profile#alerts" className="text-[color:var(--p-accent)] underline">set up phone notifications on your Profile</a>.
+                </p>
+              ) : null}
+              <p className={`text-xs ${muted}`}>All-day events are reminded as if they start at 7 AM. Reminders can arrive up to 10 minutes early.</p>
+              <div>
+                <button className={btnGhost}>Save reminders</button>
+              </div>
+            </form>
+          </details>
+
+          <details id="alerts" className="group mt-3 scroll-mt-24 rounded-lg border border-[color:var(--p-border)]">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span>
+                <span className="font-display text-lg font-extrabold text-[color:var(--p-text)]">Alerts</span>
+                <span className={`ml-2 text-xs ${muted}`}>{prefs?.cal_alerts === false ? "Off" : "On"}</span>
+              </span>
+              <span aria-hidden="true" className="text-[color:var(--p-accent)] transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <form action={saveAlertsForm} className="grid gap-3 border-t border-[color:var(--p-border)] px-4 py-4 text-sm">
+              <p className={muted}>When a request needs your approval, or your request was approved or not.</p>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="cal_reminder_ntfy" defaultChecked={prefs?.cal_reminder_ntfy !== false} />
-                Phone push{!(prefs?.ntfy_enabled && prefs?.ntfy_topic) && (
-                  <span className={`text-xs ${muted}`}>(set up phone alerts on your Profile first)</span>
-                )}
+                <input type="checkbox" name="cal_alerts" defaultChecked={prefs?.cal_alerts !== false} /> Send me calendar alerts
               </label>
-            </div>
-            <p className={`text-xs ${muted}`}>All-day events are reminded as if they start at 7 AM. Reminders can arrive up to 10 minutes early.</p>
-            <div>
-              <button className={btnGhost}>Save reminders</button>
-            </div>
-          </form>
+              <div>
+                <button className={btnGhost}>Save</button>
+              </div>
+            </form>
+          </details>
         </section>
 
         <section id="look" className={`${card} p-5 lg:col-span-2`}>

@@ -59,6 +59,11 @@ export const ALERT_KINDS = [...KINDS, "signups"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_LABEL: Record<AlertKind, string> = { ...KIND_LABEL, signups: "New portal accounts" };
 
+/** Alert emails the team inbox can get. Lockouts always reach every Lead with alerts on. */
+export const TEAM_EMAIL_KINDS = [...ALERT_KINDS, "lockouts"] as const;
+export type TeamEmailKind = (typeof TEAM_EMAIL_KINDS)[number];
+export const TEAM_EMAIL_LABEL: Record<TeamEmailKind, string> = { ...ALERT_LABEL, lockouts: "Repeated account lockouts" };
+
 export function isKind(v: unknown): v is Kind {
   return typeof v === "string" && (KINDS as readonly string[]).includes(v);
 }

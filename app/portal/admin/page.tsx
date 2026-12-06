@@ -12,6 +12,7 @@ import { SUBTEAMS } from "@/lib/profile";
 import CreateAccountForm from "./CreateAccountForm";
 import RoleEditor from "./RoleEditor";
 import { AccessGrants, LinkRequests, PhotoApprovals } from "./ProfileAdmin";
+import UsernameApprovals from "@/components/profile/UsernameApprovals";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -76,10 +77,22 @@ export default async function AdminPage() {
       <section className="mt-12" id="link-requests">
         <h2 className="mb-2 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Parent link requests</h2>
         <p className="mb-4 max-w-2xl text-[color:var(--p-text-muted)]">
-          Parents ask to be linked to their students when they sign up or from their Profile. Check the student, then link.
+          Parents ask to be linked to their students when they sign up or from their Profile, and students can ask to be
+          linked to a parent who has a portal account. Check who&apos;s who, then link.
         </p>
         <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
           <LinkRequests />
+        </Suspense>
+      </section>
+
+      <section className="mt-12" id="username-requests">
+        <h2 className="mb-2 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Student username requests</h2>
+        <p className="mb-4 max-w-2xl text-[color:var(--p-text-muted)]">
+          Students&apos; new usernames wait for a Lead or one of their linked parents to approve them. Everyone else
+          changes theirs straight from Profile.
+        </p>
+        <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
+          <UsernameApprovals me={me} emptyText="No username requests waiting." />
         </Suspense>
       </section>
 

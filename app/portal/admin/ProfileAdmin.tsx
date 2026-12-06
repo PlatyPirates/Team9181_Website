@@ -30,6 +30,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, "").trim();
 
 /** Best guess at which student a typed name means: exact, then shared words. */
 function guessStudent(name: string, students: Person[]): string {
+  if (!name.trim()) return "";
   const n = norm(name);
   const words = new Set(n.split(/\s+/).filter((w) => w.length > 1));
   let best = "";
@@ -43,39 +44,99 @@ function guessStudent(name: string, students: Person[]): string {
   return best;
 }
 
+/** Best guess at which parent account a student meant: email first, then the name. */
+function guessParent(name: string, email: string | null, people: (Person & { email: string | null })[]): string {
+  if (email) {
+    const hit = people.find((p) => p.email?.toLowerCase() === email.toLowerCase());
+    if (hit) return hit.id;
+  }
+  return guessStudent(name, people);
+}
+
+interface LinkRow {
+  id: string;
+  parent_id: string | null;
+  student_id: string | null;
+  student_name: string | null;
+  parent_name: string | null;
+  parent_email: string | null;
+  created_at: string;
+}
+
 export async function LinkRequests() {
   const sb = await createClient();
   const [{ data: reqs }, { data: people }] = await Promise.all([
-    sb.from("guardian_link_requests").select("id, parent_id, student_name, created_at").eq("status", "pending").order("created_at"),
-    sb.from("profiles").select("id, full_name, username, role, lead_title, student_title, mentor_title, status").order("full_name"),
+    sb
+      .from("guardian_link_requests")
+      .select("id, parent_id, student_id, student_name, parent_name, parent_email, created_at")
+      .eq("status", "pending")
+      .order("created_at"),
+    sb.from("profiles").select("id, full_name, username, email, role, lead_title, student_title, mentor_title, status").order("full_name"),
   ]);
-  const all = (people ?? []) as Person[];
+  const all = (people ?? []) as (Person & { email: string | null })[];
   const byId = new Map(all.map((p) => [p.id, p]));
-  const students = all.filter((p) => p.role === "student" && p.status !== "disabled" && p.status !== "declined");
-  const rows = (reqs ?? []) as { id: string; parent_id: string; student_name: string; created_at: string }[];
+  const usable = all.filter((p) => p.status !== "disabled" && p.status !== "declined");
+  const students = usable.filter((p) => p.role === "student");
+  const adults = usable.filter((p) => p.role !== "student");
+  const rows = (reqs ?? []) as LinkRow[];
   if (rows.length === 0) return <p className={empty}>No parent link requests waiting.</p>;
+  const who = (p: Person | undefined) =>
+    p ? (
+      <>
+        <strong>{p.full_name || p.username}</strong>
+        <span className="text-[color:var(--p-text-muted)]"> ({roleLabel(p)}{p.status === "pending" ? ", account not approved yet" : ""})</span>
+      </>
+    ) : (
+      <strong>Unknown</strong>
+    );
   return (
     <ul className="space-y-2">
       {rows.map((r) => {
-        const parent = byId.get(r.parent_id);
+        const fromStudent = !r.parent_id;
         return (
           <li key={r.id} className={`${box} flex flex-wrap items-center justify-between gap-3`}>
             <div className="text-sm">
-              <strong>{parent ? parent.full_name || parent.username : "Unknown"}</strong>
-              {parent ? <span className="text-[color:var(--p-text-muted)]"> ({roleLabel(parent)}{parent.status === "pending" ? ", account not approved yet" : ""})</span> : null}{" "}
-              <span className="text-[color:var(--p-text-muted)]">says they&apos;re a parent of</span> <strong>{r.student_name}</strong>
-              <div className="text-xs text-[color:var(--p-text-faint)]">Asked {formatDate(r.created_at)}</div>
+              {fromStudent ? (
+                <>
+                  {who(byId.get(r.student_id ?? ""))}{" "}
+                  <span className="text-[color:var(--p-text-muted)]">says their parent is</span> <strong>{r.parent_name}</strong>
+                  {r.parent_email ? <span className="text-[color:var(--p-text-muted)]"> ({r.parent_email})</span> : null}
+                </>
+              ) : (
+                <>
+                  {who(byId.get(r.parent_id ?? ""))}{" "}
+                  <span className="text-[color:var(--p-text-muted)]">says they&apos;re a parent of</span> <strong>{r.student_name}</strong>
+                </>
+              )}
+              <div className="text-xs text-[color:var(--p-text-faint)]">
+                {fromStudent ? "Student asked" : "Parent asked"} {formatDate(r.created_at)}
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <form action={decideLinkRequest} className="flex items-center gap-2">
                 <input type="hidden" name="id" value={r.id} />
                 <input type="hidden" name="decision" value="approve" />
-                <select name="student_id" required defaultValue={guessStudent(r.student_name, students)} className={selectCls} aria-label="Student">
-                  <option value="" disabled>Which student?</option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>{s.full_name || s.username}</option>
-                  ))}
-                </select>
+                {fromStudent ? (
+                  <select
+                    name="parent_id"
+                    required
+                    defaultValue={guessParent(r.parent_name ?? "", r.parent_email, adults)}
+                    className={selectCls}
+                    aria-label="Parent account"
+                  >
+                    <option value="" disabled>Which parent account?</option>
+                    {adults.map((p) => (
+                      <option key={p.id} value={p.id}>{p.full_name || p.username}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <select name="student_id" required defaultValue={guessStudent(r.student_name ?? "", students)} className={selectCls} aria-label="Student">
+                    <option value="" disabled>Which student?</option>
+                    {students.map((s) => (
+                      <option key={s.id} value={s.id}>{s.full_name || s.username}</option>
+                    ))}
+                  </select>
+                )}
                 <button className={btnCta}>Link</button>
               </form>
               <form action={decideLinkRequest}>

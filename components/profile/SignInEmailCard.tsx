@@ -1,13 +1,13 @@
 "use client";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { changeEmail, type EmailChangeState } from "@/app/portal/profile/email-actions";
-import { btnCta, card, errorBox, hintBox, inputCls, labelCls, muted } from "./styles";
+import { btnCta, errorBox, hintBox, inputCls, labelCls, muted } from "./styles";
 
-/** Profile → Sign-in email: the address used to sign in and for portal emails. */
+/** Profile → Change account email: the address used to sign in and for portal emails. */
 export default function SignInEmailCard({ email, pendingEmail, notice }: { email: string; pendingEmail: string | null; notice: string | null }) {
   const [state, action, pending] = useKeptActionState<EmailChangeState, FormData>(changeEmail, {});
   return (
-    <div className={`${card} max-w-2xl space-y-4 p-6 text-[color:var(--p-text)]`}>
+    <div className="space-y-4 text-[color:var(--p-text)]">
       <p>
         You sign in with <strong>{email}</strong>, and portal emails go there too. You can also sign in with your username.
       </p>
