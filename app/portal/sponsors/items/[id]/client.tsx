@@ -197,7 +197,7 @@ export function NewQuestion({ itemId, pastSeason = false }: { itemId: string; pa
       ) : (
         <ActionForm action={(p, fd) => pasteResponses(itemId, p, fd)} submitLabel="Split into questions" resetOnSave>
           <Field label="Paste the questions and answers" hint={'Start each question with "Q:" (or Q1., Question 1:) and each answer with "A:". Each pair becomes its own row.'}>
-            <textarea name="text" rows={10} className={inputCls} placeholder={"Q: Tell us about your team.\nA: The Platy Pirates are…\n\nQ: How will you use the funds?\nA: …"} />
+            <textarea name="text" rows={10} className={inputCls} placeholder={"Q: Tell us about your team.\nA: The PlatyPirates are…\n\nQ: How will you use the funds?\nA: …"} />
           </Field>
           <label className="mt-3 flex items-center gap-2 text-sm">
             <input type="checkbox" name="final" defaultChecked={pastSeason} className="size-4 accent-[color:var(--p-cta-bg)]" />

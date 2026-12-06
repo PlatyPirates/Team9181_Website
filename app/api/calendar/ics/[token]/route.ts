@@ -24,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   try {
     const items = await loadFeedEvents(uid, new Date(now - 30 * 86400000).toISOString(), new Date(now + 365 * 86400000).toISOString());
     const body = buildIcs(
-      "Platy Pirates team calendar",
+      "PlatyPirates team calendar",
       items.map(({ row: ev, occ, category }) => ({
         uid: `${ev.id}-${occ.occurrence ? Date.parse(occ.occurrence) : "0"}@team9181.org`,
         title: ev.is_private ? `${occ.title} (personal)` : occ.title,

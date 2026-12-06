@@ -8,7 +8,7 @@ import { ButtonLink, Card, Eyebrow, Grid, PageHero, Role, Section, externalLink 
 
 export const metadata: Metadata = {
   title: "Sponsors",
-  description: "Meet the sponsors that back Platy Pirates, FRC Team 9181, and learn how to sponsor the team.",
+  description: "Meet the sponsors that back PlatyPirates, FRC Team 9181, and learn how to sponsor the team.",
 };
 
 

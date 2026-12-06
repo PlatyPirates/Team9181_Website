@@ -1,0 +1,109 @@
+// Draws a section's blocks for learners (and the editor's preview).
+import RichText from "./RichText";
+import { CopyButton, ZoomImage } from "./ClientBits";
+import { highlight } from "./highlight";
+import { CALLOUT_TONES, CODE_LANGS, fmtSize, safeUrl, videoEmbed, type Block, type ImageSrc } from "@/lib/training";
+
+export type UrlMap = Record<string, string>;
+
+export const srcUrl = (src: ImageSrc | null | undefined, urls: UrlMap): string | null =>
+  !src ? null : src.kind === "url" ? safeUrl(src.url) : urls[src.path] ?? null;
+
+function hostOf(u: string) {
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; }
+}
+
+export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
+  switch (b.type) {
+    case "heading":
+      if (!b.text.trim()) return null;
+      return b.level === 3
+        ? <h3 id={b.id} className="mt-6 font-display text-lg font-bold text-[color:var(--p-text)]">{b.text}</h3>
+        : <h2 id={b.id} className="mt-8 font-display text-2xl font-bold text-[color:var(--p-text)]">{b.text}</h2>;
+    case "text":
+      return <RichText doc={b.doc} className="mt-3" />;
+    case "callout": {
+      const t = CALLOUT_TONES.find((x) => x.value === b.tone) ?? CALLOUT_TONES[0]!;
+      return (
+        <aside className="mt-4 flex gap-3 rounded-lg border-l-4 bg-[color:var(--p-hint-bg)] p-3" style={{ borderColor: t.color }}>
+          <span aria-hidden className="text-lg leading-6">{t.icon}</span>
+          <div className="min-w-0 flex-1">
+            <b className="font-mono text-[0.65rem] uppercase tracking-[0.12em]" style={{ color: t.color }}>{t.label}</b>
+            <RichText doc={b.doc} className="[&>p:first-child]:mt-0" />
+          </div>
+        </aside>
+      );
+    }
+    case "image": {
+      const url = srcUrl(b.src, urls);
+      if (!url) return null;
+      return (
+        <figure className="mt-5">
+          <ZoomImage src={url} alt={b.alt || b.caption} zoom={b.zoom} />
+          {b.caption && <figcaption className="mt-2 text-center text-sm text-[color:var(--p-text-muted)]">{b.caption}</figcaption>}
+        </figure>
+      );
+    }
+    case "video": {
+      const embed = videoEmbed(b.url, b.start);
+      if (!embed) return b.url ? <p className="mt-4"><a href={b.url} target="_blank" rel="noopener noreferrer">Watch the video ↗</a></p> : null;
+      return (
+        <figure className="mt-5">
+          <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
+            <iframe src={embed} title={b.caption || "Video"} className="absolute inset-0 size-full" loading="lazy"
+              allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin" />
+          </div>
+          {b.caption && <figcaption className="mt-2 text-center text-sm text-[color:var(--p-text-muted)]">{b.caption}</figcaption>}
+        </figure>
+      );
+    }
+    case "code": {
+      if (!b.code) return null;
+      const lang = CODE_LANGS.find((l) => l.value === b.lang)?.label ?? "Code";
+      return (
+        <div className="mt-4 overflow-hidden rounded-lg bg-[#1e1b24] text-[#ece7f2]">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5">
+            <span className="font-mono text-[0.7rem] text-white/70">{b.filename || lang}</span>
+            <CopyButton text={b.code} />
+          </div>
+          <pre className="trn-code overflow-x-auto p-3 text-[0.82rem] leading-relaxed"><code dangerouslySetInnerHTML={{ __html: highlight(b.code, b.lang) }} /></pre>
+        </div>
+      );
+    }
+    case "file": {
+      const url = b.path ? urls[b.path] : null;
+      if (!b.path) return null;
+      return (
+        <div className="portal-surface mt-4 flex items-center gap-3 rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-3">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded bg-[color:var(--p-hint-bg)] font-mono text-[0.6rem] font-bold uppercase text-[color:var(--p-accent)]">
+            {(b.name.split(".").pop() || "file").slice(0, 4)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold text-[color:var(--p-text)]">{b.name}</div>
+            <div className="text-xs text-[color:var(--p-text-muted)]">{[fmtSize(b.size), b.note].filter(Boolean).join(" · ")}</div>
+          </div>
+          {url && <a href={url} download={b.name} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded border border-[color:var(--p-border-strong)] px-3 py-1.5 text-sm font-semibold text-[color:var(--p-accent)] no-underline hover:bg-[color:var(--p-hint-bg)]">Download</a>}
+        </div>
+      );
+    }
+    case "link": {
+      const url = safeUrl(b.url);
+      if (!url) return null;
+      return (
+        <a href={url} target="_blank" rel="noopener noreferrer"
+          className="portal-surface mt-4 block rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-3 no-underline hover:border-[color:var(--p-border-strong)]">
+          <div className="font-semibold text-[color:var(--p-accent)]">{b.title || hostOf(url)} ↗</div>
+          {b.note && <div className="mt-0.5 text-sm text-[color:var(--p-text)]">{b.note}</div>}
+          <div className="mt-0.5 font-mono text-[0.65rem] text-[color:var(--p-text-faint)]">{hostOf(url)}</div>
+        </a>
+      );
+    }
+    case "divider":
+      return <hr className="my-6 border-[color:var(--p-border)]" />;
+  }
+}
+
+export function SectionBody({ blocks, urls }: { blocks: Block[]; urls: UrlMap }) {
+  return <div className="min-w-0">{blocks.map((b) => <BlockView key={b.id} b={b} urls={urls} />)}</div>;
+}

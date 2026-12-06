@@ -19,7 +19,7 @@ export default function SiteFooter() {
       <Wrap>
         <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-7 max-[700px]:grid-cols-1">
           <div>
-            <h4 className={heading}>Platy Pirates — FRC 9181</h4>
+            <h4 className={heading}>PlatyPirates — FRC 9181</h4>
             <p>An all-girls FIRST Robotics Community team.</p>
           </div>
           <div>
@@ -49,7 +49,7 @@ export default function SiteFooter() {
           </div>
         </div>
         <div className="mt-7 flex flex-wrap justify-between gap-2 border-t border-parchment/20 pt-[18px] font-mono text-[0.75rem] text-fog">
-          <span>&copy; 2026 Platy Pirates, FRC Team 9181.</span>
+          <span>&copy; 2026 PlatyPirates, FRC Team 9181.</span>
           <span>
             <Link href="/privacy" className={link}>Privacy</Link> · Built with Next.js &amp; Vercel.
           </span>

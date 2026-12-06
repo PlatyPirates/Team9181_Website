@@ -6,7 +6,7 @@ import { ButtonLink, buttonClass, Card, Eyebrow, Grid, PageHero, Role, Section, 
 export const metadata: Metadata = {
   title: "Sponsor Levels",
   description:
-    "Sponsorship levels for Platy Pirates, FRC Team 9181: Admiral, Flagship, Captain, First Mate and Crew, and what each one includes.",
+    "Sponsorship levels for PlatyPirates, FRC Team 9181: Admiral, Flagship, Captain, First Mate and Crew, and what each one includes.",
 };
 
 // The one-pager lives in public/sponsors/. Regenerate it whenever lib/sponsor-tiers.ts changes.
@@ -89,7 +89,7 @@ export default function SponsorLevelsPage() {
             <Role>Nonprofit</Role>
             <h3>About our nonprofit</h3>
             <p>
-              Platy Pirates is run by HouTex Robotics, Inc., a Texas 501(c)(3) nonprofit formed to operate and
+              PlatyPirates is run by HouTex Robotics, Inc., a Texas 501(c)(3) nonprofit formed to operate and
               financially manage FIRST Robotics Competition Team 9181.
             </p>
             <ButtonLink href="/sponsors" variant="ghost">Meet our current sponsors →</ButtonLink>

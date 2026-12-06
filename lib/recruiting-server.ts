@@ -344,7 +344,7 @@ export async function notifyAccountCreated(x: {
         setPasswordUrl: x.setPasswordUrl,
         loginUrl: `${siteUrl()}/portal/login`,
       });
-      const from = process.env.PORTAL_FROM_EMAIL || "PlatyPirates Team 9181 <noreply@team9181.org>";
+      const from = process.env.PORTAL_FROM_EMAIL || "Platy Pirates Team 9181 <noreply@team9181.org>";
       jobs.push(send(x.email, w.subject, w.html, from, "team@platypirates.org"));
     }
 

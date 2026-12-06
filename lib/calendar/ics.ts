@@ -48,7 +48,7 @@ export function buildIcs(name: string, items: IcsItem[], description?: string): 
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Platy Pirates FRC 9181//Team Calendar//EN",
+    "PRODID:-//PlatyPirates FRC 9181//Team Calendar//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc(name)}`,

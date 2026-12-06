@@ -54,7 +54,7 @@ export default function SponsorGrid() {
         <div className="max-w-[56ch]">
           <Eyebrow>Sponsors &amp; Partners</Eyebrow>
           <h2 className="mb-2">Fair winds from our sponsors</h2>
-          <p className="m-0">These crews keep the Platy Pirates afloat. Tap a logo to visit them.</p>
+          <p className="m-0">These crews keep the PlatyPirates afloat. Tap a logo to visit them.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <ButtonLink href="/sponsors/levels">Become a sponsor</ButtonLink>

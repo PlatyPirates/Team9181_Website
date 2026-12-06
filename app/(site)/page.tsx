@@ -6,8 +6,8 @@ import { asset } from "@/lib/asset";
 import { getPublicTeamStats } from "@/lib/team-stats-public";
 
 export const metadata: Metadata = {
-  title: { absolute: "Platy Pirates | FRC Team 9181" },
-  description: "Platy Pirates — FRC Team 9181, an all-girls FIRST Robotics Competition team. Meet the crew, see the robots, and join the ship.",
+  title: { absolute: "PlatyPirates | FRC Team 9181" },
+  description: "PlatyPirates — FRC Team 9181, an all-girls FIRST Robotics Competition team. Meet the crew, see the robots, and join the ship.",
 };
 
 // Members and Mentors come from Portal > Crew Roster (live count or a Lead's
@@ -31,7 +31,7 @@ export default async function HomePage() {
         <Wrap className="grid grid-cols-[1.2fr_0.8fr] items-center gap-10 max-[860px]:grid-cols-1 max-[860px]:text-center">
           <div>
             <Eyebrow>All-Girls FIRST&reg; Robotics Competition Team</Eyebrow>
-            <h1>Platy Pirates</h1>
+            <h1>PlatyPirates</h1>
             <p className={heroTagline}>
               Team 9181 sails a little crew of builders, coders, and strategists who&apos;d rather design the
               ship than wait for one. We build competition robots each season — and we build each other into engineers.
@@ -44,7 +44,7 @@ export default async function HomePage() {
           <div className="max-[860px]:order-first max-[860px]:mx-auto max-[860px]:max-w-[260px]">
             <img
               src={asset("/platypus_9181.svg")}
-              alt="Platy Pirates mascot: a platypus in a pirate hat with the team number 9181"
+              alt="PlatyPirates mascot: a platypus in a pirate hat with the team number 9181"
               width={1260}
               height={1112}
               className="mx-auto block h-auto w-full max-w-[340px] drop-shadow-card"

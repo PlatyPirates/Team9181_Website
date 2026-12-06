@@ -455,7 +455,7 @@ export async function syncGoogleNow(): Promise<void> {
   revalidatePath("/portal/calendar/settings");
 }
 
-/** Disconnect: revoke our access at Google, optionally delete the Platy Pirates calendar, forget the link. */
+/** Disconnect: revoke our access at Google, optionally delete the PlatyPirates calendar, forget the link. */
 export async function disconnectGoogle(formData: FormData): Promise<void> {
   const me = await requireMember("/portal/calendar/settings");
   const admin = createAdminClient();

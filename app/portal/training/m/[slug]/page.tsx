@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { createClient } from "@/utils/supabase/server";
+import { requireTrn, signPaths } from "@/lib/training-server";
+import { MODULE_COLS, levelLabel, shortDate, uploadPaths, type Content, type ModuleRow, type ProgressRow } from "@/lib/training";
+import Player from "./Player";
+import { AreaChip, ProgressChip, btnGhost, faint, hintBox, muted } from "../../_components/ui";
+
+export const metadata: Metadata = { title: "Training" };
+
+export default async function ModulePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const ctx = await requireTrn(`/portal/training/m/${slug}`);
+  const sb = await createClient();
+  const { data: row } = await sb.from("trn_modules").select(MODULE_COLS).eq("slug", slug).maybeSingle();
+  const m = row as ModuleRow | null;
+  if (!m || !m.published_version_id) notFound();
+  const [{ data: v }, { data: prog }, { data: editable }, { data: pre }] = await Promise.all([
+    sb.from("trn_module_versions").select("id, version, content, published_at").eq("id", m.published_version_id).maybeSingle(),
+    sb.from("trn_progress").select("*").eq("member_id", ctx.me.id).eq("module_id", m.id).maybeSingle(),
+    sb.rpc("trn_can_edit", { mod: m.id }),
+    m.prereqs.length ? sb.from("trn_modules").select("id, slug, title, status").in("id", m.prereqs) : Promise.resolve({ data: [] }),
+  ]);
+  if (!v) notFound();
+  const content = v.content as Content;
+  const p = prog as ProgressRow | null;
+  const urls = await signPaths(sb, uploadPaths(content.sections));
+
+  const { data: preProg } = m.prereqs.length
+    ? await sb.from("trn_progress").select("module_id, status").eq("member_id", ctx.me.id).in("module_id", m.prereqs)
+    : { data: [] };
+  const doneIds = new Set((preProg ?? []).filter((x) => x.status === "completed").map((x) => x.module_id as string));
+  const missing = ((pre ?? []) as { id: string; slug: string; title: string; status: string }[]).filter((x) => !doneIds.has(x.id) && x.status === "published");
+  const hardLocked = m.prereq_mode === "hard" && missing.length > 0 && !editable && ctx.can("take");
+  const live = m.status === "published";
+  const track = live && ctx.can("take") && !hardLocked;
+
+  return (
+    <main className="mx-auto max-w-[1200px] px-6 py-10">
+      <Link href="/portal/training" className="font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-accent)] no-underline">← Training</Link>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">{m.areas.map((a) => <AreaChip key={a} area={a} />)}</div>
+          <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">{m.title}</h1>
+          {m.summary && <p className={`mt-2 max-w-2xl ${muted}`}>{m.summary}</p>}
+          <p className={`mt-1 text-sm ${faint}`}>
+            {levelLabel(m.level)}{m.est_minutes ? ` · about ${m.est_minutes} min` : ""} · {content.sections.length} sections · updated {shortDate(v.published_at as string)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {ctx.can("take") && <ProgressChip p={p} total={content.sections.length} />}
+          {!!editable && <Link href={`/portal/training/edit/${m.id}`} className={btnGhost}>Edit</Link>}
+        </div>
+      </div>
+
+      {!live && <p className={`${hintBox} mt-4`}>This module is {m.status === "archived" ? "archived" : "unpublished"}. Only writers can see it.</p>}
+      {p?.status === "completed" && p.version_id !== m.published_version_id && (
+        <p className={`${hintBox} mt-4`}>Updated since you finished it on {shortDate(p.completed_at)}. You still have credit; have a look at what&apos;s new.</p>
+      )}
+      {missing.length > 0 && (
+        <div className={`${hintBox} mt-4`}>
+          <b>{hardLocked ? "Finish these first to unlock this module:" : "Recommended first:"}</b>{" "}
+          {missing.map((x, i) => (
+            <span key={x.id}>{i ? ", " : ""}<Link href={`/portal/training/m/${x.slug}`} className="underline">{x.title}</Link></span>
+          ))}
+        </div>
+      )}
+
+      {hardLocked ? (
+        <p className={`mt-6 text-sm ${muted}`}>This module opens once the modules above are completed.</p>
+      ) : (
+        <Player moduleId={m.id} title={m.title} sections={content.sections} urls={urls}
+          startAt={p?.last_section} viewed={p?.sections_viewed} completed={p?.status === "completed"} track={track} />
+      )}
+    </main>
+  );
+}

@@ -10,7 +10,7 @@ import {
 } from "./google";
 
 // One-way push: the portal is the source of truth, and each connected
-// member's "Platy Pirates" calendar is brought in line with what they can
+// member's "PlatyPirates" calendar is brought in line with what they can
 // see. Any write that could change that marks every link dirty (database
 // triggers in 0005); this module pushes dirty links right after the
 // request (after()) and the 10-minute cron retries whatever is left.
@@ -49,7 +49,7 @@ async function putEvent(token: string, calId: string, body: GoogleEventBody, kno
     const r = await gcal<{ etag?: string }>(token, "PUT", path(calId, body.id), body);
     if (r.status === 200) return r.data?.etag ?? null;
   }
-  if (ins.status === 404) throw new CalendarGone("The Platy Pirates calendar is missing in Google. It will be recreated on the next sync.");
+  if (ins.status === 404) throw new CalendarGone("The PlatyPirates calendar is missing in Google. It will be recreated on the next sync.");
   throw new GoogleError(`Couldn't save "${body.summary}" to Google (${ins.status}).`, ins.status);
 }
 

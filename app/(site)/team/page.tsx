@@ -4,7 +4,7 @@ import { Grid, InfoCard, PageHero, PhotoPlaceholder, Section, SectionHead } from
 
 export const metadata: Metadata = {
   title: "Meet the Crew",
-  description: "Meet the students, mentors, and roles that make up Platy Pirates, FRC Team 9181.",
+  description: "Meet the students, mentors, and roles that make up PlatyPirates, FRC Team 9181.",
 };
 
 // Edit these lists to update the roster. Add `photo: "/jane.jpg"` to show a photo.
@@ -43,12 +43,12 @@ export default function TeamPage() {
   return (
     <>
       <PageHero eyebrow="The Crew Manifest" title="Meet the Crew">
-        Every member of Platy Pirates wears more than one hat—literally and figuratively. 
+        Every member of PlatyPirates wears more than one hat—literally and figuratively. 
         Students act as builders, programmers, and strategists, while mentors serve as teachers, coaches, and guides. 
         Together, every sub-team forms a vital part of the ship.
         {/*
         // Alternate text
-        No one on Platy Pirates has just one job—we all wear multiple hats, literally and figuratively. 
+        No one on PlatyPirates has just one job—we all wear multiple hats, literally and figuratively. 
         Students step up as builders, programmers, and strategists, while mentors double as teachers, coaches, and guides. 
         Every sub-team is an indispensable part of the crew.
         */}

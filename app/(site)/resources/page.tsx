@@ -4,7 +4,7 @@ import { asset } from "@/lib/asset";
 
 export const metadata: Metadata = {
   title: "Resources",
-  description: "Build guides, scouting docs, and sponsor packets for Platy Pirates, FRC Team 9181.",
+  description: "Build guides, scouting docs, and sponsor packets for PlatyPirates, FRC Team 9181.",
 };
 
 // Put files in public/docs/ and set `file: "/docs/name.pdf"`.

@@ -4,13 +4,13 @@ import { hasExplicitKey } from "./crypto";
 
 // Thin Google OAuth + Calendar API client (plain fetch, no googleapis
 // dependency). Scope: calendar.app.created, which only lets us manage the
-// one "Platy Pirates" calendar we create in each member's account.
+// one "PlatyPirates" calendar we create in each member's account.
 
 export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.app.created"];
 const CAL_SCOPE = GOOGLE_SCOPES[2];
 const API = "https://www.googleapis.com/calendar/v3";
 
-export const CALENDAR_NAME = "Platy Pirates";
+export const CALENDAR_NAME = "PlatyPirates";
 export const DEFAULT_REMINDER_MINUTES = 30;
 
 export function googleConfig() {
@@ -163,11 +163,11 @@ async function peekRateLimit(r: Response): Promise<boolean> {
   }
 }
 
-/** Create the member's "Platy Pirates" calendar and give it a default 30-minute popup. */
+/** Create the member's "PlatyPirates" calendar and give it a default 30-minute popup. */
 export async function createTeamCalendar(accessToken: string): Promise<string> {
   const { data } = await gcal<{ id: string }>(accessToken, "POST", "/calendars", {
     summary: CALENDAR_NAME,
-    description: "Team events from the Platy Pirates (FRC 9181) portal. Edits here are overwritten by the portal.",
+    description: "Team events from the PlatyPirates (FRC 9181) portal. Edits here are overwritten by the portal.",
     timeZone: CAL_TZ,
   });
   if (!data?.id) throw new GoogleError("Google didn't return the new calendar.", 500);

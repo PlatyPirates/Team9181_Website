@@ -4,7 +4,7 @@ import PublicCalendar from "./PublicCalendar";
 
 export const metadata: Metadata = {
   title: "Calendar",
-  description: "Public events for Platy Pirates, FRC Team 9181: competitions, outreach and open houses.",
+  description: "Public events for PlatyPirates, FRC Team 9181: competitions, outreach and open houses.",
 };
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.team9181.org").replace(/\/$/, "");
@@ -21,7 +21,7 @@ export default function CalendarPage() {
             <Eyebrow>Ship&apos;s Log</Eyebrow>
             <h1 className="mt-1 mb-1 text-[clamp(2rem,3.5vw,2.8rem)]">Team Calendar</h1>
             <p className="m-0 text-charcoal">
-              Check out the Platy Pirates&apos; upcoming events and subscribe to our public calendar to stay up to date.
+              Check out the PlatyPirates&apos; upcoming events and subscribe to our public calendar to stay up to date.
             </p>
           </div>
           <a className={buttonClass("ghost", "!py-2")} href="#subscribe">Subscribe</a>

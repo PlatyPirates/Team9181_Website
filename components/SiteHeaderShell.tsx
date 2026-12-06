@@ -37,7 +37,7 @@ export default function SiteHeaderShell({ account }: { account: ReactNode }) {
         <Link href="/" className="flex items-center gap-3 text-cream no-underline hover:text-cream">
           <img src={asset("/platypus_9181.svg")} alt="" className="block size-[35px]" />
           <span className="flex flex-col leading-[1.1]">
-            <strong className="font-display text-[1.25rem] font-extrabold text-cream">Platy Pirates</strong>
+            <strong className="font-display text-[1.25rem] font-extrabold text-cream">PlatyPirates</strong>
             <span className="font-mono text-[0.72rem] tracking-[0.12em] text-gold-light">FRC TEAM No. 9181</span>
           </span>
         </Link>

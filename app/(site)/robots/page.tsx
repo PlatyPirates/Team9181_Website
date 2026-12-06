@@ -4,7 +4,7 @@ import { Grid, InfoCard, PageHero, PhotoPlaceholder, Section, SectionHead } from
 
 export const metadata: Metadata = {
   title: "Robots & Season Log",
-  description: "Platy Pirates robot gallery and season-by-season ship's log.",
+  description: "PlatyPirates robot gallery and season-by-season ship's log.",
 };
 
 // Newest season first. Set `photo` to a file in public/ to show a picture.

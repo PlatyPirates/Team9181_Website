@@ -15,7 +15,7 @@ export async function PortalAuthShell({ children }: { children: ReactNode }) {
         <Link href="/" className="flex items-center gap-3 text-[color:var(--p-text)] no-underline hover:text-[color:var(--p-text)]">
           <img src={asset("/platypus_9181.svg")} alt="" className="block size-9" />
           <span className="flex flex-col leading-tight">
-            <strong className="font-display text-lg font-extrabold">Platy Pirates</strong>
+            <strong className="font-display text-lg font-extrabold">PlatyPirates</strong>
             <span className="font-mono text-[0.65rem] tracking-[0.14em] text-[color:var(--p-accent)]">
               FRC TEAM No. 9181
             </span>

@@ -5,7 +5,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ==========================================================================
-   Platy Pirates | FRC 9181 — design tokens
+   PlatyPirates | FRC 9181 — design tokens
    Change a color or font here and every Tailwind class that uses it updates
    (e.g. --color-burgundy powers bg-burgundy, text-burgundy, border-burgundy).
    ========================================================================== */
@@ -450,3 +450,27 @@
 :root[data-theme="dark"] .cal-site .fc .fc-toolbar-title { color: var(--color-maroon-deep); }
 :root[data-theme="dark"] .cal-site .fc .fc-popover { background: var(--color-cream); }
 :root[data-theme="dark"] .cal-site .fc .fc-list-event:hover td { background: rgba(201, 162, 75, 0.12); }
+
+/* ---------------------------------------------------------------- Training app */
+.trn-prose { color: var(--p-text); line-height: 1.65; }
+.trn-prose p { margin: 0.6em 0; }
+.trn-prose ul { list-style: disc; padding-left: 1.4em; margin: 0.6em 0; }
+.trn-prose ol { list-style: decimal; padding-left: 1.4em; margin: 0.6em 0; }
+.trn-prose li > p { margin: 0.15em 0; }
+.trn-prose blockquote { border-left: 3px solid var(--p-border-strong); padding-left: 0.9em; color: var(--p-text-muted); margin: 0.8em 0; }
+.trn-prose a { color: var(--p-accent); text-decoration: underline; text-underline-offset: 2px; }
+.trn-prose .trn-inline-code, .trn-prose code {
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.88em;
+  background: var(--p-hint-bg); border-radius: 4px; padding: 0.05em 0.35em;
+}
+.trn-prose .ProseMirror { outline: none; min-height: 1.6em; }
+.trn-prose .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder); color: var(--p-text-faint); float: left; height: 0; pointer-events: none;
+}
+.trn-code .hljs-keyword, .trn-code .hljs-selector-tag, .trn-code .hljs-built_in { color: #f0a6ca; }
+.trn-code .hljs-string, .trn-code .hljs-attr, .trn-code .hljs-template-tag { color: #b8e0a0; }
+.trn-code .hljs-number, .trn-code .hljs-literal { color: #f7c873; }
+.trn-code .hljs-comment, .trn-code .hljs-quote { color: #8c8496; font-style: italic; }
+.trn-code .hljs-title, .trn-code .hljs-title.function_, .trn-code .hljs-section { color: #8fc7ff; }
+.trn-code .hljs-type, .trn-code .hljs-title.class_ { color: #e6c07b; }
+.trn-code .hljs-meta, .trn-code .hljs-variable, .trn-code .hljs-params { color: #d4c8e8; }

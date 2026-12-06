@@ -6,10 +6,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Platy Pirates | FRC Team 9181",
-    template: "%s | Platy Pirates 9181",
+    default: "PlatyPirates | FRC Team 9181",
+    template: "%s | PlatyPirates 9181",
   },
-  description: "Platy Pirates — FRC Team 9181, an all-girls FIRST Robotics Competition team.",
+  description: "PlatyPirates — FRC Team 9181, an all-girls FIRST Robotics Competition team.",
   icons: { icon: asset("/favicon.svg") },
 };
 

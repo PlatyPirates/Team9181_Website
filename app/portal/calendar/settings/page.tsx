@@ -23,10 +23,10 @@ function siteUrl() {
 }
 
 const GOOGLE_NOTICE: Record<string, { ok: boolean; text: string }> = {
-  connected: { ok: true, text: "Google Calendar connected. Your events are being copied to the \u201cPlaty Pirates\u201d calendar now; a big calendar can take a few minutes." },
+  connected: { ok: true, text: "Google Calendar connected. Your events are being copied to the \u201cPlatyPirates\u201d calendar now; a big calendar can take a few minutes." },
   denied: { ok: false, text: "Google access wasn't granted, so nothing was connected." },
   scope: { ok: false, text: "Google didn't grant calendar access. Try again and leave the calendar box ticked on Google's screen." },
-  no_refresh: { ok: false, text: "Google didn't send a long-lived sign-in. Remove \u201cPlaty Pirates\u201d under myaccount.google.com \u2192 Security \u2192 Third-party access, then connect again." },
+  no_refresh: { ok: false, text: "Google didn't send a long-lived sign-in. Remove \u201cPlatyPirates\u201d under myaccount.google.com \u2192 Security \u2192 Third-party access, then connect again." },
   expired: { ok: false, text: "That sign-in took too long or came from another tab. Please try again." },
   not_configured: { ok: false, text: "Google sync isn't set up on this site yet." },
   failed: { ok: false, text: "Something went wrong connecting to Google. Please try again." },
@@ -247,7 +247,7 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
         <section id="google" className={`${card} p-5 lg:col-span-2`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Google Calendar sync</h2>
           <p className={`mt-2 max-w-3xl text-sm ${muted}`}>
-            Connect your Google account to get a separate &ldquo;Platy Pirates&rdquo; calendar that updates within seconds of any change,
+            Connect your Google account to get a separate &ldquo;PlatyPirates&rdquo; calendar that updates within seconds of any change,
             with Google&apos;s own reminders (30 minutes before, popup; change it in Google under the calendar&apos;s settings).
             The portal only touches that one calendar, never your others. Edits you make to it in Google are overwritten by the portal for now;
             two-way editing is coming next.
@@ -290,7 +290,7 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
               </div>
               <form action={disconnectGoogle} className="mt-2 flex flex-wrap items-center gap-3 rounded border border-[color:var(--p-border)] p-3">
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" name="remove_calendar" defaultChecked /> Also delete the Platy Pirates calendar from my Google account
+                  <input type="checkbox" name="remove_calendar" defaultChecked /> Also delete the PlatyPirates calendar from my Google account
                 </label>
                 <button className={btnGhost}>Disconnect Google</button>
               </form>

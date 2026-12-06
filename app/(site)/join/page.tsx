@@ -32,7 +32,7 @@ function OrDivider() {
 
 export const metadata: Metadata = {
   title: "Join Us",
-  description: "Join Platy Pirates, FRC Team 9181, or get in touch with the team.",
+  description: "Join PlatyPirates, FRC Team 9181, or get in touch with the team.",
 };
 
 export default async function JoinPage() {

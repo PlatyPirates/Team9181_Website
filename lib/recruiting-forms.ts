@@ -247,7 +247,7 @@ export const FORM_SPECS: Record<Kind, FormSpec> = {
     title: "Sponsor the crew",
     intro: "Thank you for considering a sponsorship. Share a few details and a coach will follow up with tiers and benefits.",
     submitLabel: "Send",
-    thanks: "Thank you for your interest in sponsoring Platy Pirates! A coach will follow up shortly.",
+    thanks: "Thank you for your interest in sponsoring PlatyPirates! A coach will follow up shortly.",
     fields: [
       { name: "name", label: "Contact name", type: "text", required: true, std: "name" },
       { name: "email", label: "Email", type: "email", required: true, std: "email" },

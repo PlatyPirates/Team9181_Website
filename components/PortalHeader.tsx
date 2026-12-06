@@ -20,7 +20,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
     <Link href="/portal" className="flex min-w-0 items-center gap-3 text-[color:var(--p-text)] no-underline hover:text-[color:var(--p-text)]!">
       <img src={asset("/platypus_9181.svg")} alt="" className={`block shrink-0 ${compact ? "size-8" : "size-9"}`} />
       <span className="flex min-w-0 flex-col leading-tight">
-        <strong className={`font-display font-extrabold ${compact ? "text-base" : "text-lg"}`}>Platy Pirates</strong>
+        <strong className={`font-display font-extrabold ${compact ? "text-base" : "text-lg"}`}>PlatyPirates</strong>
         <span className={`truncate font-mono tracking-[0.14em] text-[color:var(--p-accent)] ${compact ? "text-[0.58rem]" : "text-[0.65rem]"}`}>
           MEMBER PORTAL · FRC 9181
         </span>

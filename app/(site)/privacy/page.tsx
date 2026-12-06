@@ -3,7 +3,7 @@ import { PageHero, Section } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "How Platy Pirates, FRC Team 9181, handles information on team9181.org and in the member portal.",
+  description: "How PlatyPirates, FRC Team 9181, handles information on team9181.org and in the member portal.",
 };
 
 const UPDATED = "November 22, 2026";
@@ -23,7 +23,7 @@ export default function PrivacyPage() {
       <Section>
         <p className={`${p} font-mono text-[0.8rem] text-fog`}>Last updated {UPDATED}</p>
         <p className={p}>
-          Platy Pirates (FIRST Robotics Competition Team 9181) runs this website and a members-only portal for our students,
+          PlatyPirates (FIRST Robotics Competition Team 9181) runs this website and a members-only portal for our students,
           mentors, parents and sponsors. We collect only what we need to run the team, we never sell it, and we never use it
           for advertising.
         </p>
@@ -53,7 +53,7 @@ export default function PrivacyPage() {
         <ul className={ul}>
           <li>
             We ask Google for your <strong>email address</strong> (to show which account is connected) and for permission to
-            <strong> create and manage one secondary calendar named &ldquo;Platy Pirates&rdquo;</strong> and the events in it
+            <strong> create and manage one secondary calendar named &ldquo;PlatyPirates&rdquo;</strong> and the events in it
             (the <code>calendar.app.created</code> permission).
           </li>
           <li>
@@ -79,7 +79,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             You can disconnect at any time under Team Calendar &rarr; Settings. That deletes the token we stored and can also delete
-            the Platy Pirates calendar from your account. You can also remove access from your Google Account&apos;s security settings.
+            the PlatyPirates calendar from your account. You can also remove access from your Google Account&apos;s security settings.
           </li>
         </ul>
 

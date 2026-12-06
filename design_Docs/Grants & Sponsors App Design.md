@@ -2,7 +2,7 @@ Portal app · Design proposal · Draft for review
 
 # Grants & Sponsors
 
-A home for every sponsor and grant the Platy Pirates chase: who is working on it, what's due, what we sent, what came back, and what next year's team should know before they start.
+A home for every sponsor and grant the PlatyPirates chase: who is working on it, what's due, what we sent, what came back, and what next year's team should know before they start.
 
 Requested by **SirFelix** Date **Nov 29, 2026** Route **/portal/sponsors** Next migration **0011_funding.sql** Status **Design only, no code yet**
 

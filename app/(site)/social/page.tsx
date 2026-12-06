@@ -4,7 +4,7 @@ import { SOCIALS } from "@/lib/socials";
 
 export const metadata: Metadata = {
   title: "Connect",
-  description: "Follow Platy Pirates, FRC Team 9181, on social media.",
+  description: "Follow PlatyPirates, FRC Team 9181, on social media.",
 };
 
 // Live accounts come from lib/socials.ts. Add an `href` to a placeholder

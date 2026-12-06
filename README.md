@@ -1,4 +1,4 @@
-# Platy Pirates — FRC 9181 Website
+# PlatyPirates — FRC 9181 Website
 
 A [Next.js](https://nextjs.org) site (App Router, TypeScript, Tailwind CSS v4)
 for Team 9181.
@@ -80,7 +80,7 @@ Setup:
 2. Email alerts: create a free [Resend](https://resend.com) account and add
    `RESEND_API_KEY` to `.env.local` and Vercel. Until you verify a domain,
    Resend only delivers to your own Resend account email; after verifying
-   `team9181.org`, set `RECRUITING_FROM_EMAIL="Platy Pirates <join@team9181.org>"`.
+   `team9181.org`, set `RECRUITING_FROM_EMAIL="PlatyPirates <join@team9181.org>"`.
    Optional: `RECRUITING_ALERT_EMAIL` (comma-separated) always gets every
    submission, e.g. the team Gmail that owns the Resend account.
 3. Phone alerts: each Lead turns them on in **Profile → Join Us alerts**

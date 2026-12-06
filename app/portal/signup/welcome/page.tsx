@@ -19,7 +19,7 @@ export default async function SignupWelcomePage({ searchParams }: { searchParams
       <PortalAuthCard
         eyebrow="FRC 9181 · Member Portal"
         title="Welcome aboard!"
-        subtitle="Congratulations, your Platy Pirates account has been created."
+        subtitle="Congratulations, your PlatyPirates account has been created."
       >
         <ol className="mb-6 space-y-4 text-[color:var(--p-text)]">
           {needsConfirm ? (

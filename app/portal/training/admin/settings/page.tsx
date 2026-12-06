@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import { requireTrn } from "@/lib/training-server";
+import SettingsForm from "./SettingsForm";
+import { PageHead, TrnNav, panel } from "../../_components/ui";
+
+export const metadata: Metadata = { title: "Settings · Training" };
+
+export default async function Settings() {
+  const ctx = await requireTrn("/portal/training/admin/settings", "settings");
+  return (
+    <main className="mx-auto max-w-[900px] px-6 py-10">
+      <PageHead eyebrowText="TRN · Admin" title="Settings" />
+      <TrnNav active="settings" ctx={ctx} />
+      <section className={`${panel} mt-6`}>
+        <SettingsForm uploadMb={ctx.uploadMb} />
+      </section>
+    </main>
+  );
+}
