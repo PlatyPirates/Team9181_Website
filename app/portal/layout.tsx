@@ -5,7 +5,7 @@ import { getMember } from "@/lib/auth";
 import { getPortalTheme } from "@/lib/portal-theme-server";
 import { cookies } from "next/headers";
 import PortalSidebar from "@/components/PortalSidebar";
-import { visibleApps } from "@/lib/portal-apps";
+import { appsFor } from "@/lib/app-access";
 import { SIDEBAR_COOKIE } from "@/lib/portal-sidebar";
 import { profileGateBlocks } from "@/lib/profile-server";
 
@@ -28,7 +28,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const sidebar = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed" ? "collapsed" : "open";
   // Until a non-Lead finishes the required profile, every app but Profile is locked.
   const locked = member.status === "active" && (await profileGateBlocks(member));
-  const apps = visibleApps(member.role).map(({ key, title, href, icon, color, soon }) => ({
+  const apps = (member.status === "active" ? await appsFor(member) : []).map(({ key, title, href, icon, color, soon }) => ({
     key, title, href, icon, color, soon,
     locked: locked && key !== "profile",
   }));

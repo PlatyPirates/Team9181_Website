@@ -7,7 +7,7 @@ import type { FinPerm } from "@/lib/finance";
 export * from "@/app/portal/sponsors/_components/ui";
 
 export function FinNav({ active, can, pending }: {
-  active: "home" | "ledger" | "budget" | "fees" | "requests" | "import" | "permissions" | "settings";
+  active: "home" | "ledger" | "budget" | "fees" | "requests" | "import" | "access" | "permissions" | "settings";
   can: (p: FinPerm) => boolean;
   pending?: number;
 }) {
@@ -18,6 +18,7 @@ export function FinNav({ active, can, pending }: {
     { key: "fees", href: "/portal/finances/fees", label: "Fees", show: true },
     { key: "requests", href: "/portal/purchases", label: "Purchases ↗", show: can("submit_expense") || can("approve") || can("record"), badge: pending },
     { key: "import", href: "/portal/finances/import", label: "Import", show: can("record") || can("manage_budget") },
+    { key: "access", href: "/portal/finances/admin/access", label: "Student access", show: can("grant_access") || can("manage_permissions"), admin: true },
     { key: "permissions", href: "/portal/finances/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/finances/admin/settings", admin: true, label: "Settings", show: can("settings") || can("manage_budget") },
   ];

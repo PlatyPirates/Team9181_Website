@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
+import { writeStudentAccess } from "@/lib/app-access";
 import { getPurContext } from "@/lib/purchases-server";
 import { parseAmount } from "@/lib/finance";
 import { PUR_PERMS, type PurPerm } from "@/lib/purchases";
@@ -112,6 +113,22 @@ export async function saveMethod(id: string | null, _: ActionState, fd: FormData
     if (error) return { error: error.message };
     refresh();
     return { ok: true, savedAt: Date.now(), message: id ? "Saved" : `Added ${name}` };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+// ---------------------------------------------------------------- student access
+
+/** Turn Purchases on or off for one student. Leads, the Finance Lead and Business Mentors have grant_access. */
+export async function setStudentAccess(userId: string, on: boolean): Promise<ActionState> {
+  try {
+    const { me } = await need("grant_access", "manage_permissions");
+    const r = await writeStudentAccess("pur", me, userId, on);
+    if (r.error) return { error: r.error };
+    refresh();
+    revalidatePath("/portal", "layout");
+    return { ok: true };
   } catch (e) {
     return err(e);
   }

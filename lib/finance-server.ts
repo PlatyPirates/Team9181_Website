@@ -53,6 +53,8 @@ export const getFinContext = cache(async (me: Member): Promise<FinContext> => {
 export async function requireFin(path: string, perm?: FinPerm | FinPerm[]) {
   const me = await requireMember(path);
   const ctx = await getFinContext(me);
+  // Students only get in when someone granted them access (see 0024_app_access.sql).
+  if (!ctx.can("open_app")) redirect("/portal");
   const need = perm == null ? [] : Array.isArray(perm) ? perm : [perm];
   if (need.length && !need.some((p) => ctx.can(p))) redirect("/portal/finances");
   return ctx;

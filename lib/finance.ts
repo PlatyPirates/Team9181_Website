@@ -4,8 +4,8 @@
 export { money, seasonLabel, seasonFor, prevSeason, nextSeason, shortDate, todayCT, MONTHS } from "@/lib/funding";
 
 export const FIN_PERMS = [
-  "view_summary", "view_detail", "view_fees", "submit_expense", "record", "approve",
-  "manage_fees", "manage_budget", "export", "settings", "manage_permissions",
+  "open_app", "view_summary", "view_detail", "view_fees", "submit_expense", "record", "approve",
+  "manage_fees", "manage_budget", "export", "settings", "grant_access", "manage_permissions",
 ] as const;
 export type FinPerm = (typeof FIN_PERMS)[number];
 

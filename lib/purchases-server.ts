@@ -65,6 +65,8 @@ export const getPurContext = cache(async (me: Member): Promise<PurContext> => {
 export async function requirePur(path: string, perm?: PurPerm | PurPerm[]) {
   const me = await requireMember(path);
   const ctx = await getPurContext(me);
+  // Students only get in when someone granted them access (see 0024_app_access.sql).
+  if (!ctx.can("open_app")) redirect("/portal");
   const need = perm == null ? [] : Array.isArray(perm) ? perm : [perm];
   if (need.length && !need.some((p) => ctx.can(p))) redirect("/portal/purchases");
   return ctx;

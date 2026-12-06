@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireMember, roleLabel } from "@/lib/auth";
 import { myMissingFields } from "@/lib/profile-server";
-import { visibleApps } from "@/lib/portal-apps";
+import { appsFor } from "@/lib/app-access";
 import PortalTile from "@/components/PortalTile";
 
 export const metadata: Metadata = { title: "Portal" };
 
 export default async function PortalDashboard() {
   const m = await requireMember("/portal");
-  const apps = visibleApps(m.role);
+  const apps = await appsFor(m);
   const r = await myMissingFields(m);
   const locked = m.role !== "lead" && !!r && r.missing.length > 0;
   return (

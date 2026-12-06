@@ -19,12 +19,15 @@ export default async function RosterPage() {
       <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">PORTAL</span>
       <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">Crew Roster</h1>
       <p className="mt-3 max-w-xl text-[color:var(--p-text-muted)]">Active members of FRC 9181. Open a card to see the full profile.</p>
-      <div className="mt-8">
-        <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading counts…</p>}>
-          <TeamStatsTiles isLead={me.role === "lead"} />
-        </Suspense>
-      </div>
-      <div className="mt-10">
+      {/* Student and Mentor counts are for Leads only. */}
+      {me.role === "lead" && (
+        <div className="mt-8">
+          <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading counts…</p>}>
+            <TeamStatsTiles isLead />
+          </Suspense>
+        </div>
+      )}
+      <div className={me.role === "lead" ? "mt-10" : "mt-8"}>
         <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading the crew…</p>}>
           <RosterList />
         </Suspense>

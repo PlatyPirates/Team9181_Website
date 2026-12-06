@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
+import { writeStudentAccess } from "@/lib/app-access";
 import { getFinContext } from "@/lib/finance-server";
 import { FIN_PERMS, parseAmount, type FinPerm } from "@/lib/finance";
 import { ROLE_KEYS } from "@/lib/funding";
@@ -202,6 +203,22 @@ export async function deleteCategory(id: string): Promise<ActionState> {
     const { error } = await sb.from("fin_categories").delete().eq("id", id);
     if (error) return { error: error.message };
     refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+// ---------------------------------------------------------------- student access
+
+/** Turn Finances on or off for one student. Leads, the Finance Lead and Business Mentors have grant_access. */
+export async function setStudentAccess(userId: string, on: boolean): Promise<ActionState> {
+  try {
+    const { me } = await need("grant_access", "manage_permissions");
+    const r = await writeStudentAccess("fin", me, userId, on);
+    if (r.error) return { error: r.error };
+    refresh();
+    revalidatePath("/portal", "layout");
     return { ok: true };
   } catch (e) {
     return err(e);

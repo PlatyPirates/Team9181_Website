@@ -8,8 +8,8 @@ const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD",
 export const money = (n: number | null | undefined) => (n == null ? "–" : USD.format(Number(n)));
 
 export const PUR_PERMS = [
-  "view_all", "submit", "approve", "approve_big", "finance_signoff", "order", "receive", "pay_out",
-  "manage_vendors", "export", "settings", "manage_permissions",
+  "open_app", "view_all", "submit", "approve", "approve_big", "finance_signoff", "order", "receive", "pay_out",
+  "manage_vendors", "export", "settings", "grant_access", "manage_permissions",
 ] as const;
 export type PurPerm = (typeof PUR_PERMS)[number];
 

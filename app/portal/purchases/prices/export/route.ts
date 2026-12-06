@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { getMember } from "@/lib/auth";
+import { getPurContext } from "@/lib/purchases-server";
 import { ref, type PricePoint } from "@/lib/purchases";
 
 const cell = (v: unknown) => {
@@ -11,6 +12,7 @@ const cell = (v: unknown) => {
 export async function GET(req: Request) {
   const me = await getMember();
   if (!me || me.status !== "active") return new Response("Sign in first.", { status: 401 });
+  if (!(await getPurContext(me)).can("open_app")) return new Response("You don't have access to Purchases.", { status: 403 });
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 200);
   if (!q) return new Response("Search for a part or item first.", { status: 400 });
   const sb = await createClient();
