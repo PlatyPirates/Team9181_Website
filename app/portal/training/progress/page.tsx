@@ -7,6 +7,7 @@ import { fmtMinutes, shortDate, type ProgressRow } from "@/lib/training";
 import { SUBTEAMS } from "@/lib/profile";
 import { Empty, PageHead, btnGhost, faint, inputBase, muted } from "../_components/ui";
 import { TrnNav } from "../_components/nav";
+import ParentAlerts from "./ParentAlerts";
 
 export const metadata: Metadata = { title: "Progress · Training" };
 
@@ -48,7 +49,8 @@ export default async function ProgressPeople({ searchParams }: { searchParams: P
 
   return (
     <main className="mx-auto max-w-[1100px] px-6 py-10">
-      <PageHead eyebrowText="TRN · Progress" title={ctx.can("progress") ? "Learner progress" : "My students"}>
+      <PageHead eyebrowText="TRN · Progress" title={ctx.can("progress") ? "Learner progress" : "My students"}
+        actions={<a href="/portal/training/progress/export" download className={btnGhost}>Download CSV</a>}>
         {ctx.can("progress")
           ? ctx.can("all_areas")
             ? "Every student's training. Open someone to see each module."
@@ -56,6 +58,7 @@ export default async function ProgressPeople({ searchParams }: { searchParams: P
           : "Your students' training progress."}
       </PageHead>
       <TrnNav active="people" ctx={ctx} />
+      {ctx.isGuardian && <ParentAlerts memberId={ctx.me.id} />}
 
       {ctx.can("progress") && (
         <form className="mt-5 flex flex-wrap items-end gap-2" role="search">

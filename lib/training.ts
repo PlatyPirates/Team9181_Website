@@ -5,7 +5,7 @@ import { MENTOR_TITLES } from "@/lib/roles";
 import type { Member } from "@/lib/auth";
 
 export const TRN_PERMS = [
-  "take", "progress", "author", "publish", "signoff", "assign", "all_areas", "manage_areas", "settings", "manage_permissions",
+  "take", "progress", "author", "publish", "signoff", "assign", "all_areas", "manage_areas", "badges", "settings", "manage_permissions",
 ] as const;
 export type TrnPerm = (typeof TRN_PERMS)[number];
 
@@ -98,7 +98,17 @@ export const EVIDENCE_MODES: { value: EvidenceMode; label: string }[] = [
 /** Result of grading one question (from trn_quiz_submit / trn_check_answer). */
 export interface QResult { id: string; correct: boolean; correct_options: string[]; accepted: string[] | null; explanation: string | null }
 
-export type Block =
+/** How wide a block sits on a row (wide screens only; phones always stack). Missing = full width. */
+export type BlockWidth = "half" | "third";
+export const BLOCK_WIDTHS: { value: "" | BlockWidth; label: string }[] = [
+  { value: "", label: "Full width" },
+  { value: "half", label: "Half width" },
+  { value: "third", label: "One third" },
+];
+/** Blocks that always take the full row. */
+export const FULL_ONLY: string[] = ["heading", "divider", "embed"];
+
+export type Block = ({ w?: BlockWidth }) & (
   | { id: string; type: "heading"; level: 2 | 3; text: string }
   | { id: string; type: "text"; doc: RichNode }
   | { id: string; type: "callout"; tone: CalloutTone; doc: RichNode }
@@ -108,9 +118,13 @@ export type Block =
   | { id: string; type: "file"; path: string; name: string; size: number; note: string }
   | { id: string; type: "link"; url: string; title: string; note: string }
   | { id: string; type: "divider" }
-  | { id: string; type: "quiz"; title: string; mode: "graded" | "practice"; pass_pct: number; draw: number | null; shuffle: boolean; questions: Question[] }
+  | { id: string; type: "quiz"; title: string; mode: "graded" | "practice"; pass_pct: number; draw: number | null; shuffle: boolean; max_attempts: number | null; questions: Question[] }
   | { id: string; type: "check"; question: Question }
-  | { id: string; type: "task"; title: string; instructions: RichNode; evidence: EvidenceMode };
+  | { id: string; type: "task"; title: string; instructions: RichNode; evidence: EvidenceMode }
+  /** A section of another published module, shown in place (resolved on the server; never saved). */
+  | { id: string; type: "embed"; module_id: string; section_id: string; resolved?: EmbedResolved | null });
+
+export interface EmbedResolved { module_title: string; module_slug: string; section_title: string; blocks: Block[] }
 
 export type BlockType = Block["type"];
 
@@ -127,6 +141,7 @@ export const BLOCK_TYPES: { type: BlockType; label: string; hint: string }[] = [
   { type: "check", label: "Check", hint: "One question to check understanding (not graded)" },
   { type: "quiz", label: "Quiz", hint: "Graded or practice questions; retries mix in new ones" },
   { type: "task", label: "Hands-on task", hint: "Do it for real; a mentor signs it off" },
+  { type: "embed", label: "Shared section", hint: "Show a section of another module (e.g. a safety intro)" },
 ];
 export const INTERACTIVE: BlockType[] = ["quiz", "check", "task"];
 
@@ -206,9 +221,10 @@ export function newBlock(type: BlockType): Block {
     case "file": return { id, type, path: "", name: "", size: 0, note: "" };
     case "link": return { id, type, url: "", title: "", note: "" };
     case "divider": return { id, type };
-    case "quiz": return { id, type, title: "Quiz", mode: "graded", pass_pct: 80, draw: null, shuffle: true, questions: [newQuestion("single")] };
+    case "quiz": return { id, type, title: "Quiz", mode: "graded", pass_pct: 80, draw: null, shuffle: true, max_attempts: null, questions: [newQuestion("single")] };
     case "check": return { id, type, question: newQuestion("single") };
     case "task": return { id, type, title: "", instructions: emptyDoc(), evidence: "optional" };
+    case "embed": return { id, type, module_id: "", section_id: "" };
   }
 }
 
@@ -243,6 +259,7 @@ export function uploadPaths(sections: Section[], cover?: ImageSrc | null): strin
   for (const s of sections) for (const b of s.blocks) {
     if (b.type === "image" && b.src?.kind === "upload") out.push(b.src.path);
     if (b.type === "file" && b.path) out.push(b.path);
+    if (b.type === "embed" && b.resolved) out.push(...uploadPaths([{ id: "", title: "", blocks: b.resolved.blocks }]));
   }
   return Array.from(new Set(out));
 }
@@ -388,6 +405,14 @@ function cleanQuestion(v: unknown, seen: Set<string>): Question | null {
 }
 
 function cleanBlock(v: unknown): Block | null {
+  const b = cleanBlockBody(v);
+  if (!b) return null;
+  const w = (v as Record<string, unknown>).w;
+  if ((w === "half" || w === "third") && !FULL_ONLY.includes(b.type)) b.w = w;
+  return b;
+}
+
+function cleanBlockBody(v: unknown): Block | null {
   if (!v || typeof v !== "object") return null;
   const b = v as Record<string, unknown>;
   const id = cleanId(b.id, "b");
@@ -423,13 +448,20 @@ function cleanBlock(v: unknown): Block | null {
         id, type: "quiz", title: str(b.title, 140), mode: b.mode === "practice" ? "practice" : "graded",
         pass_pct: Number.isFinite(pass) && pass >= 1 && pass <= 100 ? Math.round(pass) : 80,
         draw: Number.isFinite(draw) && draw >= 1 && draw < questions.length ? Math.floor(draw) : null,
-        shuffle: b.shuffle !== false, questions,
+        shuffle: b.shuffle !== false,
+        max_attempts: Number.isFinite(Number(b.max_attempts)) && Number(b.max_attempts) >= 1 && Number(b.max_attempts) <= 50 ? Math.floor(Number(b.max_attempts)) : null,
+        questions,
       };
     }
     case "check": return { id, type: "check", question: cleanQuestion(b.question, new Set()) ?? newQuestion("single") };
     case "task": return {
       id, type: "task", title: str(b.title, 140), instructions: cleanRich(b.instructions) ?? emptyDoc(),
       evidence: EVIDENCE_MODES.some((e) => e.value === b.evidence) ? (b.evidence as EvidenceMode) : "optional",
+    };
+    case "embed": return {
+      id, type: "embed",
+      module_id: typeof b.module_id === "string" && /^[0-9a-f-]{36}$/i.test(b.module_id) ? b.module_id : "",
+      section_id: typeof b.section_id === "string" && ID.test(b.section_id) ? b.section_id : "",
     };
     default: return null;
   }
@@ -508,7 +540,7 @@ export function writableAreas(ctx: TrnContext, all: { value: string; label: stri
 
 export interface TrackRow {
   id: string; slug: string; title: string; summary: string | null; areas: string[]; sequential: boolean;
-  status: "draft" | "published" | "archived"; created_by: string | null; updated_at: string;
+  status: "draft" | "published" | "archived"; created_by: string | null; updated_at: string; badge_id: string | null;
 }
 export interface TrackItem { track_id: string; module_id: string; position: number; required: boolean }
 
@@ -529,3 +561,35 @@ export function trackSteps(items: TrackItem[], sequential: boolean, status: (mod
     return { ...i, status: st ?? "not_started", locked, blockedBy: locked ? blocked : null };
   });
 }
+
+// ------------------------------------------------------------------ badges (v3)
+
+export const BADGE_ICONS: { value: string; emoji: string; label: string }[] = [
+  { value: "star", emoji: "⭐", label: "Star" },
+  { value: "shield", emoji: "🛡️", label: "Shield" },
+  { value: "hardhat", emoji: "⛑️", label: "Safety" },
+  { value: "gear", emoji: "⚙️", label: "Gear" },
+  { value: "wrench", emoji: "🔧", label: "Wrench" },
+  { value: "toolbox", emoji: "🧰", label: "Toolbox" },
+  { value: "plug", emoji: "🔌", label: "Electrical" },
+  { value: "laptop", emoji: "💻", label: "Code" },
+  { value: "robot", emoji: "🤖", label: "Robot" },
+  { value: "flag", emoji: "🏁", label: "Drive" },
+  { value: "camera", emoji: "🎥", label: "Media" },
+  { value: "briefcase", emoji: "💼", label: "Business" },
+  { value: "trophy", emoji: "🏆", label: "Trophy" },
+  { value: "rocket", emoji: "🚀", label: "Rocket" },
+  { value: "grad", emoji: "🎓", label: "Graduate" },
+  { value: "fire", emoji: "🔥", label: "Fire" },
+];
+export const badgeEmoji = (icon: string) => BADGE_ICONS.find((b) => b.value === icon)?.emoji ?? "⭐";
+
+export interface BadgeRow { id: string; name: string; description: string | null; icon: string; color: string; valid_days: number | null; created_at: string }
+export interface MemberBadge {
+  member_id: string; badge_id: string; awarded_at: string; awarded_by: string | null;
+  source: "track" | "manual"; track_id: string | null; expires_at: string | null; note: string | null;
+}
+export const badgeExpired = (mb: Pick<MemberBadge, "expires_at">) => !!mb.expires_at && Date.parse(mb.expires_at) < Date.now();
+
+/** Has this time passed (optionally: will it within `days`)? Kept out of components for the purity lint. */
+export const isPast = (iso: string | null | undefined, days = 0) => !!iso && Date.parse(iso) < Date.now() + days * 86400000;

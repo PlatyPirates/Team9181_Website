@@ -1,6 +1,6 @@
 // Shared look for the Training pages (same tokens and pieces as the other portal apps).
 import Link from "next/link";
-import { areaColor, areaLabel, levelLabel, type ModuleRow, type ProgressRow } from "@/lib/training";
+import { areaColor, areaLabel, badgeEmoji, isPast, levelLabel, shortDate, type ModuleRow, type ProgressRow } from "@/lib/training";
 
 export * from "@/app/portal/sponsors/_components/ui";
 
@@ -66,4 +66,30 @@ export function Flag({ children, tone }: { children: React.ReactNode; tone: "bad
       ? "bg-[#b45309]/15 text-[#a15c07] [[data-portal-theme=dark]_&]:text-[#e9b35a]"
       : "bg-[color:var(--p-hint-bg)] text-[color:var(--p-accent)]";
   return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[0.6rem] uppercase tracking-[0.08em] ${cls}`}>{children}</span>;
+}
+
+/** A badge: icon in its color, name, and expiry. Expired badges show greyed. */
+export function BadgeChip({ badge, expiresAt, size = "md", showExpiry = true }: {
+  badge: { name: string; icon: string; color: string }; expiresAt?: string | null; size?: "sm" | "md"; showExpiry?: boolean;
+}) {
+  const expired = isPast(expiresAt);
+  const icon = size === "sm" ? "size-5 text-[0.7rem]" : "size-8 text-base";
+  return (
+    <span className={`inline-flex items-center gap-1.5 ${expired ? "opacity-50 grayscale" : ""}`} title={expired ? `${badge.name} (expired)` : badge.name}>
+      <span aria-hidden className={`grid ${icon} shrink-0 place-items-center rounded-full`} style={{ background: `${badge.color}26`, boxShadow: `inset 0 0 0 2px ${badge.color}` }}>
+        {badgeEmoji(badge.icon)}
+      </span>
+      {size === "md" && (
+        <span className="leading-tight">
+          <span className="block text-sm font-semibold text-[color:var(--p-text)]">{badge.name}</span>
+          {showExpiry && expiresAt && (
+            <span className={`block text-[0.7rem] ${expired ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text-muted)]"}`}>
+              {expired ? "Expired" : "Valid until"} {shortDate(expiresAt)}
+            </span>
+          )}
+        </span>
+      )}
+      {size === "sm" && <span className="sr-only">{badge.name}{expired ? " (expired)" : ""}</span>}
+    </span>
+  );
 }

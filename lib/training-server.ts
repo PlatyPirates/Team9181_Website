@@ -3,7 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember, type Member } from "@/lib/auth";
-import { MODULE_COLS, canSeeOthers, canWrite, type Content, type ModuleRow, type ProgressRow, type TrnContext, type TrnPerm } from "@/lib/training";
+import { MODULE_COLS, canSeeOthers, canWrite, type Content, type BadgeRow, type EmbedResolved, type MemberBadge, type Section, type ModuleRow, type ProgressRow, type TrnContext, type TrnPerm } from "@/lib/training";
 import type { BlockStates, ClaimState } from "@/components/training/Interactive";
 
 export { canSeeOthers, canWrite, editRights, writableAreas, type TrnContext } from "@/lib/training";
@@ -112,4 +112,24 @@ export async function blockStates(sb: SB, memberId: string, moduleId: string): P
     };
   }
   return { quiz, claim };
+}
+
+/** Fill in embed blocks of a draft (editor) from the source modules' published sections. */
+export async function resolveEmbeds(sb: SB, sections: Section[]) {
+  await Promise.all(sections.flatMap((s) => s.blocks).map(async (b) => {
+    if (b.type !== "embed" || !b.module_id || !b.section_id) return;
+    const { data } = await sb.rpc("trn_embed_section", { mod: b.module_id, p_section: b.section_id });
+    b.resolved = (data as EmbedResolved | null) ?? null;
+  }));
+}
+
+/** Badges one member holds, newest first, with the badge details. */
+export async function memberBadges(sb: SB, memberIds: string[]): Promise<(MemberBadge & { badge: BadgeRow })[]> {
+  if (!memberIds.length) return [];
+  const [{ data: held }, { data: badges }] = await Promise.all([
+    sb.from("trn_member_badges").select("*").in("member_id", memberIds).order("awarded_at", { ascending: false }),
+    sb.from("trn_badges").select("*"),
+  ]);
+  const byId = new Map(((badges ?? []) as BadgeRow[]).map((b) => [b.id, b]));
+  return ((held ?? []) as MemberBadge[]).filter((h) => byId.has(h.badge_id)).map((h) => ({ ...h, badge: byId.get(h.badge_id)! }));
 }

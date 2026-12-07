@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember } from "@/lib/auth";
-import { getTrnContext } from "@/lib/training-server";
-import { AREAS, cleanDraft, type QResult } from "@/lib/training";
-import { notifyAssigned, notifyClaim, notifyDecision, notifyReview } from "@/lib/training-notify";
+import { getTrnContext, publishedContent, signPaths } from "@/lib/training-server";
+import { AREAS, BADGE_ICONS, cleanDraft, uploadPaths, type EmbedResolved, type QResult } from "@/lib/training";
+import { notifyAssigned, notifyClaim, notifyDecision, notifyReview, notifyUpdated } from "@/lib/training-notify";
 
 export type ActionState = { error?: string; ok?: boolean; savedAt?: number; message?: string };
 
@@ -56,7 +56,7 @@ export async function takeLock(moduleId: string, force: boolean): Promise<SaveRe
   return data ? { lockedBy: data as string } : { ok: true };
 }
 
-export async function publishModule(moduleId: string, draft: unknown, note: string): Promise<SaveResult & { version?: number }> {
+export async function publishModule(moduleId: string, draft: unknown, note: string, tellFinishers = false): Promise<SaveResult & { version?: number }> {
   await requireMember();
   if (!UUID.test(moduleId)) return { error: "Unknown module." };
   const sb = await createClient();
@@ -65,6 +65,7 @@ export async function publishModule(moduleId: string, draft: unknown, note: stri
   if (saved.data) return { lockedBy: saved.data as string };
   const { data, error } = await sb.rpc("trn_publish", { mod: moduleId, p_note: note.slice(0, 300) });
   if (error) return { error: clean(error) };
+  if (tellFinishers) after(() => notifyUpdated(moduleId, note.slice(0, 300)));
   refresh();
   return { ok: true, version: data as number, savedAt: new Date().toISOString() };
 }
@@ -137,6 +138,23 @@ export async function heartbeat(moduleId: string, seconds: number): Promise<void
   if (!UUID.test(moduleId)) return;
   const sb = await createClient();
   await sb.rpc("trn_heartbeat", { mod: moduleId, p_seconds: Math.max(0, Math.min(90, Math.round(seconds))) });
+}
+
+/** Embed picker: a published module's sections, and one section's blocks (with signed file links). */
+export async function loadEmbed(moduleId: string, sectionId?: string): Promise<{
+  sections?: { id: string; title: string }[]; resolved?: EmbedResolved | null; urls?: Record<string, string>; error?: string;
+}> {
+  await requireMember();
+  if (!UUID.test(moduleId)) return { error: "Unknown module." };
+  const sb = await createClient();
+  const c = await publishedContent(sb, moduleId);
+  if (!c) return { error: "That module isn't published." };
+  const sections = c.content.sections.map((s) => ({ id: s.id, title: s.title }));
+  if (!sectionId) return { sections };
+  const { data } = await sb.rpc("trn_embed_section", { mod: moduleId, p_section: sectionId });
+  const resolved = (data as EmbedResolved | null) ?? null;
+  const urls = resolved ? await signPaths(sb, uploadPaths([{ id: "", title: "", blocks: resolved.blocks }])) : {};
+  return { sections, resolved, urls };
 }
 
 // ---------------------------------------------------------------- quizzes, checks, hands-on tasks
@@ -241,6 +259,7 @@ export async function createTrack(_: ActionState, fd: FormData): Promise<ActionS
 
 export interface TrackInput {
   title: string; summary: string; slug: string; areas: string[]; sequential: boolean; status: "draft" | "published" | "archived";
+  badge_id: string | null;
   items: { module_id: string; required: boolean }[];
 }
 
@@ -259,7 +278,7 @@ export async function saveTrack(trackId: string, t: TrackInput): Promise<ActionS
   const sb = await createClient();
   const { error } = await sb.from("trn_tracks").update({
     title, slug, areas, summary: String(t.summary ?? "").trim().slice(0, 600) || null,
-    sequential: !!t.sequential, status: ["draft", "published", "archived"].includes(t.status) ? t.status : "draft",
+    sequential: !!t.sequential, badge_id: t.badge_id && UUID.test(t.badge_id) ? t.badge_id : null, status: ["draft", "published", "archived"].includes(t.status) ? t.status : "draft",
     updated_by: me.id, updated_at: new Date().toISOString(),
   }).eq("id", trackId);
   if (error) return { error: error.code === "23505" ? "Another track already uses that link name." : clean(error) };
@@ -269,6 +288,7 @@ export async function saveTrack(trackId: string, t: TrackInput): Promise<ActionS
     const ins = await sb.from("trn_track_items").insert(items.map((i, n) => ({ track_id: trackId, module_id: i.module_id, position: n, required: i.required !== false })));
     if (ins.error) return { error: clean(ins.error) };
   }
+  if (t.status === "published" && t.badge_id) await sb.rpc("trn_backfill_track", { tr: trackId });
   refresh();
   return { ok: true, savedAt: Date.now() };
 }
@@ -315,12 +335,113 @@ export async function archiveAssignment(assignmentId: string, archive: boolean):
   refresh();
 }
 
+export async function setParentAlerts(on: boolean): Promise<ActionState> {
+  const me = await requireMember("/portal/training/progress");
+  const sb = await createClient();
+  const { error } = await sb.from("notification_prefs").upsert({ user_id: me.id, trn_parent: on }, { onConflict: "user_id" });
+  if (error) return { error: clean(error) };
+  return { ok: true };
+}
+
 export async function setTrainingAlerts(email: boolean, push: boolean): Promise<ActionState> {
   const me = await requireMember("/portal/training");
   const sb = await createClient();
   const { error } = await sb.from("notification_prefs").upsert({ user_id: me.id, trn_email: email, trn_push: push }, { onConflict: "user_id" });
   if (error) return { error: clean(error) };
   refresh();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- badges
+
+function badgeFields(fd: FormData) {
+  const days = str(fd, "valid_days", 5);
+  const n = days ? parseInt(days, 10) : null;
+  return {
+    name: str(fd, "name", 80),
+    description: str(fd, "description", 300) || null,
+    icon: BADGE_ICONS.some((b) => b.value === str(fd, "icon", 30)) ? str(fd, "icon", 30) : "star",
+    color: /^#[0-9a-f]{6}$/i.test(str(fd, "color", 7)) ? str(fd, "color", 7) : "#b45309",
+    valid_days: n && n >= 1 && n <= 3650 ? n : null,
+  };
+}
+
+export async function saveBadge(_: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await requireMember("/portal/training/badges");
+  const ctx = await getTrnContext(me);
+  if (!ctx.can("badges")) return { error: "You don't have permission to manage badges." };
+  const f = badgeFields(fd);
+  if (!f.name) return { error: "Give the badge a name." };
+  const id = str(fd, "id", 40);
+  const sb = await createClient();
+  const { data, error } = id && UUID.test(id)
+    ? await sb.from("trn_badges").update(f).eq("id", id).select("id").single()
+    : await sb.from("trn_badges").insert({ ...f, created_by: me.id }).select("id").single();
+  if (error || !data) return { error: error?.code === "23505" ? "Another badge already has that name." : clean(error) };
+  refresh();
+  if (!id) redirect(`/portal/training/badges/${data.id as string}`);
+  return { ok: true, savedAt: Date.now() };
+}
+
+export async function deleteBadge(badgeId: string): Promise<void> {
+  await requireMember();
+  if (!UUID.test(badgeId)) return;
+  const sb = await createClient();
+  await sb.from("trn_badges").delete().eq("id", badgeId);
+  refresh();
+  redirect("/portal/training/badges");
+}
+
+export async function awardBadge(_: ActionState, fd: FormData): Promise<ActionState> {
+  await requireMember();
+  const badge = str(fd, "badge", 40);
+  const member = str(fd, "member", 40);
+  if (!UUID.test(badge) || !UUID.test(member)) return { error: "Pick a person." };
+  const sb = await createClient();
+  const { error } = await sb.rpc("trn_award_badge", { p_member: member, p_badge: badge, p_note: str(fd, "note", 300) });
+  if (error) return { error: clean(error) };
+  refresh();
+  return { ok: true, savedAt: Date.now(), message: "Awarded" };
+}
+
+export async function removeBadge(memberId: string, badgeId: string): Promise<void> {
+  await requireMember();
+  if (!UUID.test(memberId) || !UUID.test(badgeId)) return;
+  const sb = await createClient();
+  await sb.rpc("trn_remove_badge", { p_member: memberId, p_badge: badgeId });
+  refresh();
+}
+
+export async function renewTrack(trackId: string): Promise<void> {
+  await requireMember();
+  if (!UUID.test(trackId)) return;
+  const sb = await createClient();
+  const { error } = await sb.rpc("trn_renew_track", { p_track: trackId });
+  const { data: t } = await sb.from("trn_tracks").select("slug").eq("id", trackId).maybeSingle();
+  refresh();
+  redirect(`/portal/training/t/${(t?.slug as string) ?? ""}${error ? `?error=${encodeURIComponent(clean(error))}` : "?renewing=1"}`);
+}
+
+export async function resetQuiz(learnerId: string, moduleId: string, blockId: string): Promise<{ error?: string; ok?: boolean }> {
+  await requireMember();
+  if (!UUID.test(learnerId) || !UUID.test(moduleId) || !BLOCK_ID.test(blockId)) return { error: "Unknown quiz." };
+  const sb = await createClient();
+  const { error } = await sb.rpc("trn_quiz_reset", { learner: learnerId, mod: moduleId, p_block: blockId });
+  if (error) return { error: clean(error) };
+  refresh();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- calendar links
+
+export async function linkEventModule(eventId: string, moduleId: string, on: boolean): Promise<{ error?: string; ok?: boolean }> {
+  const me = await requireMember();
+  if (!UUID.test(eventId) || !UUID.test(moduleId)) return { error: "Unknown event or module." };
+  const sb = await createClient();
+  const { error } = on
+    ? await sb.from("trn_event_modules").insert({ event_id: eventId, module_id: moduleId, added_by: me.id })
+    : await sb.from("trn_event_modules").delete().eq("event_id", eventId).eq("module_id", moduleId);
+  if (error) return { error: error.code === "23505" ? "Already linked." : clean(error) };
   return { ok: true };
 }
 

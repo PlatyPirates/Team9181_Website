@@ -4,6 +4,24 @@ import { requireMember, roleLabel } from "@/lib/auth";
 import { myMissingFields } from "@/lib/profile-server";
 import { appsFor } from "@/lib/app-access";
 import PortalTile from "@/components/PortalTile";
+import { createClient } from "@/utils/supabase/server";
+
+/** "2 assigned · 1 due soon" for the Training tile. */
+async function trainingNote(memberId: string): Promise<string | null> {
+  try {
+    const sb = await createClient();
+    const { data } = await sb.rpc("trn_assigned_to", { uid: memberId });
+    const open = ((data ?? []) as { due_on: string | null; status: string }[]).filter((a) => a.status !== "completed");
+    if (!open.length) return null;
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    const soon = new Date(Date.now() + 3 * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    const overdue = open.filter((a) => a.due_on && a.due_on < today).length;
+    const dueSoon = open.filter((a) => a.due_on && a.due_on >= today && a.due_on <= soon).length;
+    return [`${open.length} assigned`, overdue ? `${overdue} overdue` : null, dueSoon ? `${dueSoon} due soon` : null].filter(Boolean).join(" · ");
+  } catch {
+    return null;
+  }
+}
 
 export const metadata: Metadata = { title: "Portal" };
 
@@ -12,6 +30,7 @@ export default async function PortalDashboard() {
   const apps = await appsFor(m);
   const r = await myMissingFields(m);
   const locked = m.role !== "lead" && !!r && r.missing.length > 0;
+  const trnNote = apps.some((a) => a.key === "training") ? await trainingNote(m.id) : null;
   return (
     <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
       <div className="mb-10">
@@ -32,7 +51,7 @@ export default async function PortalDashboard() {
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
         {apps.map((app) => (
-          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} />
+          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : null} />
         ))}
       </div>
     </main>

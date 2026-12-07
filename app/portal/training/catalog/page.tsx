@@ -15,10 +15,16 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
   const ctx = await requireTrn("/portal/training/catalog");
   const sp = await searchParams;
   const sb = await createClient();
-  const [mods, progress, { data: tr }, { data: tItems }] = await Promise.all([
+  const [mods, progress, { data: tr }, { data: tItems }, { data: asg }] = await Promise.all([
     loadModules(sb, { status: ["published"] }), myProgress(sb, ctx.me.id),
     sb.from("trn_tracks").select("*").eq("status", "published").order("title"),
     sb.from("trn_track_items").select("track_id, module_id, required"),
+    sb.rpc("trn_assigned_to", { uid: ctx.me.id }),
+  ]);
+  const myAsg = ((asg ?? []) as { module_id: string | null; track_id: string | null; status: string }[]).filter((a) => a.status !== "completed");
+  const assignedIds = new Set([
+    ...myAsg.map((a) => a.module_id).filter(Boolean) as string[],
+    ...(tItems ?? []).filter((i) => myAsg.some((a) => a.track_id === i.track_id)).map((i) => i.module_id as string),
   ]);
   const tracks = ((tr ?? []) as TrackRow[]).filter((t) => !sp.area || t.areas.includes(sp.area));
   const trackInfo = (id: string) => {
@@ -31,8 +37,9 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
     if (sp.level && m.level !== sp.level) return false;
     const p = progress.get(m.id);
     if (sp.status === "not_started" && p) return false;
-    if (sp.status === "in_progress" && p?.status !== "in_progress") return false;
+    if (sp.status === "in_progress" && p?.status !== "in_progress" && p?.status !== "ready") return false;
     if (sp.status === "completed" && p?.status !== "completed") return false;
+    if (sp.status === "assigned" && !assignedIds.has(m.id)) return false;
     if (q && !`${m.title} ${m.summary ?? ""} ${m.tags.join(" ")}`.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -62,6 +69,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
             <option value="not_started">Not started</option>
             <option value="in_progress">In progress</option>
             <option value="completed">Completed</option>
+            <option value="assigned">Assigned to me</option>
           </select>
         )}
         <button type="submit" className={btnGhost}>Filter</button>

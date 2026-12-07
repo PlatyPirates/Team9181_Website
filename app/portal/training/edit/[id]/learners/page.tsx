@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { peopleNames, requireTrn } from "@/lib/training-server";
 import { MODULE_COLS, fmtMinutes, shortDate, type ModuleRow, type ProgressRow } from "@/lib/training";
-import { Empty, PageHead, ProgressChip, faint, muted } from "../../../_components/ui";
+import { Empty, PageHead, ProgressChip, btnGhost, faint, muted } from "../../../_components/ui";
 import { TrnNav } from "../../../_components/nav";
 
 export const metadata: Metadata = { title: "Learners · Training" };
@@ -27,7 +27,8 @@ export default async function Learners({ params }: { params: Promise<{ id: strin
   return (
     <main className="mx-auto max-w-[1000px] px-6 py-10">
       <Link href={`/portal/training/m/${m.slug}`} className="font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-accent)] no-underline">← {m.title}</Link>
-      <PageHead eyebrowText="TRN · Learners" title={m.title}>
+      <PageHead eyebrowText="TRN · Learners" title={m.title}
+        actions={<a href={`/portal/training/progress/export?module=${m.id}`} className={btnGhost}>Download CSV</a>}>
         {done} completed, {rows.length - done} in progress. You see learners in your areas and subteams.
       </PageHead>
       <TrnNav active="people" ctx={ctx} />

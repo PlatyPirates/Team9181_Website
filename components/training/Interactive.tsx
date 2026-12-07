@@ -190,6 +190,7 @@ function QuizBlock({ b, ctx }: { b: Extract<Block, { type: "quiz" }>; ctx: PlayC
           <p className="text-sm text-[color:var(--p-text-muted)]">
             {count} question{count === 1 ? "" : "s"}{graded ? ` · pass with ${b.pass_pct}%` : " · not graded"}
             {b.draw ? " · retries mix in new questions" : ""}
+            {graded && b.max_attempts ? ` · up to ${b.max_attempts} tr${b.max_attempts === 1 ? "y" : "ies"}` : ""}
           </p>
         </div>
         {st && (

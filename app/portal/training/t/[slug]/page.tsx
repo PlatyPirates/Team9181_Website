@@ -3,24 +3,31 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { loadModules, myProgress, requireTrn } from "@/lib/training-server";
-import { levelLabel, trackSteps, type TrackItem, type TrackRow } from "@/lib/training";
-import { AreaChip, DueChip, Flag, ProgressChip, btnGhost, muted } from "../../_components/ui";
+import { isPast, levelLabel, trackSteps, type BadgeRow, type TrackItem, type TrackRow } from "@/lib/training";
+import { renewTrack } from "../../actions";
+import { AreaChip, BadgeChip, DueChip, Flag, ProgressChip, btnCta, btnGhost, errorBox, hintBox, muted } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Track · Training" };
 
-export default async function TrackPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function TrackPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; renewing?: string }> }) {
   const { slug } = await params;
+  const sp = await searchParams;
   const ctx = await requireTrn(`/portal/training/t/${slug}`);
   const sb = await createClient();
   const { data: t } = await sb.from("trn_tracks").select("*").eq("slug", slug).maybeSingle();
   if (!t) notFound();
   const track = t as TrackRow;
-  const [{ data: items }, prog, { data: can }, { data: mine }] = await Promise.all([
+  const [{ data: items }, prog, { data: can }, { data: mine }, { data: badge }, { data: myBadge }] = await Promise.all([
     sb.from("trn_track_items").select("*").eq("track_id", track.id).order("position"),
     myProgress(sb, ctx.me.id),
     sb.rpc("trn_can_manage_track", { tr: track.id }),
     sb.rpc("trn_assigned_to", { uid: ctx.me.id }),
+    track.badge_id ? sb.from("trn_badges").select("*").eq("id", track.badge_id).maybeSingle() : Promise.resolve({ data: null }),
+    track.badge_id ? sb.from("trn_member_badges").select("expires_at, awarded_at").eq("badge_id", track.badge_id).eq("member_id", ctx.me.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const b = badge as BadgeRow | null;
+  const held = myBadge as { expires_at: string | null; awarded_at: string } | null;
+  const renewable = !!held?.expires_at && isPast(held.expires_at, 30);
   const list = (items ?? []) as TrackItem[];
   const mods = await loadModules(sb, { ids: list.map((i) => i.module_id), status: ["published"] });
   const byId = new Map(mods.map((m) => [m.id, m]));
@@ -42,6 +49,19 @@ export default async function TrackPage({ params }: { params: Promise<{ slug: st
         {track.status !== "published" && <Flag tone="warn">{track.status}</Flag>}
         {!!can && <Link href={`/portal/training/tracks/${track.id}`} className={btnGhost}>Edit track</Link>}
       </div>
+      {sp.error && <p className={`${errorBox} mt-3`}>{sp.error}</p>}
+      {sp.renewing && <p className={`${hintBox} mt-3`}>Renewal started: redo the required modules below and the badge renews when they&apos;re all done.</p>}
+      {b && (
+        <div className="portal-surface mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-3">
+          <BadgeChip badge={b} expiresAt={held?.expires_at} />
+          <span className={`text-sm ${muted}`}>
+            {held ? (renewable ? "Your badge needs renewing." : "You have this badge.") : `Finish the required modules to earn this badge${b.valid_days ? ` (valid ${b.valid_days} days)` : ""}.`}
+          </span>
+          {held && renewable && ctx.can("take") && (
+            <form action={renewTrack.bind(null, track.id)}><button type="submit" className={btnCta}>Renew</button></form>
+          )}
+        </div>
+      )}
       <div className="mt-3 h-[8px] max-w-md overflow-hidden rounded-full bg-[color:var(--p-border)]">
         <div className="h-full rounded-full bg-[#2f6b3a]" style={{ width: `${required.length ? Math.round((done / required.length) * 100) : 0}%` }} />
       </div>

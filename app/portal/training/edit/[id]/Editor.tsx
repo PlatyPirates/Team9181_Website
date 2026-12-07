@@ -6,9 +6,9 @@ import { createClient } from "@/utils/supabase/client";
 import { srcUrl, type UrlMap } from "@/components/training/Blocks";
 import Player from "../../m/[slug]/Player";
 import RichEditor from "./RichEditor";
-import { CheckEditor, QuizEditor, TaskEditor } from "./QuestionEditors";
+import { CheckEditor, EmbedEditor, QuizEditor, TaskEditor } from "./QuestionEditors";
 import {
-  BLOCK_TYPES, CALLOUT_TONES, CODE_LANGS, LEVELS, areaLabel, fmtSize, newBlock, newId, videoEmbed,
+  BLOCK_TYPES, BLOCK_WIDTHS, CALLOUT_TONES, FULL_ONLY, CODE_LANGS, LEVELS, areaLabel, fmtSize, newBlock, newId, videoEmbed,
   type Block, type BlockType, type Draft, type ImageSrc, type Meta, type Section,
 } from "@/lib/training";
 import { deleteModule, publishModule, requestReview, saveDraft, setModuleStatus, takeLock } from "../../actions";
@@ -123,8 +123,9 @@ function parseStart(s: string): number | null {
 }
 const fmtStart = (n: number | null) => (n == null ? "" : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`);
 
-function BlockEditor({ b, set, urls, upload, readOnly }: {
+function BlockEditor({ b, set, urls, upload, readOnly, modules, addUrl }: {
   b: Block; set: (patch: Partial<Block>) => void; urls: UrlMap; upload: Uploader; readOnly: boolean;
+  modules: { id: string; title: string }[]; addUrl: (path: string, url: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -254,21 +255,23 @@ function BlockEditor({ b, set, urls, upload, readOnly }: {
       return <CheckEditor b={b} set={set} readOnly={readOnly} />;
     case "task":
       return <TaskEditor b={b} set={set} readOnly={readOnly} />;
+    case "embed":
+      return <EmbedEditor b={b} set={set} readOnly={readOnly} modules={modules} urls={urls} addUrl={addUrl} />;
   }
 }
 
 function Inserter({ onPick, open, setOpen }: { onPick: (t: BlockType) => void; open: boolean; setOpen: (o: boolean) => void }) {
   return (
-    <div className="relative my-1 flex justify-center">
+    <div className="my-1 flex flex-col items-center">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="rounded-full border border-dashed border-[color:var(--p-border-strong)] px-3 py-0.5 text-xs text-[color:var(--p-text-muted)] hover:border-solid hover:text-[color:var(--p-accent)]">
         + Add block
       </button>
       {open && (
-        <div className="portal-surface absolute top-7 z-30 grid w-[min(520px,92vw)] grid-cols-2 gap-1 rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-2 shadow-xl sm:grid-cols-3">
+        <div className="portal-surface mt-2 grid w-full max-w-[520px] grid-cols-2 gap-1 rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-2 shadow-xl sm:grid-cols-3">
           {BLOCK_TYPES.map((t) => (
             <button key={t.type} type="button" onClick={() => { onPick(t.type); setOpen(false); }}
-              className="rounded-lg p-2 text-left hover:bg-[color:var(--p-hint-bg)]">
+              className="flex flex-col justify-start rounded-lg p-2 text-left hover:bg-[color:var(--p-hint-bg)]">
               <b className="block text-sm text-[color:var(--p-text)]">{t.label}</b>
               <span className="text-xs text-[color:var(--p-text-muted)]">{t.hint}</span>
             </button>
@@ -295,6 +298,7 @@ export default function Editor(p: EditorProps) {
   const [inserter, setInserter] = useState<string | null>(null);
   const [panel, setPanel] = useState<"none" | "publish" | "review">("none");
   const [note, setNote] = useState("");
+  const [tell, setTell] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(p.notice ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -383,7 +387,7 @@ export default function Editor(p: EditorProps) {
   const publish = async () => {
     setBusy(true); setMsg(null);
     const snapshot = latest.current;
-    const r = await publishModule(p.moduleId, snapshot, note);
+    const r = await publishModule(p.moduleId, snapshot, note, tell && p.hasPublished);
     setBusy(false);
     if (r.lockedBy) { setLockedBy(r.lockedBy); return; }
     if (r.error) { setError(r.error); return; }
@@ -457,6 +461,12 @@ export default function Editor(p: EditorProps) {
           <label className={label} htmlFor="pubnote">{panel === "publish" ? "What changed? (optional, shows in version history)" : "Note for the reviewer (optional)"}</label>
           <input id="pubnote" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={field}
             placeholder={panel === "publish" ? "e.g. Added the safety video" : "e.g. Ready for a look, the last section still needs pictures"} />
+          {panel === "publish" && p.hasPublished && (
+            <label className="flex items-center gap-2 text-sm text-[color:var(--p-text)]">
+              <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} />
+              Tell people who already finished it (email and push, with the note above)
+            </label>
+          )}
           {panel === "publish" && p.review && p.review.note && <p className="text-sm text-[color:var(--p-text-muted)]">Reviewer note from {p.review.by}: “{p.review.note}”</p>}
           <div className="flex gap-2">
             <button type="button" className={cta} disabled={busy} onClick={() => (panel === "publish" ? publish() : review(false))}>
@@ -484,10 +494,10 @@ export default function Editor(p: EditorProps) {
           {/* Sections */}
           <aside className={`${card} self-start p-3 lg:sticky lg:top-20`}>
             <div className={label}>Sections</div>
-            <ol className="grid gap-0.5">
+            <ol className="grid grid-cols-1 gap-0.5">
               {draft.sections.map((s, i) => (
-                <li key={s.id} className="group flex items-center gap-1">
-                  <button type="button" onClick={() => setSIdx(i)} aria-current={i === sIdx ? "step" : undefined}
+                <li key={s.id} className="group flex min-w-0 items-center gap-1">
+                  <button type="button" onClick={() => setSIdx(i)} aria-current={i === sIdx ? "step" : undefined} title={s.title}
                     className={`min-w-0 flex-1 truncate rounded px-2 py-1.5 text-left text-sm ${i === sIdx ? "bg-[color:var(--p-hint-bg)] font-semibold text-[color:var(--p-text)]" : "text-[color:var(--p-text-muted)] hover:bg-[color:var(--p-hint-bg)]"}`}>
                     {i + 1}. {s.title}
                   </button>
@@ -535,11 +545,18 @@ export default function Editor(p: EditorProps) {
                               className="cursor-grab select-none px-1 text-[color:var(--p-text-faint)]" title="Drag to move" aria-hidden>⋮⋮</span>
                           )}
                           <span className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[color:var(--p-accent)]">{BLOCK_TYPES.find((t) => t.type === b.type)?.label}</span>
+                          {readOnly && b.w && <span className="text-[0.65rem] text-[color:var(--p-text-faint)]">{b.w === "half" ? "Half width" : "One third"}</span>}
                         </span>
                         {!readOnly && (
                           <span className="flex flex-wrap items-center gap-1 opacity-70 group-hover:opacity-100">
                             <button type="button" className={small} disabled={i === 0} onClick={() => setBlocks((bs) => move(bs, i, i - 1))} aria-label="Move up">↑</button>
                             <button type="button" className={small} disabled={i === section.blocks.length - 1} onClick={() => setBlocks((bs) => move(bs, i, i + 1))} aria-label="Move down">↓</button>
+                            {!FULL_ONLY.includes(b.type) && (
+                              <select className={`${small} max-w-[120px]`} value={b.w ?? ""} aria-label="Width" title="Width on wide screens (phones always stack)"
+                                onChange={(e) => patchBlock(b.id, { w: (e.target.value || undefined) as Block["w"] })}>
+                                {BLOCK_WIDTHS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                            )}
                             <button type="button" className={small} onClick={() => setBlocks((bs) => { const n = bs.slice(); n.splice(i + 1, 0, { ...structuredClone(b), id: newId() }); return n; })}>Duplicate</button>
                             {draft.sections.length > 1 && (
                               <select className={`${small} max-w-[130px]`} value="" aria-label="Move to section"
@@ -552,7 +569,7 @@ export default function Editor(p: EditorProps) {
                           </span>
                         )}
                       </div>
-                      <BlockEditor b={b} readOnly={readOnly} urls={urls} upload={upload} set={(patch) => patchBlock(b.id, patch)} />
+                      <BlockEditor b={b} readOnly={readOnly} urls={urls} upload={upload} modules={p.prereqOptions} addUrl={addUrl} set={(patch) => patchBlock(b.id, patch)} />
                     </div>
                     {!readOnly && <Inserter open={inserter === b.id} setOpen={(o) => setInserter(o ? b.id : null)} onPick={(t) => insertBlock(i + 1, t)} />}
                   </div>

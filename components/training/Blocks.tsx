@@ -106,9 +106,33 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
     case "check":
     case "task":
       return <Interactive b={b} />;
+    case "embed": {
+      const r = b.resolved;
+      if (!r) return b.module_id ? <p className="mt-4 text-sm text-[color:var(--p-text-faint)]">A shared section that isn&apos;t available any more.</p> : null;
+      return (
+        <section className="mt-5 rounded-xl border border-dashed border-[color:var(--p-border-strong)] p-4">
+          <div className="font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[color:var(--p-accent)]">
+            From <a href={`/portal/training/m/${r.module_slug}`} className="underline">{r.module_title}</a>{r.section_title ? ` · ${r.section_title}` : ""}
+          </div>
+          <SectionBody blocks={r.blocks} urls={urls} />
+        </section>
+      );
+    }
   }
 }
 
+const SPAN: Record<string, string> = { half: "sm:col-span-3", third: "sm:col-span-2" };
+
+/** Blocks laid out on a 6-column row so half (3) and third (2) width blocks sit side by side; phones stack. */
 export function SectionBody({ blocks, urls }: { blocks: Block[]; urls: UrlMap }) {
-  return <div className="min-w-0">{blocks.map((b) => <BlockView key={b.id} b={b} urls={urls} />)}</div>;
+  if (!blocks.some((b) => b.w)) return <div className="min-w-0">{blocks.map((b) => <BlockView key={b.id} b={b} urls={urls} />)}</div>;
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-6">
+      {blocks.map((b) => (
+        <div key={b.id} className={`min-w-0 ${(b.w && SPAN[b.w]) || "sm:col-span-6"}`}>
+          <BlockView b={b} urls={urls} />
+        </div>
+      ))}
+    </div>
+  );
 }

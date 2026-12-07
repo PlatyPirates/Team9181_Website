@@ -2,13 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { markStaleLinksDirty, syncDirtyLinks } from "@/lib/calendar/google-sync";
 import { sendDueReminders } from "@/lib/calendar/reminders";
-import { sendDueNotices } from "@/lib/training-notify";
+import { sendBadgeNotices, sendDueNotices } from "@/lib/training-notify";
 
 // Called every 10 minutes by Supabase pg_cron + pg_net (or Vercel Cron) with
 // "Authorization: Bearer <CALENDAR_CRON_SECRET>". Retries Google pushes,
 // rolls new dates into each member's Google window, and sends fallback
-// email / ntfy reminders. Also sends Training due-soon / overdue alerts
-// (once a day, late afternoon Chicago time).
+// email / ntfy reminders. Also sends Training alerts: badges earned (every run),
+// due-soon / overdue and the assigner digest (once a day, late afternoon Chicago time).
 
 export const maxDuration = 60;
 
@@ -38,7 +38,7 @@ async function run(req: NextRequest) {
   } catch (e) {
     result.googleError = e instanceof Error ? e.message : String(e);
   }
-  result.training = await sendDueNotices();
+  result.training = { due: await sendDueNotices(), badges: await sendBadgeNotices() };
   result.ms = Date.now() - started;
   return NextResponse.json(result);
 }

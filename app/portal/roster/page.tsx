@@ -7,13 +7,16 @@ import { CARD_COLS, displayName, gradeFor, type CardRow } from "@/lib/profile";
 import { shownPhotoPath, signPhotos } from "@/lib/profile-server";
 import Avatar from "@/components/profile/Avatar";
 import TeamStatsTiles from "./_components/TeamStatsTiles";
+import { memberBadges } from "@/lib/training-server";
+import { badgeEmoji, isPast, type BadgeRow } from "@/lib/training";
 
 export const metadata: Metadata = { title: "Crew Roster" };
 
 const ROLE_ORDER: Record<string, number> = { lead: 0, mentor: 1, student: 2, parent: 3 };
 
-export default async function RosterPage() {
+export default async function RosterPage({ searchParams }: { searchParams: Promise<{ badge?: string }> }) {
   const me = await requireMember("/portal/roster");
+  const badge = (await searchParams).badge ?? "";
   return (
     <main className="mx-auto max-w-[1200px] px-6 py-10">
       <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">PORTAL</span>
@@ -29,14 +32,16 @@ export default async function RosterPage() {
       )}
       <div className={me.role === "lead" ? "mt-10" : "mt-8"}>
         <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading the crew…</p>}>
-          <RosterList />
+          <RosterList badge={/^[0-9a-f-]{36}$/i.test(badge) ? badge : ""} />
         </Suspense>
       </div>
     </main>
   );
 }
 
-async function RosterList() {
+type Held = { badge: BadgeRow; expires_at: string | null };
+
+async function RosterList({ badge }: { badge: string }) {
   const sb = await createClient();
   const [{ data, error }, { data: links }] = await Promise.all([
     sb.from("profiles").select(CARD_COLS + ", email").eq("status", "active").order("full_name", { ascending: true }),
@@ -60,6 +65,13 @@ async function RosterList() {
       </p>
     );
   }
+  // Training badges (current ones only), and the "who has this badge" filter.
+  const held = await memberBadges(sb, rows.map((r) => r.id)).catch(() => []);
+  const live = held.filter((h) => !isPast(h.expires_at));
+  const badgesOf = new Map<string, Held[]>();
+  for (const h of live) badgesOf.set(h.member_id, [...(badgesOf.get(h.member_id) ?? []), h]);
+  const allBadges = Array.from(new Map(held.map((h) => [h.badge_id, h.badge])).values()).sort((a, b) => a.name.localeCompare(b.name));
+  const filterBadge = allBadges.find((b) => b.id === badge);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const childrenOf = new Map<string, string[]>();
   for (const l of (links ?? []) as { parent_id: string; student_id: string }[]) {
@@ -68,18 +80,31 @@ async function RosterList() {
     childrenOf.set(l.parent_id, [...(childrenOf.get(l.parent_id) ?? []), displayName(s)]);
   }
   const signed = await signPhotos(rows.map((r) => shownPhotoPath(r) ?? ""));
-  const crew = rows.filter((r) => r.role !== "parent");
+  const crew = rows.filter((r) => r.role !== "parent" && (!filterBadge || (badgesOf.get(r.id) ?? []).some((h) => h.badge.id === filterBadge.id)));
   const parents = rows.filter((r) => r.role === "parent");
 
   return (
     <>
+      {allBadges.length > 0 && (
+        <form className="mb-5 flex flex-wrap items-center gap-2 text-sm text-[color:var(--p-text-muted)]" role="search">
+          <label htmlFor="badge-filter">Who has the badge</label>
+          <select id="badge-filter" name="badge" defaultValue={filterBadge?.id ?? ""}
+            className="portal-surface rounded border border-[color:var(--p-border)] bg-[color:var(--p-input-bg)] px-2 py-1.5 text-[color:var(--p-text)]">
+            <option value="">Anyone (no filter)</option>
+            {allBadges.map((b) => <option key={b.id} value={b.id}>{badgeEmoji(b.icon)} {b.name}</option>)}
+          </select>
+          <button type="submit" className="rounded border border-[color:var(--p-border-strong)] px-3 py-1.5 text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]">Filter</button>
+          {filterBadge && <Link href="/portal/roster" className="underline">Clear</Link>}
+          {filterBadge && <span>{crew.length} {crew.length === 1 ? "person" : "people"} with a current {filterBadge.name} badge</span>}
+        </form>
+      )}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         {crew.map((m) => (
-          <MemberCard key={m.id} m={m} photoUrl={signed[shownPhotoPath(m) ?? ""] ?? null} parentOf={childrenOf.get(m.id)} />
+          <MemberCard key={m.id} m={m} photoUrl={signed[shownPhotoPath(m) ?? ""] ?? null} parentOf={childrenOf.get(m.id)} badges={badgesOf.get(m.id)} />
         ))}
       </div>
 
-      {parents.length ? (
+      {parents.length && !filterBadge ? (
         <details className="group mt-10">
           <summary className="flex cursor-pointer list-none items-center gap-3">
             <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
@@ -100,7 +125,7 @@ async function RosterList() {
   );
 }
 
-function MemberCard({ m, photoUrl, parentOf }: { m: CardRow & { email: string }; photoUrl: string | null; parentOf?: string[] }) {
+function MemberCard({ m, photoUrl, parentOf, badges }: { m: CardRow & { email: string }; photoUrl: string | null; parentOf?: string[]; badges?: Held[] }) {
   const grade = m.role === "student" ? gradeFor(m.grad_year) : null;
   return (
     <Link
@@ -113,6 +138,16 @@ function MemberCard({ m, photoUrl, parentOf }: { m: CardRow & { email: string };
           <div className="min-w-0">
             <h3 className="truncate font-display text-lg font-extrabold text-[color:var(--p-text)] group-hover:underline">{m.full_name || m.username}</h3>
             <div className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">@{m.username}</div>
+            {badges?.length ? (
+              <div className="mt-1 flex flex-wrap gap-1" aria-label="Training badges">
+                {badges.map((h) => (
+                  <span key={h.badge.id} title={h.badge.name} className="grid size-6 place-items-center rounded-full text-[0.75rem]"
+                    style={{ background: `${h.badge.color}26`, boxShadow: `inset 0 0 0 2px ${h.badge.color}` }}>
+                    <span aria-hidden>{badgeEmoji(h.badge.icon)}</span><span className="sr-only">{h.badge.name}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           <span className="shrink-0 rounded-full bg-[color:var(--p-chip-bg)] px-2 py-0.5 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-chip-text)]">
             {roleLabel(m)}

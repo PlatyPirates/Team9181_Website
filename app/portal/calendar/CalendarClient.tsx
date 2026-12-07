@@ -87,6 +87,28 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
     [hidden, myGroups, viewerIds, toFc],
   );
 
+  // The member's own training due dates (Training app), as all-day items.
+  const trainingDue = useCallback(
+    (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void) => {
+      const q = new URLSearchParams({ start: info.startStr.slice(0, 10), end: info.endStr.slice(0, 10) });
+      fetch(`/api/training/due?${q}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { items: [] }))
+        .then((json: { items?: { id: string; title: string; date: string; url: string; overdue: boolean }[] }) => {
+          ok((json.items ?? []).map((t) => {
+            const color = t.overdue ? "#b91c1c" : "#b45309";
+            return {
+              id: `trn-${t.id}`, title: t.title, start: t.date, allDay: true,
+              backgroundColor: color, borderColor: color, textColor: "#ffffff",
+              classNames: ["cal-training"], extendedProps: { kind: "training", url: t.url, color },
+            };
+          }));
+        })
+        .catch(() => ok([]));
+    },
+    [],
+  );
+  const sources = useMemo(() => [{ events }, { events: trainingDue }], [events, trainingDue]);
+
   const refresh = () => calRef.current?.getApi().refetchEvents();
 
   const toggleGroup = (id: string) => {
@@ -122,6 +144,10 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
   };
 
   const onEventClick = (arg: EventClickArg) => {
+    if ((arg.event.extendedProps as { kind?: string }).kind === "training") {
+      window.location.assign((arg.event.extendedProps as { url: string }).url);
+      return;
+    }
     const e = arg.event.extendedProps as GridEvent;
     setPanel({ eventId: e.eventId, occurrence: e.occurrence });
   };
@@ -215,7 +241,7 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
           eventDisplay="block"
           eventContent={CalendarEventBox}
           nowIndicator
-          events={events}
+          eventSources={sources}
           eventClick={onEventClick}
           dateClick={onDateClick}
           eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }}

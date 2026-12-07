@@ -55,6 +55,23 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
   await Promise.allSettled(jobs);
 }
 
+/** Linked parents who opted in to training copies (notification_prefs.trn_parent). */
+async function parentsOf(studentIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!studentIds.length) return out;
+  const admin = createAdminClient();
+  const { data: links } = await admin.from("guardian_links").select("parent_id, student_id").in("student_id", studentIds);
+  const parentIds = Array.from(new Set((links ?? []).map((l) => l.parent_id as string)));
+  if (!parentIds.length) return out;
+  const { data: prefs } = await admin.from("notification_prefs").select("user_id").in("user_id", parentIds).eq("trn_parent", true);
+  const yes = new Set((prefs ?? []).map((p) => p.user_id as string));
+  for (const l of links ?? []) {
+    if (!yes.has(l.parent_id as string)) continue;
+    out.set(l.parent_id as string, [...(out.get(l.parent_id as string) ?? []), l.student_id as string]);
+  }
+  return out;
+}
+
 const ids = (data: unknown, key: string) =>
   ((data ?? []) as unknown[]).map((x) => (typeof x === "string" ? x : (x as Record<string, string>)[key])).filter(Boolean) as string[];
 
@@ -147,6 +164,17 @@ export async function notifyAssigned(assignmentId: string) {
       message: [`From ${who}.`, due && `Due ${due}.`, a.note && String(a.note)].filter(Boolean).join("\n"),
       path: t.path,
     });
+    // Copies to parents who asked for them (one email per parent).
+    const parents = await parentsOf(list);
+    if (parents.size) {
+      const { data: kids } = await admin.from("profiles").select("id, full_name, username").in("id", Array.from(new Set(Array.from(parents.values()).flat())));
+      const kidName = new Map((kids ?? []).map((k) => [k.id as string, ((k.full_name as string) || (k.username as string))]));
+      await Promise.allSettled(Array.from(parents.entries()).map(([parent, studs]) => deliver([parent], {
+        title: `${studs.map((x) => kidName.get(x) ?? "Your student").join(" and ")} got new training: ${t.title}`,
+        message: [due && `Due ${due}.`, a.note && String(a.note)].filter(Boolean).join("\n") || t.title,
+        path: "/portal/training/progress",
+      }, { push: false })));
+    }
   } catch (e) {
     console.error("[training] notifyAssigned failed", e);
   }
@@ -158,6 +186,7 @@ export async function sendDueNotices(): Promise<number> {
     const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Chicago" }).format(new Date()));
     if (hour < 16 || hour >= 21) return 0;
     const admin = createAdminClient();
+    await sendAssignerDigests().catch((e) => console.error("[training] digests failed", e));
     const { data } = await admin.rpc("trn_take_due_notices");
     const rows = (data ?? []) as { member_id: string; assignment_id: string; kind: "due_soon" | "overdue"; due_on: string }[];
     if (!rows.length) return 0;
@@ -177,5 +206,68 @@ export async function sendDueNotices(): Promise<number> {
   } catch (e) {
     console.error("[training] sendDueNotices failed", e);
     return 0;
+  }
+}
+
+/** Badge alerts (new awards and renewals) to the member and opted-in parents. Runs from the cron every 10 minutes. */
+export async function sendBadgeNotices(): Promise<number> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin.rpc("trn_take_badge_notices");
+    const rows = (data ?? []) as { member_id: string; badge_id: string; name: string; expires_at: string | null }[];
+    if (!rows.length) return 0;
+    const parents = await parentsOf(Array.from(new Set(rows.map((r) => r.member_id))));
+    const valid = (r: { expires_at: string | null }) =>
+      r.expires_at ? `Valid until ${new Date(r.expires_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" })}.` : "";
+    await Promise.allSettled(rows.map(async (r) => {
+      await deliver([r.member_id], { title: `Badge earned: ${r.name} 🎉`, message: ["Nice work!", valid(r)].filter(Boolean).join(" "), path: "/portal/training" });
+      const ps = Array.from(parents.entries()).filter(([, kids]) => kids.includes(r.member_id)).map(([p]) => p);
+      if (ps.length) {
+        const who = await nameOf(r.member_id);
+        await deliver(ps, { title: `${who} earned the ${r.name} badge`, message: valid(r) || r.name, path: "/portal/training/progress" }, { push: false });
+      }
+    }));
+    return rows.length;
+  } catch (e) {
+    console.error("[training] sendBadgeNotices failed", e);
+    return 0;
+  }
+}
+
+/** One overdue digest a day for people who assigned training (afternoon window, from the cron). */
+async function sendAssignerDigests() {
+  const admin = createAdminClient();
+  const { data } = await admin.rpc("trn_take_assigner_digests");
+  const rows = (data ?? []) as { assigner: string; assignment_id: string; overdue: number }[];
+  if (!rows.length) return 0;
+  const { data: as } = await admin.from("trn_assignments").select("id, module_id, track_id").in("id", Array.from(new Set(rows.map((r) => r.assignment_id))));
+  const title = new Map<string, string>();
+  for (const a of as ?? []) title.set(a.id as string, (await targetOf(a as { module_id: string | null; track_id: string | null }))?.title ?? "Training");
+  const by = new Map<string, typeof rows>();
+  for (const r of rows) by.set(r.assigner, [...(by.get(r.assigner) ?? []), r]);
+  await Promise.allSettled(Array.from(by.entries()).map(([assigner, list]) => {
+    const total = list.reduce((n, r) => n + r.overdue, 0);
+    return deliver([assigner], {
+      title: `Training overdue: ${total} ${total === 1 ? "person" : "people"}`,
+      message: list.map((r) => `${title.get(r.assignment_id)}: ${r.overdue} overdue`).join("\n"),
+      path: "/portal/training/assign",
+    }, { push: false });
+  }));
+  return by.size;
+}
+
+/** An author published a change and ticked "Tell people who finished it". */
+export async function notifyUpdated(moduleId: string, note: string) {
+  try {
+    const admin = createAdminClient();
+    const [m, { data }] = await Promise.all([moduleOf(moduleId), admin.rpc("trn_finishers", { mod: moduleId })]);
+    if (!m) return;
+    await deliver(ids(data, "trn_finishers"), {
+      title: `Updated: ${m.title}`,
+      message: note ? `What changed: ${note}` : "A module you finished has new content. Have a look at what's new.",
+      path: `/portal/training/m/${m.slug}`,
+    });
+  } catch (e) {
+    console.error("[training] notifyUpdated failed", e);
   }
 }

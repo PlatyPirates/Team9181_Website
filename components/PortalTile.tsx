@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { PortalApp } from "@/lib/portal-apps";
 import PortalIcon from "./PortalIcon";
 
-export default function PortalTile({ app, locked = false }: { app: PortalApp; locked?: boolean }) {
+export default function PortalTile({ app, locked = false, note }: { app: PortalApp; locked?: boolean; note?: string | null }) {
   return (
     <Link
       href={locked ? "/portal/profile?setup=1" : app.href}
@@ -18,6 +18,7 @@ export default function PortalTile({ app, locked = false }: { app: PortalApp; lo
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:gap-2 sm:p-5">
         <h3 className="font-display text-base leading-tight font-extrabold sm:text-xl text-[color:var(--p-text)]">{app.title}</h3>
         <p className="line-clamp-3 flex-1 text-xs text-[color:var(--p-text-muted)] sm:line-clamp-none sm:text-sm">{app.description}</p>
+        {note && !locked && <p className="rounded bg-[color:var(--p-hint-bg)] px-2 py-1 text-xs font-semibold text-[color:var(--p-text)]">{note}</p>}
         <span className="font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] sm:text-xs sm:tracking-[0.14em] group-hover:text-[color:var(--p-accent-strong)]">
           {locked ? (
             <>Locked<span className="hidden sm:inline"> · finish your profile</span></>

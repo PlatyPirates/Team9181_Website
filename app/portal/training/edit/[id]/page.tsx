@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { editRights, peopleNames, requireTrn, signPaths, writableAreas } from "@/lib/training-server";
+import { editRights, peopleNames, requireTrn, resolveEmbeds, signPaths, writableAreas } from "@/lib/training-server";
 import { AREAS, MODULE_COLS, cleanDraft, uploadPaths, type ModuleRow } from "@/lib/training";
 import Editor from "./Editor";
 
@@ -27,6 +27,7 @@ export default async function EditPage({ params, searchParams }: { params: Promi
     sb.from("trn_modules").select("id, title").eq("status", "published").neq("id", id).order("title"),
   ]);
   const draft = cleanDraft(d?.draft, id);
+  await resolveEmbeds(sb, draft.sections);
   const urls = await signPaths(sb, uploadPaths(draft.sections, draft.meta.cover));
   const names = await peopleNames(sb, [m.review_requested_by]);
 

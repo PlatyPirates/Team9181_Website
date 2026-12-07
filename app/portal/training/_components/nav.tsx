@@ -5,7 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
 import { canSeeOthers, canWrite, type TrnContext } from "@/lib/training";
 
-export type TrnTab = "home" | "catalog" | "mine" | "manage" | "tracks" | "signoff" | "assign" | "people" | "areas" | "permissions" | "settings";
+export type TrnTab = "home" | "catalog" | "mine" | "manage" | "tracks" | "signoff" | "assign" | "people" | "badges" | "areas" | "permissions" | "settings";
 
 export async function TrnNav({ active, ctx, review }: { active: TrnTab; ctx: TrnContext; review?: number }) {
   let waiting = 0;
@@ -22,6 +22,7 @@ export async function TrnNav({ active, ctx, review }: { active: TrnTab; ctx: Trn
     { key: "signoff", href: "/portal/training/signoff", label: "Sign-off", show: ctx.can("signoff"), badge: waiting },
     { key: "assign", href: "/portal/training/assign", label: "Assign", show: ctx.can("assign") },
     { key: "people", href: "/portal/training/progress", label: ctx.can("progress") ? "Progress" : "My students", show: canSeeOthers(ctx) },
+    { key: "badges", href: "/portal/training/badges", label: "Badges", show: ctx.can("badges"), admin: true },
     { key: "areas", href: "/portal/training/admin/areas", label: "Areas", show: ctx.can("manage_areas"), admin: true },
     { key: "permissions", href: "/portal/training/admin", label: "Permissions", show: ctx.can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/training/admin/settings", label: "Settings", show: ctx.can("settings"), admin: true },

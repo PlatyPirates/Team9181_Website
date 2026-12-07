@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { canSeeOthers, canWrite, loadModules, myProgress, requireTrn } from "@/lib/training-server";
+import { canSeeOthers, canWrite, loadModules, memberBadges, myProgress, requireTrn } from "@/lib/training-server";
 import { shortDate, type TrackRow } from "@/lib/training";
 import AlertsToggle from "./AlertsToggle";
 import { coverUrls, sectionCounts } from "./_components/data";
-import { DueChip, Empty, Flag, ModuleCard, PageHead, btnCta, btnGhost, muted, panel, sectionTitle } from "./_components/ui";
+import { BadgeChip, DueChip, Empty, Flag, ModuleCard, PageHead, btnCta, btnGhost, muted, panel, sectionTitle } from "./_components/ui";
 import { TrnNav } from "./_components/nav";
 
 export const metadata: Metadata = { title: "Training" };
@@ -15,10 +15,11 @@ export default async function TrainingHome() {
   const ctx = await requireTrn("/portal/training");
   if (!ctx.can("take")) redirect(canSeeOthers(ctx) ? "/portal/training/progress" : canWrite(ctx) ? "/portal/training/manage" : "/portal/training/catalog");
   const sb = await createClient();
-  const [mods, progress, { data: asg }, { data: prefs }] = await Promise.all([
+  const [mods, progress, { data: asg }, { data: prefs }, badges] = await Promise.all([
     loadModules(sb, { status: ["published"] }), myProgress(sb, ctx.me.id),
     sb.rpc("trn_assigned_to", { uid: ctx.me.id }),
     sb.from("notification_prefs").select("trn_email, trn_push, ntfy_enabled, ntfy_topic").eq("user_id", ctx.me.id).maybeSingle(),
+    memberBadges(sb, [ctx.me.id]),
   ]);
   const assigned = ((asg ?? []) as { assignment_id: string; module_id: string | null; track_id: string | null; priority: string; due_on: string | null; note: string | null; status: string }[])
     .filter((a) => a.status !== "completed")
@@ -86,6 +87,15 @@ export default async function TrainingHome() {
               );
             })}
           </ul>
+        </section>
+      )}
+
+      {badges.length > 0 && (
+        <section className="mt-6">
+          <h2 className={sectionTitle}>My badges</h2>
+          <div className="mt-3 flex flex-wrap gap-4">
+            {badges.map((b) => <BadgeChip key={b.badge_id} badge={b.badge} expiresAt={b.expires_at} />)}
+          </div>
         </section>
       )}
 

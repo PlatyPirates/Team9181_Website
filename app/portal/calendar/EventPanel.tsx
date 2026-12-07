@@ -9,6 +9,7 @@ import { describeRecurrence, parseRRule } from "@/lib/calendar/recurrence";
 import { formatRange } from "@/lib/calendar/time";
 import { addComment, deleteEvent, removeComment, setRsvp } from "./actions";
 import type { FormTarget } from "./EventForm";
+import EventTraining from "./EventTraining";
 import { btnGhost, btnSmall, chip, errorBox, inputBase, inputCls, labelCls, muted } from "./styles";
 
 interface Detail {
@@ -179,6 +180,7 @@ export default function EventPanel({
                   <dd className="whitespace-pre-line text-[color:var(--p-text)]">{description}</dd>
                 </div>
               )}
+              <EventTraining eventId={eventId} />
               {notes && (
                 <div>
                   <dt className={labelCls}>Notes</dt>

@@ -10,11 +10,12 @@ const small = "rounded border border-[color:var(--p-border-strong)] bg-[color:va
 const card = "portal-surface mt-6 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4";
 const cta = "rounded border-2 border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] px-4 py-2 text-sm font-bold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)] disabled:opacity-60";
 
-export default function TrackEditor({ track, items: items0, modules, areaOptions, readOnly }: {
+export default function TrackEditor({ track, items: items0, modules, areaOptions, readOnly, badges }: {
   track: TrackRow; items: TrackItem[]; modules: { id: string; title: string; areas: string[] }[];
+  badges: { id: string; name: string; emoji: string }[];
   areaOptions: { value: string; label: string }[]; readOnly: boolean;
 }) {
-  const [t, setT] = useState({ title: track.title, summary: track.summary ?? "", slug: track.slug, areas: track.areas, sequential: track.sequential, status: track.status });
+  const [t, setT] = useState({ title: track.title, summary: track.summary ?? "", slug: track.slug, areas: track.areas, sequential: track.sequential, status: track.status, badge_id: track.badge_id ?? null });
   const [items, setItems] = useState(items0.map((i) => ({ module_id: i.module_id, required: i.required })));
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,6 +56,12 @@ export default function TrackEditor({ track, items: items0, modules, areaOptions
                 </label>
               ))}
             </div></div>
+          <label className="sm:col-span-2"><span className={lab}>Badge for finishing it (optional)</span>
+            <select value={t.badge_id ?? ""} onChange={(e) => setT({ ...t, badge_id: e.target.value || null })} className={field}>
+              <option value="">No badge</option>
+              {badges.map((b) => <option key={b.id} value={b.id}>{b.emoji} {b.name}</option>)}
+            </select>
+            <span className="text-xs text-[color:var(--p-text-faint)]">Awarded when every Required module is completed, including to people who already finished.</span></label>
           <label className="flex items-center gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
             <input type="checkbox" checked={t.sequential} onChange={(e) => setT({ ...t, sequential: e.target.checked })} />
             Step by step: each module opens once the required modules before it are completed

@@ -2,18 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { loadModules, myProgress, peopleNames, publishedContent, requireTrn, type ClaimRow } from "@/lib/training-server";
+import { loadModules, memberBadges, myProgress, peopleNames, publishedContent, requireTrn, type ClaimRow } from "@/lib/training-server";
 import { fmtMinutes, shortDate } from "@/lib/training";
 import { sectionCounts } from "../../_components/data";
-import { AreaChip, DueChip, Empty, Flag, PageHead, ProgressChip, faint, muted, panel, sectionTitle } from "../../_components/ui";
+import { AreaChip, BadgeChip, DueChip, Empty, Flag, PageHead, ProgressChip, faint, muted, panel, sectionTitle } from "../../_components/ui";
 import { TrnNav } from "../../_components/nav";
 import SignNow from "./SignNow";
+import ResetQuiz from "./ResetQuiz";
 
 export const metadata: Metadata = { title: "Progress · Training" };
 
 type WorkItem =
   | { kind: "task"; id: string; title: string; claim: ClaimRow | undefined }
-  | { kind: "quiz"; id: string; title: string; pass: number; res: { score: number; passed: boolean; tries: number } | undefined };
+  | { kind: "quiz"; id: string; title: string; pass: number; max: number | null; res: { score: number; passed: boolean; tries: number } | undefined };
 
 export default async function PersonProgress({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
@@ -65,11 +66,12 @@ export default async function PersonProgress({ params }: { params: Promise<{ id:
     if (!m || !c) return [];
     const items = c.content.sections.flatMap((s) => s.blocks).flatMap((b): WorkItem[] =>
       b.type === "task" ? [{ kind: "task" as const, id: b.id, title: b.title || "Hands-on task", claim: latest.get(`${mid}:${b.id}`) }]
-      : b.type === "quiz" && b.mode === "graded" ? [{ kind: "quiz" as const, id: b.id, title: b.title || "Quiz", pass: b.pass_pct, res: best.get(`${mid}:${b.id}`) }]
+      : b.type === "quiz" && b.mode === "graded" ? [{ kind: "quiz" as const, id: b.id, title: b.title || "Quiz", pass: b.pass_pct, max: b.max_attempts ?? null, res: best.get(`${mid}:${b.id}`) }]
       : []);
     return items.length ? [{ m, items }] : [];
   });
   const canSign = new Set(signable);
+  const badges = await memberBadges(sb, [id]);
 
   const list = (items: typeof rows) => (
     <div className="portal-surface mt-3 overflow-x-auto rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
@@ -105,6 +107,12 @@ export default async function PersonProgress({ params }: { params: Promise<{ id:
         <div className={panel}><div className={`text-xs ${muted}`}>In progress</div><div className="font-display text-3xl font-bold text-[color:var(--p-text)]">{going.length}</div></div>
         <div className={panel}><div className={`text-xs ${muted}`}>Time spent</div><div className="font-display text-3xl font-bold text-[color:var(--p-text)]">{Math.round(secs / 60)} min</div></div>
       </div>
+      {badges.length > 0 && (
+        <section className="mt-8">
+          <h2 className={sectionTitle}>Badges</h2>
+          <div className="mt-3 flex flex-wrap gap-4">{badges.map((b) => <BadgeChip key={b.badge_id} badge={b.badge} expiresAt={b.expires_at} />)}</div>
+        </section>
+      )}
       {assigned.length > 0 && (
         <section className="mt-8">
           <h2 className={sectionTitle}>Assigned</h2>
@@ -138,7 +146,10 @@ export default async function PersonProgress({ params }: { params: Promise<{ id:
                       <span className={muted}>{it.kind === "quiz" ? "Quiz" : "Task"}:</span>
                       <span className="text-[color:var(--p-text)]">{it.title}</span>
                       {it.kind === "quiz" ? (
-                        it.res ? <Flag tone={it.res.passed ? "info" : "warn"}>{it.res.passed ? "Passed" : "Not passed"} · best {Math.round(it.res.score)}% · {it.res.tries} tr{it.res.tries === 1 ? "y" : "ies"}</Flag>
+                        it.res ? <>
+                          <Flag tone={it.res.passed ? "info" : "warn"}>{it.res.passed ? "Passed" : "Not passed"} · best {Math.round(it.res.score)}% · {it.res.tries} tr{it.res.tries === 1 ? "y" : "ies"}</Flag>
+                          {!it.res.passed && it.max && canSign.has(m.id) && <ResetQuiz learnerId={id} moduleId={m.id} blockId={it.id} />}
+                        </>
                           : <Flag tone="info">Not taken</Flag>
                       ) : it.claim?.status === "approved" ? (
                         <Flag tone="info">Signed off{it.claim.decided_by && deciders[it.claim.decided_by] ? ` by ${deciders[it.claim.decided_by]}` : ""} {shortDate(it.claim.decided_at)}</Flag>

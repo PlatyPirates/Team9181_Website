@@ -1,6 +1,9 @@
 "use client";
-// Editors for quiz, check-for-understanding and hands-on task blocks.
+// Editors for quiz, check-for-understanding, hands-on task and shared-section blocks.
+import { useEffect, useState } from "react";
 import RichEditor from "./RichEditor";
+import { BlockView, type UrlMap } from "@/components/training/Blocks";
+import { loadEmbed } from "../../actions";
 import { EVIDENCE_MODES, QUESTION_KINDS, newId, newQuestion, type Block, type EvidenceMode, type Question, type QuestionKind } from "@/lib/training";
 
 const base = "rounded border border-[color:var(--p-border)] bg-[color:var(--p-input-bg)] px-2 py-1.5 text-sm text-[color:var(--p-text)] placeholder:text-[color:var(--p-text-faint)]";
@@ -127,6 +130,16 @@ export function QuizEditor({ b, set, readOnly }: { b: Extract<Block, { type: "qu
           </select>
           question{b.draw === 1 ? "" : "s"} each try
         </label>
+        {b.mode === "graded" && (
+          <label className="flex items-center gap-1 whitespace-nowrap">
+            Tries
+            <select value={b.max_attempts ?? 0} disabled={readOnly} className={base}
+              onChange={(e) => set({ max_attempts: Number(e.target.value) || null } as Partial<Block>)}>
+              <option value={0}>unlimited</option>
+              {[1, 2, 3, 4, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={b.shuffle} disabled={readOnly} onChange={(e) => set({ shuffle: e.target.checked } as Partial<Block>)} /> Shuffle order
         </label>
@@ -179,6 +192,51 @@ export function TaskEditor({ b, set, readOnly }: { b: Extract<Block, { type: "ta
         ))}
       </div>
       <p className="text-xs text-[color:var(--p-text-faint)]">The module completes only after a mentor (or Captain with Sign off) confirms this task.</p>
+    </div>
+  );
+}
+
+export function EmbedEditor({ b, set, readOnly, modules, urls, addUrl }: {
+  b: Extract<Block, { type: "embed" }>; set: SetFn; readOnly: boolean;
+  modules: { id: string; title: string }[]; urls: UrlMap; addUrl: (path: string, url: string) => void;
+}) {
+  const [sections, setSections] = useState<{ id: string; title: string }[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!b.module_id) return;
+    let alive = true;
+    void loadEmbed(b.module_id).then((r) => { if (alive) { setSections(r.sections ?? []); setErr(r.error ?? null); } });
+    return () => { alive = false; };
+  }, [b.module_id]);
+  const pickSection = async (sectionId: string) => {
+    set({ section_id: sectionId, resolved: null } as Partial<Block>);
+    if (!sectionId) return;
+    const r = await loadEmbed(b.module_id, sectionId);
+    if (r.error) return setErr(r.error);
+    for (const [k, v] of Object.entries(r.urls ?? {})) addUrl(k, v);
+    set({ section_id: sectionId, resolved: r.resolved ?? null } as Partial<Block>);
+  };
+  return (
+    <div className="grid gap-2">
+      <p className="text-xs text-[color:var(--p-text-faint)]">Shows a section of another published module here, always its latest version. Quizzes, checks and tasks in it are left out.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <select value={b.module_id} disabled={readOnly} className={field} aria-label="Module"
+          onChange={(e) => { setSections(null); set({ module_id: e.target.value, section_id: "", resolved: null } as Partial<Block>); }}>
+          <option value="">Pick a module…</option>
+          {modules.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+        </select>
+        <select value={b.section_id} disabled={readOnly || !b.module_id || !sections} className={field} aria-label="Section"
+          onChange={(e) => void pickSection(e.target.value)}>
+          <option value="">{b.module_id && !sections ? "Loading…" : "Pick a section…"}</option>
+          {(sections ?? []).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+        </select>
+      </div>
+      {err && <p className="text-xs text-[color:var(--p-error-text)]">{err}</p>}
+      {b.resolved && (
+        <div className="max-h-64 overflow-auto rounded border border-[color:var(--p-border)] p-2 opacity-80">
+          <BlockView b={b} urls={urls} />
+        </div>
+      )}
     </div>
   );
 }

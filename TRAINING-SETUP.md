@@ -67,3 +67,46 @@ Give someone an extra area in Training → Areas (e.g. Safety for the shop mento
 2. As a student: take the quiz (fail once to see the new questions mixed in), ask for sign-off on the task.
 3. As the mentor: Training → Sign-off → Sign off. The student's module turns Completed.
 4. Training → Assign → assign it to the Programming subteam with a due date.
+
+---
+
+# v3: badges, calendar, exports, shared sections
+
+## Setup
+
+1. Run `supabase/migrations/0027_training_v3.sql` in the Supabase SQL editor, **after 0026** and **before**
+   deploying the v3 code. Safe to run twice. It also awards badges to anyone who already finished a track
+   that you later give a badge to.
+2. Nothing new to schedule: badge alerts go out on every run of `/api/calendar/cron`; the daily overdue
+   digest for assigners goes out with the due-soon alerts (4 to 9 PM Chicago).
+
+## What's new
+
+- **Badges** tab (Leads, or anyone with the new Badges permission): make badges (icon, color, optional
+  "valid for N days"), award or remove one by hand with a note. Give a track a badge in the track editor;
+  finishing the track awards it. When a badge is expired or within 30 days of expiring, the track page shows
+  **Renew**, which resets that track's modules for the learner so they redo them.
+- Badges show on the Training home (My badges), on Profile (new Training card: badges, modules and tracks
+  done, what they're working on), on Crew Roster cards (icons) and the Roster has a **badge filter**.
+- **Quiz tries:** graded quizzes can limit tries (1 to 10). Out of tries, the learner asks a mentor, who resets
+  it from the learner's Progress page.
+- **Shared section** block: show a section of another published module in place (e.g. one safety intro in
+  every tool module). Edits to the original show up everywhere. Quizzes and tasks inside it aren't shown.
+- **Calendar:** your assignment due dates appear on your calendar; an event can list "Training to do first"
+  (people who can assign or publish link modules from the event panel).
+- **Progress → Download CSV** (whatever you can see), plus a per-module CSV on a module's Learners page.
+- Catalog **Assigned to me** filter; dashboard tile shows "2 assigned · 1 due soon".
+- Publishing a new version can **tell people who already finished it**.
+- Parents can turn on copies of their student's new assignments and badges (Training → Progress).
+- People who assign get one daily digest of overdue assignments.
+
+## New permission (default)
+
+| Permission | Roles |
+| --- | --- |
+| Badges | Lead (Team Admin always) |
+
+## Not built (the doc's "Later" row, yours to pick)
+
+Module comments/questions, uploaded video, Attendance hours link, Inventory "training needed", module
+templates and import/export. (The embed-module block from that row is built, as Shared section.)
