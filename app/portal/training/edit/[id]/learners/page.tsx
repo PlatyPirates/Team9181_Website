@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { peopleNames, requireTrn } from "@/lib/training-server";
 import { MODULE_COLS, fmtMinutes, shortDate, type ModuleRow, type ProgressRow } from "@/lib/training";
-import { Empty, PageHead, ProgressChip, TrnNav, faint, muted } from "../../../_components/ui";
+import { Empty, PageHead, ProgressChip, faint, muted } from "../../../_components/ui";
+import { TrnNav } from "../../../_components/nav";
 
 export const metadata: Metadata = { title: "Learners · Training" };
 
@@ -16,15 +17,10 @@ export default async function Learners({ params }: { params: Promise<{ id: strin
   const { data: row } = await sb.from("trn_modules").select(MODULE_COLS).eq("id", id).maybeSingle();
   const m = row as ModuleRow | null;
   if (!m) notFound();
-  const [{ data }, { data: v }] = await Promise.all([
-    sb.from("trn_progress").select("*").eq("module_id", id).order("last_seen_at", { ascending: false }),
-    m.published_version_id
-      ? sb.from("trn_module_versions").select("sections:content->sections").eq("id", m.published_version_id).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
+  const { data } = await sb.from("trn_progress").select("*").eq("module_id", id).order("last_seen_at", { ascending: false });
   const rows = ((data ?? []) as ProgressRow[]).filter((r) => r.member_id !== ctx.me.id || ctx.can("progress"));
   const names = await peopleNames(sb, rows.map((r) => r.member_id));
-  const total = Array.isArray(v?.sections) ? v.sections.length : undefined;
+  const total = m.published_version_id ? m.section_ids.length : undefined;
   rows.sort((a, b) => (names[a.member_id] ?? "").localeCompare(names[b.member_id] ?? ""));
   const done = rows.filter((r) => r.status === "completed").length;
 

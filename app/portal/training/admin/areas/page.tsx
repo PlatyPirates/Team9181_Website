@@ -4,7 +4,8 @@ import { requireTrn } from "@/lib/training-server";
 import { roleLabel, type Member } from "@/lib/auth";
 import { AREAS } from "@/lib/training";
 import AreaGrid, { type AreaPerson } from "./AreaGrid";
-import { PageHead, TrnNav } from "../../_components/ui";
+import { PageHead } from "../../_components/ui";
+import { TrnNav } from "../../_components/nav";
 
 export const metadata: Metadata = { title: "Areas · Training" };
 

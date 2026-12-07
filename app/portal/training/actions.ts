@@ -1,11 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember } from "@/lib/auth";
 import { getTrnContext } from "@/lib/training-server";
-import { AREAS, cleanDraft } from "@/lib/training";
+import { AREAS, cleanDraft, type QResult } from "@/lib/training";
+import { notifyAssigned, notifyClaim, notifyDecision, notifyReview } from "@/lib/training-notify";
 
 export type ActionState = { error?: string; ok?: boolean; savedAt?: number; message?: string };
 
@@ -73,6 +75,10 @@ export async function requestReview(moduleId: string, note: string, cancel = fal
   const sb = await createClient();
   const { error } = await sb.rpc("trn_request_review", { mod: moduleId, p_note: note.slice(0, 500), cancel });
   if (error) return { error: clean(error) };
+  if (!cancel) {
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) after(() => notifyReview(moduleId, user.id, note.slice(0, 500)));
+  }
   refresh();
   return { ok: true };
 }
@@ -131,6 +137,191 @@ export async function heartbeat(moduleId: string, seconds: number): Promise<void
   if (!UUID.test(moduleId)) return;
   const sb = await createClient();
   await sb.rpc("trn_heartbeat", { mod: moduleId, p_seconds: Math.max(0, Math.min(90, Math.round(seconds))) });
+}
+
+// ---------------------------------------------------------------- quizzes, checks, hands-on tasks
+
+const BLOCK_ID = /^[a-z0-9]{1,24}$/i;
+type Status = string | null;
+
+export async function quizStart(moduleId: string, blockId: string): Promise<{ attemptId?: string; questionIds?: string[]; error?: string }> {
+  await requireMember();
+  if (!UUID.test(moduleId) || !BLOCK_ID.test(blockId)) return { error: "Unknown quiz." };
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("trn_quiz_start", { mod: moduleId, p_block: blockId });
+  if (error || !data) return { error: clean(error) };
+  const d = data as { attempt_id: string; question_ids: string[] };
+  return { attemptId: d.attempt_id, questionIds: d.question_ids };
+}
+
+export interface QuizResult { score?: number; passed?: boolean; pass_pct?: number; results?: QResult[]; status?: Status; error?: string }
+
+export async function quizSubmit(attemptId: string, answers: Record<string, string | string[]>): Promise<QuizResult> {
+  await requireMember();
+  if (!UUID.test(attemptId)) return { error: "Unknown attempt." };
+  const tidy: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(answers ?? {}).slice(0, 100)) {
+    if (!BLOCK_ID.test(k)) continue;
+    tidy[k] = Array.isArray(v) ? v.slice(0, 12).map((x) => String(x).slice(0, 40)) : String(v).slice(0, 300);
+  }
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("trn_quiz_submit", { p_attempt: attemptId, p_answers: tidy });
+  if (error || !data) return { error: clean(error) };
+  const r = data as QuizResult;
+  if (r.status === "completed" || r.status === "ready") refresh();
+  return { ...r, score: Number(r.score) };
+}
+
+export async function checkAnswer(moduleId: string, blockId: string, answer: string | string[]): Promise<{ result?: QResult; error?: string }> {
+  await requireMember();
+  if (!UUID.test(moduleId) || !BLOCK_ID.test(blockId)) return { error: "Unknown question." };
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("trn_check_answer", { mod: moduleId, p_block: blockId, p_answer: Array.isArray(answer) ? answer.slice(0, 12) : String(answer).slice(0, 300) });
+  if (error || !data) return { error: clean(error) };
+  return { result: data as QResult };
+}
+
+export async function claimTask(moduleId: string, blockId: string, note: string, evidencePath: string | null): Promise<{ status?: Status; error?: string }> {
+  const me = await requireMember();
+  if (!UUID.test(moduleId) || !BLOCK_ID.test(blockId)) return { error: "Unknown task." };
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("trn_task_claim", { mod: moduleId, p_block: blockId, p_note: note.slice(0, 500), p_evidence: evidencePath || null });
+  if (error) return { error: clean(error) };
+  after(() => notifyClaim(me.id, moduleId));
+  refresh();
+  return { status: (data as string | null) ?? null };
+}
+
+export async function decideClaim(claimId: string, approve: boolean, note: string): Promise<{ status?: Status; error?: string }> {
+  await requireMember();
+  if (!UUID.test(claimId)) return { error: "Unknown sign-off." };
+  const sb = await createClient();
+  const { data: c } = await sb.from("trn_task_claims").select("member_id, module_id").eq("id", claimId).maybeSingle();
+  const { data, error } = await sb.rpc("trn_task_decide", { p_claim: claimId, approve, p_note: note.slice(0, 500) });
+  if (error) return { error: clean(error) };
+  if (c) after(() => notifyDecision(c.member_id as string, c.module_id as string, approve, note.trim() || null, data as string | null));
+  refresh();
+  return { status: (data as string | null) ?? null };
+}
+
+export async function signOffNow(learnerId: string, moduleId: string, blockId: string, note: string): Promise<{ status?: Status; error?: string }> {
+  await requireMember();
+  if (!UUID.test(learnerId) || !UUID.test(moduleId) || !BLOCK_ID.test(blockId)) return { error: "Unknown task." };
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("trn_task_signoff", { learner: learnerId, mod: moduleId, p_block: blockId, p_note: note.slice(0, 500) });
+  if (error) return { error: clean(error) };
+  after(() => notifyDecision(learnerId, moduleId, true, note.trim() || null, data as string | null));
+  refresh();
+  return { status: (data as string | null) ?? null };
+}
+
+// ---------------------------------------------------------------- tracks
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "track";
+
+export async function createTrack(_: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await requireMember("/portal/training/tracks");
+  const ctx = await getTrnContext(me);
+  if (!ctx.can("publish")) return { error: "You don't have permission to make tracks." };
+  const title = str(fd, "title", 140);
+  const area = str(fd, "area", 40);
+  if (!title) return { error: "Give the track a title." };
+  if (!area) return { error: "Pick an area." };
+  const sb = await createClient();
+  let slug = slugify(title);
+  const { data: taken } = await sb.from("trn_tracks").select("slug").like("slug", `${slug}%`);
+  const used = new Set((taken ?? []).map((t) => t.slug as string));
+  for (let i = 2; used.has(slug); i++) slug = `${slugify(title).slice(0, 55)}-${i}`;
+  const { data, error } = await sb.from("trn_tracks").insert({ slug, title, areas: [area], created_by: me.id, updated_by: me.id }).select("id").single();
+  if (error || !data) return { error: clean(error) };
+  refresh();
+  redirect(`/portal/training/tracks/${data.id as string}`);
+}
+
+export interface TrackInput {
+  title: string; summary: string; slug: string; areas: string[]; sequential: boolean; status: "draft" | "published" | "archived";
+  items: { module_id: string; required: boolean }[];
+}
+
+export async function saveTrack(trackId: string, t: TrackInput): Promise<ActionState> {
+  const me = await requireMember();
+  if (!UUID.test(trackId)) return { error: "Unknown track." };
+  const title = String(t.title ?? "").trim().slice(0, 140);
+  if (!title) return { error: "Give the track a title." };
+  const slug = String(t.slug ?? "").trim().toLowerCase();
+  if (!SLUG.test(slug)) return { error: "The link name can use lowercase letters, numbers and dashes." };
+  const areas = Array.from(new Set((t.areas ?? []).filter((a) => AREAS.some((x) => x.value === a))));
+  if (!areas.length) return { error: "Pick at least one area." };
+  const items = (t.items ?? []).filter((i) => UUID.test(i.module_id)).slice(0, 60);
+  if (new Set(items.map((i) => i.module_id)).size !== items.length) return { error: "A module is in the track twice." };
+  if (t.status === "published" && !items.length) return { error: "Add at least one module before publishing." };
+  const sb = await createClient();
+  const { error } = await sb.from("trn_tracks").update({
+    title, slug, areas, summary: String(t.summary ?? "").trim().slice(0, 600) || null,
+    sequential: !!t.sequential, status: ["draft", "published", "archived"].includes(t.status) ? t.status : "draft",
+    updated_by: me.id, updated_at: new Date().toISOString(),
+  }).eq("id", trackId);
+  if (error) return { error: error.code === "23505" ? "Another track already uses that link name." : clean(error) };
+  const del = await sb.from("trn_track_items").delete().eq("track_id", trackId);
+  if (del.error) return { error: clean(del.error) };
+  if (items.length) {
+    const ins = await sb.from("trn_track_items").insert(items.map((i, n) => ({ track_id: trackId, module_id: i.module_id, position: n, required: i.required !== false })));
+    if (ins.error) return { error: clean(ins.error) };
+  }
+  refresh();
+  return { ok: true, savedAt: Date.now() };
+}
+
+export async function deleteTrack(trackId: string): Promise<void> {
+  await requireMember();
+  if (!UUID.test(trackId)) return;
+  const sb = await createClient();
+  const { error } = await sb.from("trn_tracks").delete().eq("id", trackId);
+  if (error) redirect(`/portal/training/tracks/${trackId}?error=${encodeURIComponent(clean(error))}`);
+  refresh();
+  redirect("/portal/training/tracks");
+}
+
+// ---------------------------------------------------------------- assignments
+
+export async function createAssignment(_: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await requireMember("/portal/training/assign");
+  const ctx = await getTrnContext(me);
+  if (!ctx.can("assign")) return { error: "You don't have permission to assign training." };
+  const target = str(fd, "target", 80);
+  const [kindT, id] = target.split(":");
+  if (!id || !UUID.test(id) || (kindT !== "m" && kindT !== "t")) return { error: "Pick a module or track." };
+  const kind = str(fd, "audience", 20);
+  const value = kind === "member" ? str(fd, "member", 40) : kind === "subteam" ? str(fd, "subteam", 60) : kind === "cohort" ? str(fd, "cohort", 40) : null;
+  const due = str(fd, "due_on", 10);
+  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { error: "Pick a valid due date." };
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("trn_assign", {
+    p_module: kindT === "m" ? id : null, p_track: kindT === "t" ? id : null,
+    p_kind: kind, p_value: value, p_priority: str(fd, "priority", 20), p_due: due || null, p_note: str(fd, "note", 500),
+  });
+  if (error || !data) return { error: clean(error) };
+  if (fd.get("notify") === "on") after(() => notifyAssigned(data as string));
+  refresh();
+  redirect(`/portal/training/assign/${data as string}`);
+}
+
+export async function archiveAssignment(assignmentId: string, archive: boolean): Promise<void> {
+  await requireMember();
+  if (!UUID.test(assignmentId)) return;
+  const sb = await createClient();
+  await sb.from("trn_assignments").update({ archived_at: archive ? new Date().toISOString() : null }).eq("id", assignmentId);
+  refresh();
+}
+
+export async function setTrainingAlerts(email: boolean, push: boolean): Promise<ActionState> {
+  const me = await requireMember("/portal/training");
+  const sb = await createClient();
+  const { error } = await sb.from("notification_prefs").upsert({ user_id: me.id, trn_email: email, trn_push: push }, { onConflict: "user_id" });
+  if (error) return { error: clean(error) };
+  refresh();
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- admin

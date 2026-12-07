@@ -5,7 +5,8 @@ import { createClient } from "@/utils/supabase/server";
 import { canSeeOthers, requireTrn } from "@/lib/training-server";
 import { fmtMinutes, shortDate, type ProgressRow } from "@/lib/training";
 import { SUBTEAMS } from "@/lib/profile";
-import { Empty, PageHead, TrnNav, btnGhost, faint, inputBase, muted } from "../_components/ui";
+import { Empty, PageHead, btnGhost, faint, inputBase, muted } from "../_components/ui";
+import { TrnNav } from "../_components/nav";
 
 export const metadata: Metadata = { title: "Progress · Training" };
 

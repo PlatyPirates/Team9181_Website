@@ -5,7 +5,8 @@ import { requireTrn } from "@/lib/training-server";
 import { roleLabel, type Member } from "@/lib/auth";
 import { fundingRoleKey } from "@/lib/funding";
 import { PeopleGrid, RoleGrid, type OverrideRow, type PermDef, type PersonRow } from "./PermGrids";
-import { PageHead, TrnNav, muted, sectionTitle } from "../_components/ui";
+import { PageHead, muted, sectionTitle } from "../_components/ui";
+import { TrnNav } from "../_components/nav";
 
 export const metadata: Metadata = { title: "Permissions · Training" };
 

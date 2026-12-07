@@ -5,7 +5,7 @@ import { MENTOR_TITLES } from "@/lib/roles";
 import type { Member } from "@/lib/auth";
 
 export const TRN_PERMS = [
-  "take", "progress", "author", "publish", "all_areas", "manage_areas", "settings", "manage_permissions",
+  "take", "progress", "author", "publish", "signoff", "assign", "all_areas", "manage_areas", "settings", "manage_permissions",
 ] as const;
 export type TrnPerm = (typeof TRN_PERMS)[number];
 
@@ -68,6 +68,36 @@ export const CODE_LANGS = [
   { value: "plaintext", label: "Plain text" },
 ] as const;
 
+// Questions for quizzes and checks for understanding. Answer keys (correct,
+// accepted, explanation) are stripped before learners get the content and
+// grading happens in the database (0026_training_v2.sql).
+export type QuestionKind = "single" | "multi" | "truefalse" | "short";
+export const QUESTION_KINDS: { value: QuestionKind; label: string }[] = [
+  { value: "single", label: "One answer" },
+  { value: "multi", label: "Pick all that apply" },
+  { value: "truefalse", label: "True or false" },
+  { value: "short", label: "Short answer" },
+];
+export interface QOption { id: string; text: string; correct?: boolean }
+export interface Question {
+  id: string;
+  kind: QuestionKind;
+  prompt: string;
+  options: QOption[];
+  /** Short answer: accepted answers (case and spacing ignored). */
+  accepted?: string[];
+  explanation?: string;
+}
+export type EvidenceMode = "none" | "optional" | "required";
+export const EVIDENCE_MODES: { value: EvidenceMode; label: string }[] = [
+  { value: "none", label: "No photo" },
+  { value: "optional", label: "Photo optional" },
+  { value: "required", label: "Photo required" },
+];
+
+/** Result of grading one question (from trn_quiz_submit / trn_check_answer). */
+export interface QResult { id: string; correct: boolean; correct_options: string[]; accepted: string[] | null; explanation: string | null }
+
 export type Block =
   | { id: string; type: "heading"; level: 2 | 3; text: string }
   | { id: string; type: "text"; doc: RichNode }
@@ -77,7 +107,10 @@ export type Block =
   | { id: string; type: "code"; lang: string; code: string; filename: string }
   | { id: string; type: "file"; path: string; name: string; size: number; note: string }
   | { id: string; type: "link"; url: string; title: string; note: string }
-  | { id: string; type: "divider" };
+  | { id: string; type: "divider" }
+  | { id: string; type: "quiz"; title: string; mode: "graded" | "practice"; pass_pct: number; draw: number | null; shuffle: boolean; questions: Question[] }
+  | { id: string; type: "check"; question: Question }
+  | { id: string; type: "task"; title: string; instructions: RichNode; evidence: EvidenceMode };
 
 export type BlockType = Block["type"];
 
@@ -91,7 +124,11 @@ export const BLOCK_TYPES: { type: BlockType; label: string; hint: string }[] = [
   { type: "file", label: "File", hint: "PDF, CAD, slides to download" },
   { type: "link", label: "Link", hint: "A resource on another site" },
   { type: "divider", label: "Divider", hint: "A line between parts" },
+  { type: "check", label: "Check", hint: "One question to check understanding (not graded)" },
+  { type: "quiz", label: "Quiz", hint: "Graded or practice questions; retries mix in new ones" },
+  { type: "task", label: "Hands-on task", hint: "Do it for real; a mentor signs it off" },
 ];
+export const INTERACTIVE: BlockType[] = ["quiz", "check", "task"];
 
 export interface Section { id: string; title: string; blocks: Block[] }
 
@@ -131,15 +168,18 @@ export interface ModuleRow {
   review_note: string | null;
   owner_id: string | null;
   created_at: string;
+  /** Section ids of the published version (for progress). */
+  section_ids: string[];
 }
 export const MODULE_COLS =
-  "id, slug, title, summary, cover, areas, level, est_minutes, tags, prereqs, prereq_mode, status, published_version_id, published_at, published_by, review_requested_by, review_requested_at, review_note, owner_id, created_at";
+  "id, slug, title, summary, cover, areas, level, est_minutes, tags, prereqs, prereq_mode, status, published_version_id, published_at, published_by, review_requested_by, review_requested_at, review_note, owner_id, created_at, section_ids";
 
 export interface ProgressRow {
   member_id: string;
   module_id: string;
   version_id: string | null;
-  status: "in_progress" | "completed";
+  /** ready = everything done except sign-offs still waiting on a mentor. */
+  status: "in_progress" | "ready" | "completed";
   last_section: string | null;
   sections_viewed: string[];
   started_at: string;
@@ -166,8 +206,35 @@ export function newBlock(type: BlockType): Block {
     case "file": return { id, type, path: "", name: "", size: 0, note: "" };
     case "link": return { id, type, url: "", title: "", note: "" };
     case "divider": return { id, type };
+    case "quiz": return { id, type, title: "Quiz", mode: "graded", pass_pct: 80, draw: null, shuffle: true, questions: [newQuestion("single")] };
+    case "check": return { id, type, question: newQuestion("single") };
+    case "task": return { id, type, title: "", instructions: emptyDoc(), evidence: "optional" };
   }
 }
+
+export function newQuestion(kind: QuestionKind): Question {
+  const id = newId("q");
+  if (kind === "truefalse") return { id, kind, prompt: "", options: [{ id: "t", text: "True", correct: true }, { id: "f", text: "False" }], explanation: "" };
+  if (kind === "short") return { id, kind, prompt: "", options: [], accepted: [""], explanation: "" };
+  return { id, kind, prompt: "", options: [{ id: newId("o"), text: "", correct: true }, { id: newId("o"), text: "" }], explanation: "" };
+}
+
+/** Grade a question locally (editor preview only; learners are graded in SQL). */
+export function gradeLocal(q: Question, ans: unknown): QResult {
+  const right = q.options.filter((o) => o.correct).map((o) => o.id);
+  const norm = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+  let ok = false;
+  if (q.kind === "short") ok = typeof ans === "string" && norm(ans) !== "" && (q.accepted ?? []).some((a) => norm(a) === norm(ans));
+  else if (q.kind === "multi") {
+    const chosen = new Set(Array.isArray(ans) ? ans : []);
+    ok = right.length > 0 && right.length === chosen.size && right.every((r) => chosen.has(r));
+  } else ok = typeof ans === "string" && right.includes(ans);
+  return { id: q.id, correct: ok, correct_options: right, accepted: q.kind === "short" ? q.accepted ?? [] : null, explanation: q.explanation || null };
+}
+
+/** Is an answer filled in enough to submit? */
+export const answered = (q: Question, ans: unknown) =>
+  q.kind === "multi" ? Array.isArray(ans) && ans.length > 0 : typeof ans === "string" && ans.trim() !== "";
 
 /** Every Storage path the content points at (to sign them in one call). */
 export function uploadPaths(sections: Section[], cover?: ImageSrc | null): string[] {
@@ -289,6 +356,37 @@ function cleanSrc(v: unknown): ImageSrc | null {
   return null;
 }
 
+function cleanQuestion(v: unknown, seen: Set<string>): Question | null {
+  if (!v || typeof v !== "object") return null;
+  const q = v as Record<string, unknown>;
+  let id = cleanId(q.id, "q");
+  while (seen.has(id)) id = newId("q");
+  seen.add(id);
+  const kind = QUESTION_KINDS.some((k) => k.value === q.kind) ? (q.kind as QuestionKind) : "single";
+  const prompt = str(q.prompt, 1000);
+  const explanation = str(q.explanation, 1000);
+  if (kind === "short") {
+    const accepted = (Array.isArray(q.accepted) ? q.accepted : []).map((a) => str(a, 200)).slice(0, 20);
+    return { id, kind, prompt, options: [], accepted: accepted.length ? accepted : [""], explanation };
+  }
+  const optSeen = new Set<string>();
+  let options = (Array.isArray(q.options) ? q.options : []).slice(0, 12).map((o) => {
+    const x = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
+    let oid = cleanId(x.id, "o");
+    while (optSeen.has(oid)) oid = newId("o");
+    optSeen.add(oid);
+    return { id: oid, text: str(x.text, 500), correct: x.correct === true };
+  });
+  if (kind === "truefalse") {
+    const t = options.find((o) => o.id === "t")?.correct ?? true;
+    options = [{ id: "t", text: "True", correct: t }, { id: "f", text: "False", correct: !t }];
+  } else if (kind === "single") {
+    const first = options.findIndex((o) => o.correct);
+    options = options.map((o, i) => ({ ...o, correct: i === first }));
+  }
+  return { id, kind, prompt, options: options.map((o) => (o.correct ? o : { id: o.id, text: o.text })), explanation };
+}
+
 function cleanBlock(v: unknown): Block | null {
   if (!v || typeof v !== "object") return null;
   const b = v as Record<string, unknown>;
@@ -315,6 +413,24 @@ function cleanBlock(v: unknown): Block | null {
     }
     case "link": return { id, type: "link", url: safeUrl(b.url) ?? "", title: str(b.title, 200), note: str(b.note, 400) };
     case "divider": return { id, type: "divider" };
+    case "quiz": {
+      const seen = new Set<string>();
+      const questions = (Array.isArray(b.questions) ? b.questions : []).slice(0, 100)
+        .map((q) => cleanQuestion(q, seen)).filter(Boolean) as Question[];
+      const pass = Number(b.pass_pct);
+      const draw = Number(b.draw);
+      return {
+        id, type: "quiz", title: str(b.title, 140), mode: b.mode === "practice" ? "practice" : "graded",
+        pass_pct: Number.isFinite(pass) && pass >= 1 && pass <= 100 ? Math.round(pass) : 80,
+        draw: Number.isFinite(draw) && draw >= 1 && draw < questions.length ? Math.floor(draw) : null,
+        shuffle: b.shuffle !== false, questions,
+      };
+    }
+    case "check": return { id, type: "check", question: cleanQuestion(b.question, new Set()) ?? newQuestion("single") };
+    case "task": return {
+      id, type: "task", title: str(b.title, 140), instructions: cleanRich(b.instructions) ?? emptyDoc(),
+      evidence: EVIDENCE_MODES.some((e) => e.value === b.evidence) ? (b.evidence as EvidenceMode) : "optional",
+    };
     default: return null;
   }
 }
@@ -386,4 +502,30 @@ export function editRights(ctx: TrnContext, m: { areas: string[]; owner_id: stri
 /** Areas this member may pick for a new module. */
 export function writableAreas(ctx: TrnContext, all: { value: string; label: string }[]) {
   return ctx.can("all_areas") ? all : all.filter((a) => ctx.areas.includes(a.value));
+}
+
+// ------------------------------------------------------------------ tracks and assignments (v2)
+
+export interface TrackRow {
+  id: string; slug: string; title: string; summary: string | null; areas: string[]; sequential: boolean;
+  status: "draft" | "published" | "archived"; created_by: string | null; updated_at: string;
+}
+export interface TrackItem { track_id: string; module_id: string; position: number; required: boolean }
+
+export const COHORTS = [
+  { value: "all_students", label: "All students" },
+  { value: "new_students", label: "New students (joined the portal in the last 6 months)" },
+  { value: "student_leaders", label: "Captains and Sub-Team Leads" },
+  { value: "mentors", label: "Mentors" },
+] as const;
+
+/** Status of each module in a track for one learner: done, open, or locked behind an earlier required module. */
+export function trackSteps(items: TrackItem[], sequential: boolean, status: (moduleId: string) => string | undefined) {
+  let blocked: string | null = null;
+  return items.slice().sort((a, b) => a.position - b.position).map((i) => {
+    const st = status(i.module_id);
+    const locked = sequential && blocked !== null;
+    if (i.required && st !== "completed" && blocked === null) blocked = i.module_id;
+    return { ...i, status: st ?? "not_started", locked, blockedBy: locked ? blocked : null };
+  });
 }

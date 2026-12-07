@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { requireTrn } from "@/lib/training-server";
 import SettingsForm from "./SettingsForm";
-import { PageHead, TrnNav, panel } from "../../_components/ui";
+import { PageHead, panel } from "../../_components/ui";
+import { TrnNav } from "../../_components/nav";
 
 export const metadata: Metadata = { title: "Settings · Training" };
 

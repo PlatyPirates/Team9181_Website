@@ -3,7 +3,8 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember, type Member } from "@/lib/auth";
-import { MODULE_COLS, canSeeOthers, canWrite, type ModuleRow, type ProgressRow, type TrnContext, type TrnPerm } from "@/lib/training";
+import { MODULE_COLS, canSeeOthers, canWrite, type Content, type ModuleRow, type ProgressRow, type TrnContext, type TrnPerm } from "@/lib/training";
+import type { BlockStates, ClaimState } from "@/components/training/Interactive";
 
 export { canSeeOthers, canWrite, editRights, writableAreas, type TrnContext } from "@/lib/training";
 
@@ -67,3 +68,48 @@ export async function peopleNames(sb: SB, ids: (string | null | undefined)[]): P
   return Object.fromEntries((data ?? []).map((p) => [p.id as string, (p.full_name as string) || (p.username as string)]));
 }
 
+
+/** Published content without answer keys (null when the member can't see it). */
+export async function publishedContent(sb: SB, moduleId: string) {
+  const { data } = await sb.rpc("trn_module_content", { mod: moduleId });
+  if (!data) return null;
+  const d = data as { version_id: string; version: number; published_at: string; content: Content };
+  return { ...d, content: { sections: Array.isArray(d.content?.sections) ? d.content.sections : [] } };
+}
+
+export interface ClaimRow {
+  id: string; member_id: string; module_id: string; block_id: string; status: ClaimState["status"];
+  note: string | null; evidence_path: string | null; claimed_at: string;
+  decided_by: string | null; decided_at: string | null; decision_note: string | null;
+}
+
+/** A learner's quiz results and latest task claims on one module, for the player. */
+export async function blockStates(sb: SB, memberId: string, moduleId: string): Promise<BlockStates> {
+  const [{ data: atts }, { data: claims }] = await Promise.all([
+    sb.from("trn_quiz_attempts").select("block_id, score, passed").eq("member_id", memberId).eq("module_id", moduleId).not("submitted_at", "is", null),
+    sb.from("trn_task_claims").select("*").eq("member_id", memberId).eq("module_id", moduleId).order("claimed_at", { ascending: false }),
+  ]);
+  const quiz: BlockStates["quiz"] = {};
+  for (const a of atts ?? []) {
+    const q = quiz[a.block_id as string] ?? { passed: false, best: null, tries: 0 };
+    q.tries += 1;
+    q.passed ||= !!a.passed;
+    q.best = Math.max(q.best ?? 0, Number(a.score ?? 0));
+    quiz[a.block_id as string] = q;
+  }
+  const latest = new Map<string, ClaimRow>();
+  for (const c of (claims ?? []) as ClaimRow[]) if (!latest.has(c.block_id)) latest.set(c.block_id, c);
+  const rows = Array.from(latest.values());
+  const [urls, names] = await Promise.all([
+    signPaths(sb, rows.map((c) => c.evidence_path).filter(Boolean) as string[]),
+    peopleNames(sb, rows.map((c) => c.decided_by)),
+  ]);
+  const claim: BlockStates["claim"] = {};
+  for (const c of rows) {
+    claim[c.block_id] = {
+      status: c.status, note: c.note, evidenceUrl: c.evidence_path ? urls[c.evidence_path] ?? null : null,
+      decidedBy: c.decided_by ? names[c.decided_by] ?? null : null, decidedAt: c.decided_at, decisionNote: c.decision_note,
+    };
+  }
+  return { quiz, claim };
+}

@@ -1,6 +1,7 @@
 // Draws a section's blocks for learners (and the editor's preview).
 import RichText from "./RichText";
 import { CopyButton, ZoomImage } from "./ClientBits";
+import Interactive from "./Interactive";
 import { highlight } from "./highlight";
 import { CALLOUT_TONES, CODE_LANGS, fmtSize, safeUrl, videoEmbed, type Block, type ImageSrc } from "@/lib/training";
 
@@ -101,6 +102,10 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
     }
     case "divider":
       return <hr className="my-6 border-[color:var(--p-border)]" />;
+    case "quiz":
+    case "check":
+    case "task":
+      return <Interactive b={b} />;
   }
 }
 

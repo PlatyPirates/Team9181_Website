@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { requireTrn, signPaths } from "@/lib/training-server";
-import { MODULE_COLS, levelLabel, shortDate, uploadPaths, type Content, type ModuleRow, type ProgressRow } from "@/lib/training";
+import { blockStates, publishedContent, requireTrn, signPaths } from "@/lib/training-server";
+import { MODULE_COLS, levelLabel, shortDate, uploadPaths, type ModuleRow, type ProgressRow } from "@/lib/training";
 import Player from "./Player";
-import { AreaChip, ProgressChip, btnGhost, faint, hintBox, muted } from "../../_components/ui";
+import { AreaChip, DueChip, ProgressChip, btnGhost, faint, hintBox, muted } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Training" };
 
@@ -16,14 +16,19 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
   const { data: row } = await sb.from("trn_modules").select(MODULE_COLS).eq("slug", slug).maybeSingle();
   const m = row as ModuleRow | null;
   if (!m || !m.published_version_id) notFound();
-  const [{ data: v }, { data: prog }, { data: editable }, { data: pre }] = await Promise.all([
-    sb.from("trn_module_versions").select("id, version, content, published_at").eq("id", m.published_version_id).maybeSingle(),
+  const [v, { data: prog }, { data: editable }, { data: pre }, states, { data: mine }] = await Promise.all([
+    publishedContent(sb, m.id),
     sb.from("trn_progress").select("*").eq("member_id", ctx.me.id).eq("module_id", m.id).maybeSingle(),
     sb.rpc("trn_can_edit", { mod: m.id }),
     m.prereqs.length ? sb.from("trn_modules").select("id, slug, title, status").in("id", m.prereqs) : Promise.resolve({ data: [] }),
+    blockStates(sb, ctx.me.id, m.id),
+    sb.rpc("trn_assigned_to", { uid: ctx.me.id }),
   ]);
   if (!v) notFound();
-  const content = v.content as Content;
+  const content = v.content;
+  const assigned = ((mine ?? []) as { module_id: string | null; priority: string; due_on: string | null; status: string }[])
+    .filter((a) => a.module_id === m.id && a.status !== "completed")
+    .sort((a, b) => (a.priority === "required" ? 0 : 1) - (b.priority === "required" ? 0 : 1) || (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"))[0];
   const p = prog as ProgressRow | null;
   const urls = await signPaths(sb, uploadPaths(content.sections));
 
@@ -49,6 +54,7 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {assigned && <DueChip due={assigned.due_on} status={assigned.status} priority={assigned.priority} />}
           {ctx.can("take") && <ProgressChip p={p} total={content.sections.length} />}
           {!!editable && <Link href={`/portal/training/edit/${m.id}`} className={btnGhost}>Edit</Link>}
         </div>
@@ -71,7 +77,8 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
         <p className={`mt-6 text-sm ${muted}`}>This module opens once the modules above are completed.</p>
       ) : (
         <Player moduleId={m.id} title={m.title} sections={content.sections} urls={urls}
-          startAt={p?.last_section} viewed={p?.sections_viewed} completed={p?.status === "completed"} track={track} />
+          startAt={p?.last_section} viewed={p?.sections_viewed} completed={p?.status === "completed"} status={p?.status} track={track}
+          meId={ctx.me.id} uploadMb={ctx.uploadMb} states={states} />
       )}
     </main>
   );

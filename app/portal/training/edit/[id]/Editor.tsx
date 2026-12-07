@@ -6,6 +6,7 @@ import { createClient } from "@/utils/supabase/client";
 import { srcUrl, type UrlMap } from "@/components/training/Blocks";
 import Player from "../../m/[slug]/Player";
 import RichEditor from "./RichEditor";
+import { CheckEditor, QuizEditor, TaskEditor } from "./QuestionEditors";
 import {
   BLOCK_TYPES, CALLOUT_TONES, CODE_LANGS, LEVELS, areaLabel, fmtSize, newBlock, newId, videoEmbed,
   type Block, type BlockType, type Draft, type ImageSrc, type Meta, type Section,
@@ -247,6 +248,12 @@ function BlockEditor({ b, set, urls, upload, readOnly }: {
       );
     case "divider":
       return <hr className="my-2 border-[color:var(--p-border-strong)]" />;
+    case "quiz":
+      return <QuizEditor b={b} set={set} readOnly={readOnly} />;
+    case "check":
+      return <CheckEditor b={b} set={set} readOnly={readOnly} />;
+    case "task":
+      return <TaskEditor b={b} set={set} readOnly={readOnly} />;
   }
 }
 
@@ -470,7 +477,7 @@ export default function Editor(p: EditorProps) {
       {msg && <p className="mt-3 rounded border border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] p-3 text-sm text-[color:var(--p-text)]" role="status">{msg}</p>}
 
       {preview ? (
-        <Player moduleId={p.moduleId} title={draft.meta.title} sections={draft.sections} urls={urls} track={false}
+        <Player moduleId={p.moduleId} title={draft.meta.title} sections={draft.sections} urls={urls} track={false} mode="preview"
           previewBanner={<p className="mb-4 rounded bg-[color:var(--p-hint-bg)] px-3 py-2 text-xs text-[color:var(--p-text-muted)]">Preview of your draft. Progress isn&apos;t recorded.</p>} />
       ) : (
         <div className="mt-4 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_280px]">

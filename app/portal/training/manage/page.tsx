@@ -4,7 +4,8 @@ import { createClient } from "@/utils/supabase/server";
 import { editRights, loadModules, peopleNames, requireTrn, writableAreas } from "@/lib/training-server";
 import { AREAS, shortDate, type ModuleRow } from "@/lib/training";
 import NewModuleForm from "./NewModuleForm";
-import { AreaChip, Empty, Flag, PageHead, TrnNav, faint, muted, panel, sectionTitle } from "../_components/ui";
+import { AreaChip, Empty, Flag, PageHead, faint, muted, panel, sectionTitle } from "../_components/ui";
+import { TrnNav } from "../_components/nav";
 
 export const metadata: Metadata = { title: "Write · Training" };
 

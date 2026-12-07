@@ -5,7 +5,8 @@ import { createClient } from "@/utils/supabase/server";
 import { editRights, peopleNames, requireTrn } from "@/lib/training-server";
 import { MODULE_COLS, type ModuleRow } from "@/lib/training";
 import { restoreVersion } from "../../../actions";
-import { Empty, PageHead, TrnNav, btnSmall, errorBox, faint, muted } from "../../../_components/ui";
+import { Empty, PageHead, btnSmall, errorBox, faint, muted } from "../../../_components/ui";
+import { TrnNav } from "../../../_components/nav";
 
 export const metadata: Metadata = { title: "Version history · Training" };
 

@@ -15,10 +15,7 @@ export async function coverUrls(sb: SB, mods: ModuleRow[]): Promise<Record<strin
   return out;
 }
 
-/** Number of sections in each module's published version. */
-export async function sectionCounts(sb: SB, mods: ModuleRow[]): Promise<Record<string, number>> {
-  const ids = mods.map((m) => m.published_version_id).filter(Boolean) as string[];
-  if (!ids.length) return {};
-  const { data } = await sb.from("trn_module_versions").select("id, module_id, sections:content->sections").in("id", ids);
-  return Object.fromEntries((data ?? []).map((v) => [v.module_id as string, Array.isArray(v.sections) ? v.sections.length : 0]));
+/** Number of sections in each module's published version (from trn_modules.section_ids). */
+export function sectionCounts(mods: ModuleRow[]): Record<string, number> {
+  return Object.fromEntries(mods.map((m) => [m.id, m.section_ids?.length ?? 0]));
 }

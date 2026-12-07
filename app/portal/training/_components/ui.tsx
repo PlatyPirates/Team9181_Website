@@ -1,46 +1,8 @@
 // Shared look for the Training pages (same tokens and pieces as the other portal apps).
 import Link from "next/link";
-import { Fragment } from "react";
-import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
-import { areaColor, areaLabel, canSeeOthers, canWrite, levelLabel, type ModuleRow, type ProgressRow, type TrnContext } from "@/lib/training";
+import { areaColor, areaLabel, levelLabel, type ModuleRow, type ProgressRow } from "@/lib/training";
 
 export * from "@/app/portal/sponsors/_components/ui";
-
-export type TrnTab = "home" | "catalog" | "mine" | "manage" | "people" | "areas" | "permissions" | "settings";
-
-export function TrnNav({ active, ctx, review }: { active: TrnTab; ctx: TrnContext; review?: number }) {
-  const links: { key: TrnTab; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
-    { key: "home", href: "/portal/training", label: "My training", show: ctx.can("take") },
-    { key: "catalog", href: "/portal/training/catalog", label: "Catalog", show: true },
-    { key: "mine", href: "/portal/training/progress/me", label: "My progress", show: ctx.can("take") },
-    { key: "manage", href: "/portal/training/manage", label: "Write", show: canWrite(ctx), badge: review },
-    { key: "people", href: "/portal/training/progress", label: ctx.can("progress") ? "Progress" : "My students", show: canSeeOthers(ctx) },
-    { key: "areas", href: "/portal/training/admin/areas", label: "Areas", show: ctx.can("manage_areas"), admin: true },
-    { key: "permissions", href: "/portal/training/admin", label: "Permissions", show: ctx.can("manage_permissions"), admin: true },
-    { key: "settings", href: "/portal/training/admin/settings", label: "Settings", show: ctx.can("settings"), admin: true },
-  ];
-  return (
-    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Training">
-      {links.filter((l) => l.show).map((l, i, shown) => (
-        <Fragment key={l.key}>
-          {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
-          <Link
-            href={l.href}
-            aria-current={l.key === active ? "page" : undefined}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] ${
-              l.key === active
-                ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-                : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
-            }`}
-          >
-            {l.label}
-            {!!l.badge && <span className="rounded-full bg-[#b91c1c] px-1.5 text-[0.6rem] text-white">{l.badge}</span>}
-          </Link>
-        </Fragment>
-      ))}
-    </nav>
-  );
-}
 
 export function AreaChip({ area }: { area: string }) {
   const c = areaColor(area);
@@ -52,9 +14,22 @@ export function AreaChip({ area }: { area: string }) {
   );
 }
 
+/** Due date chip for an assignment. */
+export function DueChip({ due, status, priority }: { due: string | null; status: string; priority?: string }) {
+  if (status === "completed") return <Flag tone="info">Done</Flag>;
+  if (!due) return priority === "recommended" ? <Flag tone="info">Recommended</Flag> : <Flag tone="info">No due date</Flag>;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const days = Math.round((Date.parse(due) - Date.parse(today)) / 86400000);
+  const text = new Date(`${due}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (days < 0) return <Flag tone="bad">Overdue · {text}</Flag>;
+  if (days <= 3) return <Flag tone="warn">Due {days === 0 ? "today" : days === 1 ? "tomorrow" : text}</Flag>;
+  return <Flag tone="info">Due {text}</Flag>;
+}
+
 export function ProgressChip({ p, total }: { p?: ProgressRow | null; total?: number }) {
   if (!p) return <span className="font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-text-faint)]">Not started</span>;
   if (p.status === "completed") return <span className="font-mono text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#15803d] [[data-portal-theme=dark]_&]:text-[#7fc48c]">✓ Completed</span>;
+  if (p.status === "ready") return <span className="font-mono text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#1e40af] [[data-portal-theme=dark]_&]:text-[#93b4f5]">Waiting for sign-off</span>;
   const pct = total ? Math.round((p.sections_viewed.length / total) * 100) : null;
   return <span className="font-mono text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#b45309] [[data-portal-theme=dark]_&]:text-[#e9b35a]">In progress{pct != null ? ` · ${Math.min(99, pct)}%` : ""}</span>;
 }

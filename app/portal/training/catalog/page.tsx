@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { createClient } from "@/utils/supabase/server";
 import { loadModules, myProgress, requireTrn } from "@/lib/training-server";
-import { AREAS, LEVELS } from "@/lib/training";
+import Link from "next/link";
+import { AREAS, LEVELS, type TrackRow } from "@/lib/training";
 import { coverUrls, sectionCounts } from "../_components/data";
-import { Empty, ModuleCard, PageHead, TrnNav, btnGhost, inputBase, muted } from "../_components/ui";
+import { AreaChip, Empty, ModuleCard, PageHead, btnGhost, inputBase, muted, sectionTitle } from "../_components/ui";
+import { TrnNav } from "../_components/nav";
 
 export const metadata: Metadata = { title: "Catalog · Training" };
 
@@ -13,7 +15,16 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
   const ctx = await requireTrn("/portal/training/catalog");
   const sp = await searchParams;
   const sb = await createClient();
-  const [mods, progress] = await Promise.all([loadModules(sb, { status: ["published"] }), myProgress(sb, ctx.me.id)]);
+  const [mods, progress, { data: tr }, { data: tItems }] = await Promise.all([
+    loadModules(sb, { status: ["published"] }), myProgress(sb, ctx.me.id),
+    sb.from("trn_tracks").select("*").eq("status", "published").order("title"),
+    sb.from("trn_track_items").select("track_id, module_id, required"),
+  ]);
+  const tracks = ((tr ?? []) as TrackRow[]).filter((t) => !sp.area || t.areas.includes(sp.area));
+  const trackInfo = (id: string) => {
+    const req = (tItems ?? []).filter((i) => i.track_id === id && i.required);
+    return { total: req.length, done: req.filter((i) => progress.get(i.module_id as string)?.status === "completed").length };
+  };
   const q = (sp.q ?? "").trim().toLowerCase();
   const shown = mods.filter((m) => {
     if (sp.area && !m.areas.includes(sp.area)) return false;
@@ -25,7 +36,8 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
     if (q && !`${m.title} ${m.summary ?? ""} ${m.tags.join(" ")}`.toLowerCase().includes(q)) return false;
     return true;
   });
-  const [covers, counts] = await Promise.all([coverUrls(sb, shown), sectionCounts(sb, shown)]);
+  const covers = await coverUrls(sb, shown);
+  const counts = sectionCounts(shown);
   const areasInUse = AREAS.filter((a) => mods.some((m) => m.areas.includes(a.value)));
   const filtered = !!(q || sp.area || sp.level || sp.status);
 
@@ -55,6 +67,26 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
         <button type="submit" className={btnGhost}>Filter</button>
         {filtered && <a href="/portal/training/catalog" className={`text-sm ${muted}`}>Clear</a>}
       </form>
+
+      {tracks.length > 0 && !q && !sp.level && !sp.status && (
+        <section className="mt-6">
+          <h2 className={sectionTitle}>Tracks</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {tracks.map((t) => {
+              const i = trackInfo(t.id);
+              return (
+                <Link key={t.id} href={`/portal/training/t/${t.slug}`}
+                  className="portal-surface block rounded-xl border-2 border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-3 no-underline hover:border-[color:var(--p-cta-bg)]">
+                  <div className="flex flex-wrap gap-1">{t.areas.map((a) => <AreaChip key={a} area={a} />)}</div>
+                  <div className="mt-1 font-semibold text-[color:var(--p-text)]">🧭 {t.title}</div>
+                  {t.summary && <p className="line-clamp-2 text-sm text-[color:var(--p-text-muted)]">{t.summary}</p>}
+                  <p className="mt-1 text-xs text-[color:var(--p-text-muted)]">{ctx.can("take") ? `${i.done} of ${i.total} done` : `${i.total} modules`}{t.sequential ? " · step by step" : ""}</p>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <p className={`mt-4 text-sm ${muted}`}>{shown.length} of {mods.length} modules</p>
       {shown.length ? (

@@ -1,18 +1,21 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { SectionBody, type UrlMap } from "@/components/training/Blocks";
+import { PlayProvider, type BlockStates, type ClaimState, type PlayCtx, type QuizState } from "@/components/training/Interactive";
 import type { Section } from "@/lib/training";
 import { heartbeat, viewSection } from "../../actions";
 
 /**
  * Steps a learner through a module one section at a time. A section counts as
  * viewed once it has been open a few seconds and scrolled to the bottom; the
- * module completes when every section is viewed. Time on task is reported every
+ * module completes when every section is viewed, every graded quiz is passed and
+ * every hands-on task is signed off ("ready" = only sign-offs left). Time on task is reported every
  * 30s while the tab is visible and the learner has done something in the last 2 min.
  */
 export default function Player({
-  moduleId, title, sections, urls, startAt, viewed: viewed0, completed: completed0, track, previewBanner,
+  moduleId, title, sections, urls, startAt, viewed: viewed0, completed: completed0, status: status0, track, previewBanner,
+  mode: modeIn, meId = "", uploadMb = 10, states: states0,
 }: {
   moduleId: string;
   title: string;
@@ -21,6 +24,12 @@ export default function Player({
   startAt?: string | null;
   viewed?: string[];
   completed?: boolean;
+  status?: string | null;
+  /** live = graded attempts; preview = editor preview, graded locally; off = read only. Defaults from track. */
+  mode?: PlayCtx["mode"];
+  meId?: string;
+  uploadMb?: number;
+  states?: BlockStates;
   /** Record progress (false in the editor preview and for people who can't take training). */
   track: boolean;
   previewBanner?: React.ReactNode;
@@ -28,12 +37,37 @@ export default function Player({
   const first = Math.max(0, sections.findIndex((s) => s.id === startAt));
   const [idx, setIdx] = useState(first);
   const [viewed, setViewed] = useState<Set<string>>(() => new Set(viewed0 ?? []));
-  const [completed, setCompleted] = useState(!!completed0);
+  const [completed, setCompleted] = useState(!!completed0 || status0 === "completed");
+  const [ready, setReady] = useState(status0 === "ready");
   const [justDone, setJustDone] = useState(false);
+  const [states, setStates] = useState<BlockStates>(() => states0 ?? { quiz: {}, claim: {} });
+  const mode: PlayCtx["mode"] = modeIn ?? (track ? "live" : "off");
   const endRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const lastActive = useRef(0);
   const section = sections[idx];
+
+  const onStatus = (st: string | null | undefined) => {
+    if (st === "completed") { setReady(false); setCompleted((was) => { if (!was) setJustDone(true); return true; }); }
+    else if (st === "ready") setReady(true);
+    else if (st === "in_progress") setReady(false);
+  };
+  const onStatusRef = useRef(onStatus);
+  useEffect(() => { onStatusRef.current = onStatus; });
+
+  // Things to finish besides reading: graded quizzes and hands-on tasks.
+  const reqs = useMemo(() => sections.flatMap((s, i) => s.blocks.flatMap((b) =>
+    (b.type === "quiz" && b.mode === "graded") || b.type === "task"
+      ? [{ id: b.id, kind: b.type, title: (b.type === "quiz" || b.type === "task") ? b.title : "", section: i }] : [])), [sections]);
+  const reqDone = (r: { id: string; kind: string }) =>
+    r.kind === "quiz" ? !!states.quiz[r.id]?.passed : states.claim[r.id]?.status === "approved";
+
+  const ctx: PlayCtx = {
+    mode, moduleId, meId, uploadMb, states,
+    setQuiz: (id: string, q: QuizState) => setStates((x) => ({ ...x, quiz: { ...x.quiz, [id]: q } })),
+    setClaim: (id: string, c: ClaimState) => setStates((x) => ({ ...x, claim: { ...x.claim, [id]: c } })),
+    onStatus,
+  };
 
   // Mark the section viewed: open 3s + reached the end.
   useEffect(() => {
@@ -45,9 +79,7 @@ export default function Player({
       if (sent || !timeUp || !seenEnd) return;
       sent = true;
       setViewed((v) => new Set(v).add(section.id));
-      void viewSection(moduleId, section.id).then((r) => {
-        if (r.status === "completed") { setCompleted((was) => { if (!was) setJustDone(true); return true; }); }
-      });
+      void viewSection(moduleId, section.id).then((r) => onStatusRef.current(r.status));
     };
     const t = setTimeout(() => { timeUp = true; send(); }, 3000);
     const el = endRef.current;
@@ -75,7 +107,8 @@ export default function Player({
   };
 
   if (!section) return <p className="mt-6 text-[color:var(--p-text-muted)]">This module has no sections yet.</p>;
-  const pct = Math.round((viewed.size / sections.length) * 100);
+  const doneCount = sections.filter((s) => viewed.has(s.id)).length + reqs.filter(reqDone).length;
+  const pct = Math.round((doneCount / (sections.length + reqs.length)) * 100);
 
   return (
     <div ref={topRef} className="mt-6 grid scroll-mt-24 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -100,11 +133,38 @@ export default function Player({
               </li>
             ))}
           </ol>
+          {reqs.length > 0 && (
+            <>
+              <div className="mt-3 border-t border-[color:var(--p-border)] pt-2 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[color:var(--p-accent)]">Also needed</div>
+              <ul className="mt-1 grid gap-0.5">
+                {reqs.map((r) => {
+                  const ok = reqDone(r);
+                  const waiting = r.kind === "task" && states.claim[r.id]?.status === "pending";
+                  return (
+                    <li key={r.id}>
+                      <button type="button" onClick={() => go(r.section)}
+                        className="flex w-full items-start gap-2 rounded px-2 py-1 text-left text-xs text-[color:var(--p-text-muted)] hover:bg-[color:var(--p-hint-bg)]">
+                        <span aria-hidden className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border text-[0.6rem] ${ok ? "border-[#2f6b3a] bg-[#2f6b3a] text-white" : waiting ? "border-[#b45309] text-[#b45309]" : "border-[color:var(--p-border-strong)]"}`}>
+                          {ok ? "✓" : waiting ? "…" : ""}
+                        </span>
+                        <span>{r.kind === "quiz" ? "Pass" : "Sign-off"}: {r.title || (r.kind === "quiz" ? "Quiz" : "Hands-on task")}{waiting ? " (waiting)" : ""}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </div>
       </aside>
 
       <article className="portal-surface min-w-0 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:p-8">
         {previewBanner}
+        {ready && !completed && mode === "live" && (
+          <div className="mb-4 rounded-lg border border-[#b45309]/40 bg-[#b45309]/10 p-3 text-sm text-[color:var(--p-text)]" role="status">
+            Nearly there: you&apos;ve done everything else. This module completes when a mentor signs off your hands-on work.
+          </div>
+        )}
         {justDone && (
           <div className="mb-4 rounded-lg border border-[#2f6b3a]/40 bg-[#2f6b3a]/10 p-3 text-sm text-[color:var(--p-text)]" role="status">
             🎉 You finished <b>{title}</b>. It now shows as completed in My training.
@@ -112,7 +172,9 @@ export default function Player({
         )}
         <span className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Section {idx + 1} of {sections.length}</span>
         <h2 className="mt-1 font-display text-3xl font-bold text-[color:var(--p-text)]">{section.title}</h2>
-        <SectionBody blocks={section.blocks} urls={urls} />
+        <PlayProvider value={ctx}>
+          <SectionBody blocks={section.blocks} urls={urls} />
+        </PlayProvider>
         {!section.blocks.length && <p className="mt-4 text-sm text-[color:var(--p-text-faint)]">This section is empty.</p>}
         <div ref={endRef} className="h-px" aria-hidden />
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--p-border)] pt-4">
