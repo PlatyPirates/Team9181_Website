@@ -121,15 +121,15 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
   }
 }
 
-const SPAN: Record<string, string> = { half: "sm:col-span-3", third: "sm:col-span-2" };
+const SPAN: Record<string, string> = { half: "sm:col-span-6", third: "sm:col-span-4", quarter: "sm:col-span-6 lg:col-span-3" };
 
-/** Blocks laid out on a 6-column row so half (3) and third (2) width blocks sit side by side; phones stack. */
+/** Blocks laid out on a 12-column row so half (6), third (4) and quarter (3, half on tablets) width blocks sit side by side; phones stack. */
 export function SectionBody({ blocks, urls }: { blocks: Block[]; urls: UrlMap }) {
   if (!blocks.some((b) => b.w)) return <div className="min-w-0">{blocks.map((b) => <BlockView key={b.id} b={b} urls={urls} />)}</div>;
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-6">
+    <div className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-12">
       {blocks.map((b) => (
-        <div key={b.id} className={`min-w-0 ${(b.w && SPAN[b.w]) || "sm:col-span-6"}`}>
+        <div key={b.id} className={`min-w-0 ${(b.w && SPAN[b.w]) || "sm:col-span-12"}`}>
           <BlockView b={b} urls={urls} />
         </div>
       ))}

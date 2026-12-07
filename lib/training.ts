@@ -99,11 +99,12 @@ export const EVIDENCE_MODES: { value: EvidenceMode; label: string }[] = [
 export interface QResult { id: string; correct: boolean; correct_options: string[]; accepted: string[] | null; explanation: string | null }
 
 /** How wide a block sits on a row (wide screens only; phones always stack). Missing = full width. */
-export type BlockWidth = "half" | "third";
+export type BlockWidth = "half" | "third" | "quarter";
 export const BLOCK_WIDTHS: { value: "" | BlockWidth; label: string }[] = [
   { value: "", label: "Full width" },
   { value: "half", label: "Half width" },
   { value: "third", label: "One third" },
+  { value: "quarter", label: "One quarter" },
 ];
 /** Blocks that always take the full row. */
 export const FULL_ONLY: string[] = ["heading", "divider", "embed"];
@@ -408,7 +409,7 @@ function cleanBlock(v: unknown): Block | null {
   const b = cleanBlockBody(v);
   if (!b) return null;
   const w = (v as Record<string, unknown>).w;
-  if ((w === "half" || w === "third") && !FULL_ONLY.includes(b.type)) b.w = w;
+  if ((w === "half" || w === "third" || w === "quarter") && !FULL_ONLY.includes(b.type)) b.w = w;
   return b;
 }
 

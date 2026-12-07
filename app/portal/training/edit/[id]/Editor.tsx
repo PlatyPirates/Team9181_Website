@@ -545,7 +545,7 @@ export default function Editor(p: EditorProps) {
                               className="cursor-grab select-none px-1 text-[color:var(--p-text-faint)]" title="Drag to move" aria-hidden>⋮⋮</span>
                           )}
                           <span className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[color:var(--p-accent)]">{BLOCK_TYPES.find((t) => t.type === b.type)?.label}</span>
-                          {readOnly && b.w && <span className="text-[0.65rem] text-[color:var(--p-text-faint)]">{b.w === "half" ? "Half width" : "One third"}</span>}
+                          {readOnly && b.w && <span className="text-[0.65rem] text-[color:var(--p-text-faint)]">{BLOCK_WIDTHS.find((o) => o.value === b.w)?.label}</span>}
                         </span>
                         {!readOnly && (
                           <span className="flex flex-wrap items-center gap-1 opacity-70 group-hover:opacity-100">
