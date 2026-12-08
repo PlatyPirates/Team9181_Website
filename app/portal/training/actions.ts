@@ -1,11 +1,11 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember } from "@/lib/auth";
-import { getTrnContext, publishedContent, signPaths } from "@/lib/training-server";
+import { TRN_CONTENT_TAG, getTrnContext, publishedContent, signPaths } from "@/lib/training-server";
 import { AREAS, BADGE_ICONS, cleanDraft, uploadPaths, type EmbedResolved, type QResult } from "@/lib/training";
 import { notifyAssigned, notifyClaim, notifyDecision, notifyReview, notifyUpdated } from "@/lib/training-notify";
 
@@ -66,6 +66,7 @@ export async function publishModule(moduleId: string, draft: unknown, note: stri
   const { data, error } = await sb.rpc("trn_publish", { mod: moduleId, p_note: note.slice(0, 300) });
   if (error) return { error: clean(error) };
   if (tellFinishers) after(() => notifyUpdated(moduleId, note.slice(0, 300)));
+  updateTag(TRN_CONTENT_TAG);
   refresh();
   return { ok: true, version: data as number, savedAt: new Date().toISOString() };
 }
@@ -90,6 +91,7 @@ export async function setModuleStatus(moduleId: string, status: "draft" | "publi
   const sb = await createClient();
   const { error } = await sb.rpc("trn_set_status", { mod: moduleId, p_status: status });
   if (error) return { error: clean(error) };
+  updateTag(TRN_CONTENT_TAG); // shared sections that embed this module
   refresh();
   return { ok: true };
 }
@@ -118,6 +120,7 @@ export async function deleteModule(moduleId: string): Promise<SaveResult> {
   } catch {
     // Leftover files are harmless.
   }
+  updateTag(TRN_CONTENT_TAG); // shared sections that embed this module
   refresh();
   return { ok: true };
 }
@@ -468,7 +471,8 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
   const mb = parseInt(str(fd, "upload_mb", 4), 10);
   if (!Number.isFinite(mb) || mb < 1 || mb > 50) return { error: "Pick a size from 1 to 50 MB." };
   const sb = await createClient();
-  const { error } = await sb.from("trn_settings").update({ upload_mb: mb, updated_by: me.id, updated_at: new Date().toISOString() }).eq("id", true);
+  const jobs = fd.get("jobs") ? { badge_alerts_frequent: fd.get("badge_alerts_frequent") === "on", due_alerts_frequent: fd.get("due_alerts_frequent") === "on" } : {};
+  const { error } = await sb.from("trn_settings").update({ upload_mb: mb, ...jobs, updated_by: me.id, updated_at: new Date().toISOString() }).eq("id", true);
   if (error) return { error: clean(error) };
   refresh();
   return { ok: true, savedAt: Date.now() };

@@ -1,5 +1,7 @@
 import "server-only";
 import { cache } from "react";
+import { cacheLife, cacheTag } from "next/cache";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember, type Member } from "@/lib/auth";
@@ -75,6 +77,34 @@ export async function publishedContent(sb: SB, moduleId: string) {
   if (!data) return null;
   const d = data as { version_id: string; version: number; published_at: string; content: Content };
   return { ...d, content: { sections: Array.isArray(d.content?.sections) ? d.content.sections : [] } };
+}
+
+/** Cache tag on shared module content; publishing any module refreshes it (embeds can point at other modules). */
+export const TRN_CONTENT_TAG = "trn-content";
+
+async function sharedContent(moduleId: string, versionId: string) {
+  "use cache";
+  cacheTag(TRN_CONTENT_TAG);
+  cacheLife("days");
+  void versionId; // part of the cache key: a new publish is a new entry
+  const { data, error } = await createAdminClient().rpc("trn_published_content", { mod: moduleId });
+  if (error || !data) return null;
+  return data as { version_id: string; version: number; published_at: string; content: Content };
+}
+
+/**
+ * The learner view of a PUBLISHED module, shared by every learner from the
+ * server cache instead of a database call per page view. Only call it after
+ * the member's own RLS read of the module returned it with status "published"
+ * (the same rule trn_module_content applies). Falls back to the per-member
+ * call if migration 0028 isn't run yet.
+ */
+export async function cachedPublishedContent(sb: SB, m: { id: string; status: string; published_version_id: string | null }) {
+  if (m.status === "published" && m.published_version_id) {
+    const d = await sharedContent(m.id, m.published_version_id).catch(() => null);
+    if (d) return { ...d, content: { sections: Array.isArray(d.content?.sections) ? d.content.sections : [] } };
+  }
+  return publishedContent(sb, m.id);
 }
 
 export interface ClaimRow {

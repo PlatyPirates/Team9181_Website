@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { roleTreeLabel } from "@/lib/roles";
 
@@ -28,6 +29,8 @@ export const getAuthUser = cache(async () => {
   // which cacheComponents rejects while prerendering ("blocking-prerender-current-time"),
   // so mark everything that reads the session as request-time first.
   await connection();
+  // No Supabase session cookie: signed out, no need to ask the Auth server.
+  if (!(await cookies()).getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"))) return null;
   const sb = await createClient();
   const { data, error } = await sb.auth.getUser();
   if (error || !data.user) return null;

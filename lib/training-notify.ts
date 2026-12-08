@@ -180,11 +180,40 @@ export async function notifyAssigned(assignmentId: string) {
   }
 }
 
-/** Due-soon and overdue reminders. Called from the 10-minute cron; sends once a day in the afternoon (Chicago). */
+const DAILY_HOUR = 16; // 4 PM Chicago: once-a-day training jobs run on the first cron call after this.
+
+function chicagoHour() {
+  return Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Chicago" }).format(new Date()));
+}
+
+/** True once per Chicago day (first call after DAILY_HOUR). If migration 0028 isn't run yet, true (old behavior). */
+async function claimDaily(job: string): Promise<boolean> {
+  const { data, error } = await createAdminClient().rpc("claim_daily_job", { p_job: job, p_hour: DAILY_HOUR });
+  if (error) return true;
+  return data === true;
+}
+
+/**
+ * Training's share of the 10-minute cron. By default each job runs once a day
+ * (first run after 4 PM Chicago). Training > Settings has a "check more often"
+ * switch per job: badge alerts every run, due alerts every run from 4 to 9 PM.
+ */
+export async function runTrainingJobs(): Promise<{ due: number | "skipped"; badges: number | "skipped" }> {
+  const admin = createAdminClient();
+  const { data: st } = await admin.from("trn_settings").select("badge_alerts_frequent, due_alerts_frequent").maybeSingle();
+  const hour = chicagoHour();
+  const inWindow = hour >= DAILY_HOUR && hour < 21;
+  const runDue = inWindow && (st?.due_alerts_frequent ? true : await claimDaily("trn_due_alerts"));
+  const runBadges = st?.badge_alerts_frequent ? true : await claimDaily("trn_badge_alerts");
+  return {
+    due: runDue ? await sendDueNotices() : "skipped",
+    badges: runBadges ? await sendBadgeNotices() : "skipped",
+  };
+}
+
+/** Due-soon and overdue reminders plus the assigner digest. Called by runTrainingJobs inside the afternoon window. */
 export async function sendDueNotices(): Promise<number> {
   try {
-    const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Chicago" }).format(new Date()));
-    if (hour < 16 || hour >= 21) return 0;
     const admin = createAdminClient();
     await sendAssignerDigests().catch((e) => console.error("[training] digests failed", e));
     const { data } = await admin.rpc("trn_take_due_notices");
@@ -209,7 +238,7 @@ export async function sendDueNotices(): Promise<number> {
   }
 }
 
-/** Badge alerts (new awards and renewals) to the member and opted-in parents. Runs from the cron every 10 minutes. */
+/** Badge alerts (new awards and renewals) to the member and opted-in parents. Called by runTrainingJobs. */
 export async function sendBadgeNotices(): Promise<number> {
   try {
     const admin = createAdminClient();

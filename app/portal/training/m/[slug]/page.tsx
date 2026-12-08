@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { blockStates, publishedContent, requireTrn, signPaths } from "@/lib/training-server";
+import { blockStates, cachedPublishedContent, requireTrn, signPaths } from "@/lib/training-server";
 import { MODULE_COLS, levelLabel, shortDate, uploadPaths, type ModuleRow, type ProgressRow } from "@/lib/training";
 import Player from "./Player";
 import { AreaChip, DueChip, ProgressChip, btnGhost, faint, hintBox, muted } from "../../_components/ui";
@@ -17,7 +17,7 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
   const m = row as ModuleRow | null;
   if (!m || !m.published_version_id) notFound();
   const [v, { data: prog }, { data: editable }, { data: pre }, states, { data: mine }] = await Promise.all([
-    publishedContent(sb, m.id),
+    cachedPublishedContent(sb, m),
     sb.from("trn_progress").select("*").eq("member_id", ctx.me.id).eq("module_id", m.id).maybeSingle(),
     sb.rpc("trn_can_edit", { mod: m.id }),
     m.prereqs.length ? sb.from("trn_modules").select("id, slug, title, status").in("id", m.prereqs) : Promise.resolve({ data: [] }),

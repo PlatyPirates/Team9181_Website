@@ -227,9 +227,15 @@ export async function syncDirtyLinks(budgetMs = 25_000): Promise<{ users: number
   return { users, errors };
 }
 
-/** Call from a server action or route after a calendar change. */
+/**
+ * Call from a server action or route after a calendar change. Every change
+ * marks every linked member dirty, and a push rebuilds each one's calendar, so
+ * pushing on every save gets costly when several people edit at once. By
+ * default the 10-minute cron pushes the batch instead (Google lags up to 10
+ * minutes). Set CALENDAR_SYNC_ON_SAVE=1 on Vercel to push right after each save.
+ */
 export function queueGoogleSync() {
-  if (!googleReady()) return;
+  if (!googleReady() || process.env.CALENDAR_SYNC_ON_SAVE !== "1") return;
   after(() => syncDirtyLinks(20_000).then(() => undefined));
 }
 

@@ -12,7 +12,32 @@ import { createServerClient } from "@supabase/ssr";
  * This is a cheap first check only. Each portal page re-verifies the user
  * on the server (lib/auth.ts), and the database enforces access via RLS.
  */
+const AUTH_ROUTES = ["/portal/login", "/portal/signup", "/portal/forgot-password", "/portal/reset-password"];
+
+function isAuthRoute(pathname: string) {
+  return AUTH_ROUTES.includes(pathname) || pathname.startsWith("/portal/signup/") || pathname.startsWith("/portal/auth");
+}
+
+/** Supabase keeps the session in sb-<project>-auth-token cookies (sometimes split into .0, .1). */
+function hasSessionCookie(request: NextRequest) {
+  return request.cookies.getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+}
+
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Visitors with no session cookie (almost all public-site traffic) skip the
+  // Supabase round trip entirely. Signed-out portal visits go straight to login.
+  if (!hasSessionCookie(request)) {
+    if (pathname.startsWith("/portal") && !isAuthRoute(pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/portal/login";
+      url.searchParams.set("next", pathname);
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -34,19 +59,13 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // Must be called to refresh the session cookie.
-  const { data: { user } } = await supabase.auth.getUser();
+  // Must be called to refresh the session cookie. getClaims checks the JWT
+  // locally when the project uses signing keys (no network call), and falls
+  // back to the Auth server otherwise. Pages still verify with getUser().
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ?? null;
 
-  const { pathname } = request.nextUrl;
-  const isAuthRoute =
-    pathname === "/portal/login" ||
-    pathname === "/portal/signup" ||
-    pathname.startsWith("/portal/signup/") ||
-    pathname === "/portal/forgot-password" ||
-    pathname === "/portal/reset-password" ||
-    pathname.startsWith("/portal/auth");
-
-  if (pathname.startsWith("/portal") && !isAuthRoute && !user) {
+  if (pathname.startsWith("/portal") && !isAuthRoute(pathname) && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/portal/login";
     url.searchParams.set("next", pathname);
@@ -59,9 +78,10 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Run on everything except static assets. Keep it light — this hits
-     * every request.
+     * Run on everything except static assets and the API routes that never
+     * use the visitor's session (cron, public calendar feeds, form intake,
+     * personal .ics links). Keep it light — this hits every other request.
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/calendar/cron|api/calendar/public|api/calendar/ics|api/recruiting/intake|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|map|txt|xml|woff2?|ttf|pdf|mp4|webm)$).*)",
   ],
 };

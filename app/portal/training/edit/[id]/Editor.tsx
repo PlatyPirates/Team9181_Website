@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
@@ -14,6 +14,18 @@ import {
 import { deleteModule, publishModule, requestReview, saveDraft, setModuleStatus, takeLock } from "../../actions";
 
 type SaveState = "idle" | "saving" | "error";
+
+// "Autosave this session": off by default, remembered in sessionStorage so it
+// lasts until the browser tab closes. When on, saves 5s after typing stops.
+const AUTOSAVE_KEY = "trn-autosave";
+const AUTOSAVE_MS = 5000;
+const autosaveListeners = new Set<() => void>();
+function subscribeAutosave(cb: () => void) { autosaveListeners.add(cb); return () => { autosaveListeners.delete(cb); }; }
+function readAutosave() { try { return sessionStorage.getItem(AUTOSAVE_KEY) === "1"; } catch { return false; } }
+function writeAutosave(on: boolean) {
+  try { if (on) sessionStorage.setItem(AUTOSAVE_KEY, "1"); else sessionStorage.removeItem(AUTOSAVE_KEY); } catch { /* private mode */ }
+  autosaveListeners.forEach((cb) => cb());
+}
 
 export interface EditorProps {
   moduleId: string;
@@ -289,7 +301,7 @@ export default function Editor(p: EditorProps) {
   const [draft, setDraft] = useState<Draft>(p.initialDraft);
   const [urls, setUrls] = useState<UrlMap>(p.initialUrls);
   const [save, setSave] = useState<SaveState>("idle");
-  const [savedDraft, setSavedDraft] = useState<Draft>(p.initialDraft);
+  const [savedJson, setSavedJson] = useState<string>(() => JSON.stringify(p.initialDraft));
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lockedBy, setLockedBy] = useState<string | null>(p.lockedBy);
@@ -306,7 +318,9 @@ export default function Editor(p: EditorProps) {
   const [dragId, setDragId] = useState<string | null>(null);
   const readOnly = !!lockedBy;
 
+  const autosave = useSyncExternalStore(subscribeAutosave, readAutosave, () => false);
   const latest = useRef(draft);
+  const savedJsonRef = useRef(savedJson);
   const inflight = useRef(false);
   const again = useRef(false);
   useEffect(() => { latest.current = draft; }, [draft]);
@@ -317,34 +331,51 @@ export default function Editor(p: EditorProps) {
   const saveRef = useRef<() => Promise<void>>(async () => {});
   const doSave = useCallback(async () => {
     if (inflight.current) { again.current = true; return; }
+    const snapshot = latest.current;
+    const json = JSON.stringify(snapshot);
+    // Nothing changed since the last good save: skip the server call.
+    if (json === savedJsonRef.current) { setSave("idle"); return; }
     inflight.current = true;
     setSave("saving");
-    const snapshot = latest.current;
     const r = await saveDraft(p.moduleId, snapshot);
     inflight.current = false;
     if (r.lockedBy) { setLockedBy(r.lockedBy); setSave("error"); setError(`${r.lockedBy} is editing this module right now. Your last changes were not saved.`); return; }
     if (r.error) { setSave("error"); setError(r.error); return; }
-    setError(null); setSavedAt(r.savedAt ?? null); setChangesPending(true); setSavedDraft(snapshot);
+    setError(null); setSavedAt(r.savedAt ?? null); setChangesPending(true); savedJsonRef.current = json; setSavedJson(json);
     if (again.current) { again.current = false; void saveRef.current(); } else setSave("idle");
   }, [p.moduleId]);
   useEffect(() => { saveRef.current = doSave; }, [doSave]);
-  const dirty = draft !== savedDraft;
+  const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
+  const dirty = draftJson !== savedJson;
 
-  // Autosave 1.5s after the last change.
+  // Autosave (only when switched on for this session) 5s after the last change.
   useEffect(() => {
-    if (!dirty || readOnly) return;
-    const t = setTimeout(() => void doSave(), 1500);
+    if (!autosave || !dirty || readOnly) return;
+    const t = setTimeout(() => void doSave(), AUTOSAVE_MS);
     return () => clearTimeout(t);
-  }, [draft, dirty, readOnly, doSave]);
+  }, [draftJson, autosave, dirty, readOnly, doSave]);
 
-  // Keep the edit lock while the page is open; notice if someone took over.
+  // Ctrl/Cmd+S saves the draft.
   useEffect(() => {
-    const iv = setInterval(async () => {
-      if (inflight.current) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!readOnly) void doSave(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doSave, readOnly]);
+
+  // Keep the edit lock while the page is open and visible; notice if someone
+  // took over. A hidden tab stops pinging and checks again when it comes back.
+  useEffect(() => {
+    const check = async () => {
+      if (inflight.current || document.visibilityState !== "visible") return;
       const r = await takeLock(p.moduleId, false);
       if (r.lockedBy) setLockedBy(r.lockedBy);
-    }, 60_000);
-    return () => clearInterval(iv);
+    };
+    const iv = setInterval(check, 60_000);
+    const onVis = () => { if (document.visibilityState === "visible") void check(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); };
   }, [p.moduleId]);
 
   useEffect(() => {
@@ -391,7 +422,7 @@ export default function Editor(p: EditorProps) {
     setBusy(false);
     if (r.lockedBy) { setLockedBy(r.lockedBy); return; }
     if (r.error) { setError(r.error); return; }
-    setPanel("none"); setNote(""); setChangesPending(false); setSave("idle"); setSavedDraft(snapshot); setSavedAt(r.savedAt ?? null);
+    setPanel("none"); setNote(""); setChangesPending(false); setSave("idle"); savedJsonRef.current = JSON.stringify(snapshot); setSavedJson(savedJsonRef.current); setSavedAt(r.savedAt ?? null);
     setMsg(`Published version ${r.version}. Learners see it now.`);
     router.refresh();
   };
@@ -443,6 +474,14 @@ export default function Editor(p: EditorProps) {
           {p.review && <span className="text-xs text-[color:var(--p-text-muted)]">In review (sent by {p.review.by})</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-[color:var(--p-text-muted)]"
+            title="Off: only the Save button (or Ctrl+S) saves. On: saves 5 seconds after you stop typing, until you close this tab.">
+            <input type="checkbox" checked={autosave} disabled={readOnly} onChange={(e) => writeAutosave(e.target.checked)} />
+            Autosave this session
+          </label>
+          <button type="button" className={ghost} disabled={readOnly || !dirty || save === "saving"} onClick={() => void doSave()}>
+            {save === "saving" ? "Saving…" : "Save"}
+          </button>
           <button type="button" className={ghost} onClick={() => setPreview(!preview)} aria-pressed={preview}>{preview ? "Back to editing" : "Preview as student"}</button>
           {p.canPublish ? (
             <button type="button" className={cta} disabled={readOnly || busy} onClick={() => setPanel(panel === "publish" ? "none" : "publish")}>

@@ -95,10 +95,17 @@ export default function Player({
     bump();
     const evs = ["pointerdown", "keydown", "scroll", "pointermove"] as const;
     evs.forEach((e) => window.addEventListener(e, bump, { passive: true }));
+    // Count active 30s ticks locally and send them in one call every 90s
+    // (the most one call may add), or when the tab is hidden / page left.
+    let pending = 0;
+    const flush = () => { if (pending > 0) { void heartbeat(moduleId, pending); pending = 0; } };
     const iv = setInterval(() => {
-      if (document.visibilityState === "visible" && Date.now() - lastActive.current < 120_000) void heartbeat(moduleId, 30);
+      if (document.visibilityState === "visible" && Date.now() - lastActive.current < 120_000) pending += 30;
+      if (pending >= 90) flush();
     }, 30_000);
-    return () => { evs.forEach((e) => window.removeEventListener(e, bump)); clearInterval(iv); };
+    const onVis = () => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { evs.forEach((e) => window.removeEventListener(e, bump)); clearInterval(iv); document.removeEventListener("visibilitychange", onVis); flush(); };
   }, [track, moduleId]);
 
   const go = (i: number) => {
