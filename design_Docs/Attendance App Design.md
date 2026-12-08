@@ -22,7 +22,7 @@ v1 ships check in/out, the live list, kiosk mode, time-fix requests, leaderboard
 
 - Location tracking or geofencing.
 - Payroll-style timesheets or signatures.
-- Attendance rules that block anything (travel team eligibility, etc.). Hours goals are a Later idea.
+- Attendance rules that block anything (travel team eligibility, etc.). Hours goals are a Later idea (v2).
 
 ### What to call it
 
@@ -80,7 +80,28 @@ A Lead can also press **Check everyone out** on the kiosk or live list at the en
 
 ### Live updates
 
-The live list and the kiosk use Supabase Realtime on the sessions table (inserts and updates), falling back to a 20-second refresh. Running timers tick in the browser from each session's start time, so there is no server load per second.
+The live list and the kiosk use Supabase Realtime on the sessions table (inserts and updates), falling back to a 60-second refresh straight from Supabase (paused while the tab is hidden). Running timers tick in the browser from each session's start time, so there is no server load per second.
+
+### Keeping Vercel CPU low
+
+Vercel's Hobby plan has about 4 hours of Active CPU a month, so Attendance is built so that the things that repeat (timers, live updates, QR rotation, kiosk refresh) never run on Vercel. Vercel only does work when a person does something.
+
+| What | Where it runs | Vercel CPU |
+| --- | --- | --- |
+| Running timers (every second) | In the browser, from each session's start time | None |
+| Live list and kiosk grid updates | Supabase Realtime: the browser holds a websocket to Supabase directly | None |
+| Fallback refresh (every 60 s, only if Realtime drops) | Browser queries Supabase directly with supabase-js; paused while the tab is hidden | None |
+| QR code rotation (every 30 s) | Computed in the kiosk's browser, like an authenticator app (TOTP from the kiosk's secret). The server only checks the code when someone scans | None until a scan |
+| Kiosk data (grid, Find my name list) | Kiosk gets its own short-lived Supabase token at pairing, with RLS that lets it read only the on-deck view and the name list. It talks to Supabase directly and renews the token once every 12 hours | One tiny call per 12 h |
+| Check in / Check out tap | One Postgres function (`att_check_in` / `att_check_out`) called from the browser with supabase-js, RLS-checked | None |
+| Kiosk scan page and Find my name check-in | One small server route (validates the rotating code or PIN, then calls the same function) | A few ms per tap |
+| Leaderboard and metrics | SQL functions in Postgres; pages use "use cache" with a 5-minute lifetime, so 20 people opening the leaderboard cost one render | Small, on demand |
+| Nightly auto-close | Runs inside the existing calendar cron through `claim_daily_job`, once a day | Once a day |
+| Notifications (fix decided, forgot to check out) | Sent only when the event happens, batched in the daily job where possible | Per event |
+
+Rough estimate for a 4-hour meeting with 25 people and one kiosk: about 50 check-in/out taps and 25 scans, well under 10 seconds of Vercel CPU for the whole meeting. The kiosk itself costs nothing while it sits on the wall. Supabase does the work instead, and the free tier's Realtime limits (200 concurrent connections, 2 million messages a month) are far above what one team uses.
+
+Rules for the build: no polling through Next.js routes, no `revalidatePath` on check-in (the live list updates through Realtime, not by re-rendering), no server-side per-second work, and the kiosk page is a static shell with all data loaded from Supabase in the browser.
 
 ## Kiosk mode
 
@@ -118,6 +139,23 @@ After the first time, it is one scan and one tap. Students can also add the /her
 ### About the barcode
 
 Phone cameras open QR codes, but iPhone and most Android cameras will not open a URL from a 1-D barcode, so a barcode on the kiosk screen would not help phone users. The useful version of "barcode" is the reverse: each member gets a **personal badge code** (a QR and a Code 128 barcode on their Profile, printable on a lanyard card), and the kiosk reads it with its webcam or a $20 USB scanner. Scan your badge and you toggle in or out with no phone at all, which covers students without phones or with a dead battery. Proposed for v1.1; see open questions.
+
+### Find my name (search on the kiosk)
+
+A third way to check in, for kiosks with a touchscreen or a keyboard and mouse: no phone, no code, no badge. Leads turn it on or off in Attendance → Admin → Settings, for all kiosks or per kiosk.
+
+1. Under the QR code the kiosk shows a big **Find my name** button.
+2. Tapping it opens a full-screen search with an on-screen keyboard. After two letters it shows matching people as large tiles (avatar, first name, last initial, subteam). Each tile already says whether that person is checked in.
+3. Tap your tile. The next screen shows your photo and the same two big buttons as the phone page: **Check in** and **Check out**, with the one that does not apply greyed out.
+4. If the Lead turned on **Require a PIN**, a 4-digit keypad appears first. Members set their kiosk PIN in Profile → Attendance. A wrong PIN 5 times locks that name on that kiosk for 10 minutes.
+5. A check mark and "Welcome aboard, Maya!", then the kiosk goes back to the grid. It also returns to the grid after 15 seconds with no taps, so nobody's name is left on screen.
+
+Details:
+
+- Sessions started this way are tagged source = **kiosk search**, so Leads can see how often it is used and spot someone checking in a friend.
+- The search only lists active members (students, mentors, Leads, volunteers who have checked in before). Parents without hours and pending accounts do not show.
+- To keep Vercel CPU low, the kiosk loads the member list (first name, last initial, avatar, subteam) once when it starts and every 30 minutes, and filters it in the browser. Only the check-in itself calls the server.
+- Lead settings: **Name search on kiosk** (Off / On / On with PIN), and an optional **Only while a mentor is checked in** switch, so the feature is available during supervised meetings only.
 
 ## Time-fix requests
 
@@ -269,7 +307,7 @@ Same model as Finances, Purchases and Training: role defaults plus per-person ov
   - Check-in rules: require a kiosk scan for students (off/on), count online sessions (full / half / no).
   - Auto-close: max session length when no meeting overlaps (default 4 h), nightly close time.
   - Fixes: how far back (14 days), max session (12 h), auto-approve threshold (off).
-  - Kiosk: QR rotation (30 s), mentor PIN for Check everyone out, show photos vs avatars.
+  - Kiosk: QR rotation (30 s), mentor PIN for Check everyone out, show photos vs avatars, Find my name search (Off / On / On with PIN, per kiosk override, only while a mentor is checked in).
   - v2: note required for students (off), quick-task chips per subteam.
   - Nudges: "missed 3 meetings with no notice" alert (off).
 
@@ -279,14 +317,14 @@ v1 is one migration, `0029_attendance.sql` (next free number; 0028 is taken by t
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| att_sessions | id, member_id, started_at, ended_at (null = on deck), source (app / kiosk / mentor / fix / badge), kiosk_id, online bool, auto_closed bool, excluded bool, created_by, updated_at | Partial unique index: one open session per member. Realtime enabled. |
+| att_sessions | id, member_id, started_at, ended_at (null = on deck), source (app / kiosk / kiosk_search / mentor / fix / badge), kiosk_id, online bool, auto_closed bool, excluded bool, created_by, updated_at | Partial unique index: one open session per member. Realtime enabled. |
 | att_session_log | id, session_id, action, old_started_at, old_ended_at, new_*, actor_id, reason, at | Audit trail for every edit, fix and auto-close |
 | att_fix_requests | id, member_id, session_id (null = add missing), kind (in / out / missing), want_started_at, want_ended_at, reason, status (pending / approved / declined), decided_by, decided_at, decision_note | Approve runs `att_apply_fix()` (security definer) that edits the session and writes the log |
 | att_away | id, member_id, event_id (Calendar) or date_from/date_to, kind (away / late / early / online), at_time, note, repeat_rule, created_at | Away notices; joined to Calendar events for expected counts |
 | att_kiosks | id, name, secret (hashed), location_id, paused, created_by, last_seen_at, revoked_at | QR codes are HMACs of (kiosk secret, 30 s window) checked by `/api/attendance/here` |
 | att_seasons | id, name, starts_on, ends_on | Leaderboard windows; the current one drives the default range everywhere |
 | att_settings | single row jsonb | Rules listed under Settings |
-| att_prefs | member_id, hide_from_board, badge_code | Leaderboard opt-out; personal badge code for v1.1 scanning |
+| att_prefs | member_id, hide_from_board, badge_code, kiosk_pin_hash | Leaderboard opt-out; personal badge code for v1.1 scanning |
 | att_perm_defaults / att_perm_overrides | role_key, perm, allowed / member_id, perm, allowed | Same shape as trn_ and fin_ tables |
 
 Views and functions:
@@ -295,7 +333,7 @@ Views and functions:
 - `att_board(season_id, board)` returns ranked rows, filtering out hidden adults and excluded sessions.
 - `att_heatmap(from, to, filters)` returns weekday × hour averages, computed with `generate_series` over sessions in SQL so the page stays fast.
 - `att_autoclose()` called by the existing `/api/calendar/cron` (same nightly cron Training uses for due alerts).
-- Kiosk routes run with the service role after checking the kiosk cookie, never with a user session.
+- Kiosks read data with their own scoped Supabase token (read-only: on-deck view and name list). The scan and Find my name check-in routes run with the service role after checking the kiosk cookie and the rotating code or PIN, never with a user session.
 
 ## Interactions with other apps
 
@@ -340,7 +378,15 @@ Left: checked out, Check in is the live button. Middle: confirmation. Right: v2 
 
 Rotating QR and short code on the left, live grid with running timers on the right, online and away counts in the header.
 
-![Kiosk screen mockup](attendance-mockups/kiosk.png)
+![Kiosk screen mockup with Find my name button](attendance-mockups/kiosk.png)
+
+### 3b. Kiosk: Find my name
+
+First: search with the on-screen keyboard; each result shows whether that person is already in. Second: after tapping a name, the PIN pad (when a Lead requires it) next to the Check in / Check out buttons.
+
+![Kiosk name search](attendance-mockups/kiosk-search.png)
+
+![Kiosk PIN and check-in buttons](attendance-mockups/kiosk-pin.png)
 
 ### 4. Time fixes and away notices
 
@@ -380,4 +426,5 @@ Each row has the default this doc assumes. Type your answer in the last column, 
 | 12 | Can parents see their linked student's hours? | Yes, read-only totals and history (not fix notes) |  |
 | 13 | Missed-meetings nudge (3 in a row, no notice)? | Built in v1 but off by default |  |
 | 14 | v2 check-out note: optional or required for students? | Optional (Skip button); Lead switch to require |  |
-| 15 | Should Training time or Outreach events count as attendance hours? | Not in v1; Later as separate sources |  |
+| 15 | Should Training time or Outreach events count as attendance hours? | Not in v1; Outreach and training count toward total hours but under those categories. Later may add more categories |  |
+| 16 | Kiosk name search: default setting, and should it need a PIN? | On with PIN, and only while a mentor is checked in; Leads can switch to On (no PIN) or Off (only QR code for clock-in) |  |
