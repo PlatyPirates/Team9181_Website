@@ -1,20 +1,124 @@
 import type { Metadata } from "next";
-import { requireLead } from "@/lib/auth";
+import Link from "next/link";
+import { createClient } from "@/utils/supabase/server";
+import { currentSeason, getBoard, getSeasons, getSettings, requireAtt, weekStart, dayStartIso, sumHours } from "@/lib/attendance-server";
+import { signPhotos, shownPhotoPath } from "@/lib/profile-server";
+import { awayLabel, timeLabel, hours, isStudent, todayYmd, addDays, type DeckRow } from "@/lib/attendance";
+import type { AvatarConfig } from "@/lib/profile";
+import { CheckCard } from "./_components/live";
+import { BoardList } from "./_components/board";
+import { AttNav } from "./_components/nav";
+import { PageHead, panel, sectionTitle, muted, linkCls } from "./_components/ui";
 
 export const metadata: Metadata = { title: "Attendance" };
 
-export default async function Page() {
-  await requireLead("/portal/attendance");
+export default async function AttendanceHome() {
+  const ctx = await requireAtt("/portal/attendance");
+  const { me } = ctx;
+  const sb = await createClient();
+  const today = todayYmd();
+  const monday = weekStart(today);
+  const [{ data: deck }, settings, seasons, { data: prof }, { data: week }, { data: awayToday }, { data: myAway }, { count: myPending }] = await Promise.all([
+    sb.rpc("att_on_deck"),
+    getSettings(sb),
+    getSeasons(sb),
+    sb.from("profiles").select("avatar_config, avatar_mode, photo_path, photo_status, preferred_name").eq("id", me.id).maybeSingle(),
+    sb.from("att_sessions").select("started_at, ended_at, online, excluded").eq("member_id", me.id).gte("started_at", dayStartIso(monday)),
+    sb.rpc("att_away_between", { p_from: dayStartIso(today), p_to: dayStartIso(addDays(today, 1)) }),
+    sb.from("att_away").select("id, kind, occurrence_start, date_from, date_to").eq("member_id", me.id)
+      .or(`occurrence_start.gte.${dayStartIso(today)},date_to.gte.${today}`).order("occurrence_start", { nullsFirst: false }).limit(3),
+    sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("member_id", me.id).eq("status", "pending"),
+  ]);
+  const rows = (deck ?? []) as DeckRow[];
+  const season = currentSeason(seasons);
+  const [students, adults] = season
+    ? await Promise.all([getBoard(season.starts_on, season.ends_on, "students", null), getBoard(season.starts_on, season.ends_on, "adults", null)])
+    : [[], []];
+  const photoPath = prof ? shownPhotoPath(prof as Parameters<typeof shownPhotoPath>[0]) : null;
+  const photoUrl = photoPath ? (await signPhotos([photoPath]))[photoPath] ?? null : null;
+  const away = (awayToday ?? []) as { id: string; member_id: string; name: string; kind: string; at_time: string | null }[];
+  const onlineToday = away.some((a) => a.member_id === me.id && a.kind === "online");
+  const weekHours = sumHours((week ?? []) as never, settings.online_rate);
+  const name = (prof?.preferred_name as string) || me.full_name || me.username;
+
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
-      <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">COMING SOON</span>
-      <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">Attendance</h1>
-      <p className="mt-3 max-w-xl text-[color:var(--p-text-muted)]">
-        Sign in to meetings and track hours toward awards. Coming soon.
-      </p>
-      <a href="/portal" className="mt-6 inline-block font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-accent)] hover:text-[color:var(--p-accent-strong)]">
-        ← Back to portal
-      </a>
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
+      <PageHead eyebrowText="ATT · Attendance" title="Attendance">
+        Check in when you get to the shop and out when you leave. Everyone can see who&apos;s on deck.
+      </PageHead>
+      <AttNav active="home" ctx={ctx} />
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          {ctx.can("use") ? (
+            <CheckCard
+              me={{ id: me.id, name, avatar: (prof?.avatar_config as AvatarConfig | null) ?? null, photoUrl, isStudent: isStudent(me.role) }}
+              deck={rows}
+              canOthers={ctx.can("check_others")}
+              kioskOnly={settings.student_kiosk_only}
+              onlineToday={onlineToday}
+            />
+          ) : (
+            <section className={panel}>
+              <p className={muted}>You can see your students&apos; hours under <Link className={linkCls} href="/portal/attendance/me">My students</Link>.</p>
+            </section>
+          )}
+        </div>
+
+        <aside className="space-y-4">
+          {ctx.can("use") && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>This week</h2>
+              <div className="mt-1 font-display text-3xl font-extrabold tabular-nums text-[color:var(--p-text)]">{hours(weekHours)}</div>
+              <p className={`text-xs ${muted}`}>Since Monday, not counting today&apos;s open session.</p>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <Link className={linkCls} href="/portal/attendance/me">My hours</Link>
+                <Link className={linkCls} href="/portal/attendance/fix">Fix a time</Link>
+                <Link className={linkCls} href="/portal/attendance/away">I&apos;ll be away</Link>
+              </div>
+              {!!myPending && (
+                <p className="mt-2 text-sm text-[color:var(--p-text-muted)]">
+                  {myPending} time fix{myPending === 1 ? "" : "es"} waiting. <Link className={linkCls} href="/portal/attendance/requests">See</Link>
+                </p>
+              )}
+              {(myAway ?? []).length > 0 && (
+                <p className="mt-2 text-xs text-[color:var(--p-text-faint)]">
+                  Your next notice: {awayLabel((myAway![0] as { kind: string }).kind)}{" "}
+                  {(myAway![0] as { occurrence_start: string | null; date_from: string | null }).occurrence_start
+                    ? new Date((myAway![0] as { occurrence_start: string }).occurrence_start).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" })
+                    : (myAway![0] as { date_from: string }).date_from}
+                </p>
+              )}
+            </section>
+          )}
+
+          {away.length > 0 && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>Away today</h2>
+              <ul className="mt-2 space-y-1 text-sm">
+                {away.map((a) => (
+                  <li key={a.id} className="flex justify-between gap-2">
+                    <span className="text-[color:var(--p-text)]">{a.name}</span>
+                    <span className={muted}>{awayLabel(a.kind)}{a.at_time ? ` · ${timeLabel(a.at_time)}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className={panel}>
+            <div className="flex items-baseline justify-between">
+              <h2 className={sectionTitle}>Leaderboard</h2>
+              <Link className={`text-sm ${linkCls}`} href="/portal/attendance/board">All →</Link>
+            </div>
+            {season && <p className={`text-xs ${muted}`}>{season.name}, since {season.starts_on}</p>}
+            <h3 className="mb-1 mt-3 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Students</h3>
+            <BoardList rows={students} meId={me.id} limit={5} showDays={false} />
+            <h3 className="mb-1 mt-4 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Mentors &amp; volunteers</h3>
+            <BoardList rows={adults} meId={me.id} limit={3} showDays={false} />
+          </section>
+        </aside>
+      </div>
     </main>
   );
 }

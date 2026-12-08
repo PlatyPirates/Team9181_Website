@@ -1,0 +1,55 @@
+# Attendance setup
+
+Attendance v1: check in / check out, live "On deck" list, time fixes with approval,
+away notices tied to Calendar meetings, kiosk screen (rotating QR + Find my name with PIN),
+leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Design.md`.
+
+## Deploy order
+
+1. `npm install` (adds `qrcode-generator` for the kiosk QR code).
+2. Run `supabase/migrations/0029_attendance.sql` in the Supabase SQL editor **before** deploying
+   the code. It needs 0028 (job schedule) and uses `pgcrypto` from the `extensions` schema
+   (on by default in Supabase; the migration stops with a clear message if not).
+   It is safe to run again.
+3. Deploy.
+4. Realtime: Supabase → Project Settings → Realtime. Keep "Allow public access" on (the default).
+   The database sends a data-free "changed" ping on the public `attendance` channel whenever
+   someone checks in or out; pages then re-read the list. If Realtime is off, pages fall back
+   to re-reading every 60 seconds.
+
+## First steps for a Lead
+
+- Attendance → Settings: check the meeting categories (defaults to Meeting + Build Night if those
+  exist), the season start date for the leaderboard, and Find my name (default: on with PIN,
+  only while a mentor is checked in).
+- Attendance → Kiosks: Add a kiosk, then open `https://www.team9181.org/kiosk` on the shop
+  tablet/TV and type the 6-digit pairing code. Set a staff PIN if you want "Check everyone out"
+  on the kiosk.
+- Attendance → Permissions: role defaults (students use it; mentors also approve fixes, check
+  others in/out and run kiosks; Leads get everything).
+
+## How it stays cheap on Vercel
+
+- Check in/out, the on-deck list, the kiosk screen and Find my name call Supabase directly from
+  the browser. Timers tick in the browser. Nothing polls Vercel.
+- The kiosk QR code changes every 30 s but is computed in the kiosk's browser (HMAC with the
+  kiosk's secret); the server only checks a code when a phone scans it (`/here/<code>`).
+- The leaderboard is cached for 5 minutes and shared by everyone; fix approvals refresh it.
+- The nightly auto-close runs once a day on the existing 10-minute cron (first run after 11 PM
+  Chicago, via `claim_daily_job`).
+
+## Routes
+
+- `/portal/attendance` (home), `/board`, `/requests`, `/fix`, `/away`, `/me`, `/people`,
+  `/people/[id]`, `/metrics`, `/export` (CSV), `/kiosks`, `/admin` (permissions), `/admin/settings`
+- `/kiosk` (not signed in; device token from pairing, kept in the browser's localStorage)
+- `/here/<code>` (QR target, turns the code into a 10-minute pass) → `/portal/here/<pass>`;
+  `/here` → `/portal/here` (type the code by hand)
+- Calendar event panel: "Can't make it…? Let mentors know" opens the away form for that meeting.
+
+## Alerts
+
+Email (Resend) and phone push (ntfy) use `notification_prefs.att_email` / `att_push`
+(Attendance → My hours → Settings). Sent for: a fix to approve (to approvers), a fix decided
+(to the member), and "You forgot to check out" after the nightly close.
+Optional env: `ATTENDANCE_FROM_EMAIL` (falls back to `RECRUITING_FROM_EMAIL`).

@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { markStaleLinksDirty, syncDirtyLinks } from "@/lib/calendar/google-sync";
 import { sendDueReminders } from "@/lib/calendar/reminders";
 import { runTrainingJobs } from "@/lib/training-notify";
+import { runAttendanceJobs } from "@/lib/attendance-notify";
 
 // Called every 10 minutes by Supabase pg_cron + pg_net (or Vercel Cron) with
 // "Authorization: Bearer <CALENDAR_CRON_SECRET>". Retries Google pushes,
@@ -43,6 +44,11 @@ async function run(req: NextRequest) {
     result.training = await runTrainingJobs();
   } catch (e) {
     result.trainingError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    result.attendance = await runAttendanceJobs();
+  } catch (e) {
+    result.attendanceError = e instanceof Error ? e.message : String(e);
   }
   result.ms = Date.now() - started;
   return NextResponse.json(result);

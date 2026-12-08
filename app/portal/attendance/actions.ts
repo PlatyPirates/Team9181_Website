@@ -1,0 +1,336 @@
+"use server";
+// Attendance server actions. Check in / out does NOT come through here: the
+// browser calls the att_check() database function directly (no Vercel CPU).
+// These are the rarer things: fixes, approvals, away notices, preferences and
+// the Lead/mentor tools. Each one is a single database call plus, where
+// someone should hear about it, an alert sent after the response.
+import { after } from "next/server";
+import { revalidatePath, updateTag } from "next/cache";
+import { createClient } from "@/utils/supabase/server";
+import { requireMember } from "@/lib/auth";
+import { getAttContext, ATT_MEETINGS_TAG } from "@/lib/attendance-server";
+import { fromLocalInput, type AttPerm } from "@/lib/attendance";
+import { notifyFixDecided, notifyFixRequested } from "@/lib/attendance-notify";
+
+export type ActionState = { error?: string; ok?: boolean; message?: string; savedAt?: number; code?: string };
+
+const UUID = /^[0-9a-f-]{36}$/i;
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const clean = (m: string) => m.replace(/^.*?ERROR:\s*/, "");
+const fail = (e: unknown): ActionState => ({ error: clean(e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : "Couldn't save.") });
+const BOARD_TAG = "att-board";
+
+async function need(perm?: AttPerm) {
+  const me = await requireMember("/portal/attendance");
+  const ctx = await getAttContext(me);
+  if (perm && !ctx.can(perm)) throw new Error("You don't have permission to do that.");
+  return { me, ctx, sb: await createClient() };
+}
+const refresh = (sessions = false) => {
+  if (sessions) updateTag(BOARD_TAG);
+  revalidatePath("/portal/attendance", "layout");
+};
+
+// ------------------------------------------------------------------ time fixes
+
+const FIX_WHAT: Record<string, string> = { in: "a check-in time", out: "a check-out time", missing: "a missed check-in" };
+
+export async function requestFix(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { me, sb } = await need("use");
+    const kind = str(fd, "kind");
+    const session = str(fd, "session");
+    const start = fromLocalInput(str(fd, "start"));
+    const end = fromLocalInput(str(fd, "end"));
+    if (kind !== "missing" && !UUID.test(session)) return { error: "Pick the session to fix." };
+    if ((kind === "in" || kind === "missing") && !start) return { error: "Pick the time you got there." };
+    if ((kind === "out" || kind === "missing") && !end) return { error: "Pick the time you left." };
+    const { data, error } = await sb.rpc("att_request_fix", {
+      p_session: kind === "missing" ? null : session, p_kind: kind, p_start: start, p_end: end, p_reason: str(fd, "reason"),
+    });
+    if (error) return fail(error);
+    const auto = (data as { auto?: boolean } | null)?.auto;
+    if (!auto) after(() => notifyFixRequested(me.id, FIX_WHAT[kind] ?? "a time"));
+    refresh(!!auto);
+    return { ok: true, message: auto ? "Small fix, so it was approved right away. Your hours are updated." : "Sent. A mentor or Lead will look at it.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function decideFix(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("approve");
+    const id = str(fd, "id");
+    const decision = str(fd, "decision");
+    if (!UUID.test(id) || !["approve", "decline"].includes(decision)) return { error: "Unknown request." };
+    const note = str(fd, "note").slice(0, 300) || null;
+    if (decision === "decline" && !note) return { error: "Add a short note so they know why." };
+    const { data, error } = await sb.rpc("att_decide_fix", {
+      p_id: id, p_decision: decision, p_start: fromLocalInput(str(fd, "start")), p_end: fromLocalInput(str(fd, "end")), p_note: note,
+    });
+    if (error) return fail(error);
+    const member = (data as { member_id?: string } | null)?.member_id;
+    if (member) after(() => notifyFixDecided(member, decision === "approve", note));
+    refresh(decision === "approve");
+    return { ok: true, message: decision === "approve" ? "Approved." : "Declined.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function cancelFix(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { error } = await sb.rpc("att_cancel_fix", { p_id: id });
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ away notices
+
+export async function addAway(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { me, sb } = await need("use");
+    const kind = str(fd, "kind");
+    if (!["away", "late", "early", "online"].includes(kind)) return { error: "Pick what kind of notice." };
+    const at = str(fd, "at");
+    if ((kind === "late" || kind === "early") && !/^\d{2}:\d{2}$/.test(at)) return { error: kind === "late" ? "About what time will you get there?" : "About what time will you leave?" };
+    const note = str(fd, "note").slice(0, 200) || null;
+    const base = { member_id: me.id, kind, at_time: kind === "late" || kind === "early" ? at : null, note };
+    let rows: Record<string, unknown>[];
+    if (str(fd, "mode") === "days") {
+      const from = str(fd, "from");
+      const to = str(fd, "to") || from;
+      if (!YMD.test(from) || !YMD.test(to) || to < from) return { error: "Pick the first and last day." };
+      rows = [{ ...base, date_from: from, date_to: to }];
+    } else {
+      const picks = fd.getAll("occ").map(String).filter((v) => /^[0-9a-f-]{36}\|.+$/i.test(v));
+      if (!picks.length) return { error: "Pick at least one meeting." };
+      rows = picks.slice(0, 60).map((v) => {
+        const [event_id, occurrence_start] = v.split("|");
+        return { ...base, event_id, occurrence_start };
+      });
+    }
+    const { error } = await sb.from("att_away").insert(rows);
+    if (error) return fail(error);
+    refresh();
+    return { ok: true, message: rows.length === 1 ? "Saved. Mentors will see it on the meeting." : `Saved for ${rows.length} meetings.`, savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteAway(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    if (!UUID.test(id)) return { error: "Unknown notice." };
+    const { error } = await sb.from("att_away").delete().eq("id", id);
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ my preferences
+
+export async function savePin(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("use");
+    const clear = fd.get("clear") != null;
+    const pin = str(fd, "pin");
+    if (!clear && !/^\d{4}$/.test(pin)) return { error: "Use 4 digits." };
+    if (!clear && pin !== str(fd, "pin2")) return { error: "The two PINs don't match." };
+    const { error } = await sb.rpc("att_set_pin", { p_pin: clear ? null : pin });
+    if (error) return fail(error);
+    refresh();
+    return { ok: true, message: clear ? "PIN removed." : "PIN saved. Use it at the kiosk after you find your name.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function setHidden(hide: boolean): Promise<ActionState> {
+  try {
+    const { sb } = await need("use");
+    const { error } = await sb.rpc("att_set_hidden", { p_hide: hide });
+    if (error) return fail(error);
+    refresh(true);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function setAlerts(email: boolean, push: boolean): Promise<ActionState> {
+  try {
+    const { me, sb } = await need();
+    const { error } = await sb.from("notification_prefs").upsert({ user_id: me.id, att_email: email, att_push: push }, { onConflict: "user_id" });
+    if (error) return fail(error);
+    return { ok: true, savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ Lead session edits
+
+export async function editSession(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("edit_sessions");
+    const id = str(fd, "id");
+    if (!UUID.test(id)) return { error: "Unknown session." };
+    const del = fd.get("delete") != null;
+    const { error } = await sb.rpc("att_edit_session", {
+      p_id: id, p_start: fromLocalInput(str(fd, "start")), p_end: fromLocalInput(str(fd, "end")),
+      p_excluded: fd.get("excluded") != null, p_reason: str(fd, "reason"), p_delete: del,
+    });
+    if (error) return fail(error);
+    refresh(true);
+    return { ok: true, message: del ? "Deleted." : "Saved.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function addSession(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("edit_sessions");
+    const member = str(fd, "member");
+    const start = fromLocalInput(str(fd, "start"));
+    const end = fromLocalInput(str(fd, "end"));
+    if (!UUID.test(member) || !start || !end) return { error: "Pick both times." };
+    const { error } = await sb.rpc("att_add_session", { p_member: member, p_start: start, p_end: end, p_reason: str(fd, "reason") });
+    if (error) return fail(error);
+    refresh(true);
+    return { ok: true, message: "Added.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ kiosks
+
+export async function createKiosk(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("run_kiosk");
+    const name = str(fd, "name") || "Shop kiosk";
+    const { data, error } = await sb.rpc("att_kiosk_create", { p_name: name });
+    if (error) return fail(error);
+    refresh();
+    return { ok: true, code: (data as { pair_code: string }).pair_code, savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function kioskAction(id: string, op: "repair" | "pause" | "resume" | "revoke" | "delete" | "mode", value?: string | null): Promise<ActionState> {
+  try {
+    const { sb } = await need("run_kiosk");
+    if (!UUID.test(id)) return { error: "Unknown kiosk." };
+    if (op === "repair") {
+      const { data, error } = await sb.rpc("att_kiosk_repair", { p_id: id });
+      if (error) return fail(error);
+      refresh();
+      return { ok: true, code: (data as { pair_code: string }).pair_code };
+    }
+    if (op === "mode" && !(value == null || ["off", "on", "pin"].includes(value))) return { error: "Unknown setting." };
+    const q = sb.from("att_kiosks");
+    const { error } =
+      op === "delete" ? await q.delete().eq("id", id)
+      : op === "revoke" ? await q.update({ revoked_at: new Date().toISOString() }).eq("id", id)
+      : op === "mode" ? await q.update({ search_mode: value ?? null }).eq("id", id)
+      : await q.update({ paused: op === "pause" }).eq("id", id);
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function setStaffPin(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("run_kiosk");
+    const id = str(fd, "id");
+    const clear = fd.get("clear") != null;
+    const pin = str(fd, "pin");
+    if (!UUID.test(id)) return { error: "Unknown kiosk." };
+    if (!clear && !/^\d{4,8}$/.test(pin)) return { error: "Use 4 to 8 digits." };
+    const { error } = await sb.rpc("att_kiosk_set_staff_pin", { p_id: id, p_pin: clear ? null : pin });
+    if (error) return fail(error);
+    refresh();
+    return { ok: true, message: clear ? "Staff PIN removed." : "Staff PIN saved.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ settings
+
+export async function saveSettings(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { me, sb } = await need("settings");
+    const int = (k: string) => Number.parseInt(str(fd, k), 10);
+    const mode = str(fd, "search_mode");
+    const cats = fd.getAll("meeting_categories").map(String).filter((v) => UUID.test(v));
+    const row = {
+      student_kiosk_only: fd.get("student_kiosk_only") != null,
+      online_rate: Number(str(fd, "online_rate")),
+      auto_close_hours: int("auto_close_hours"),
+      fix_days: int("fix_days"),
+      max_session_hours: int("max_session_hours"),
+      auto_approve_minutes: int("auto_approve_minutes"),
+      qr_seconds: int("qr_seconds"),
+      search_mode: ["off", "on", "pin"].includes(mode) ? mode : "pin",
+      search_needs_mentor: fd.get("search_needs_mentor") != null,
+      meeting_categories: cats,
+      updated_by: me.id,
+      updated_at: new Date().toISOString(),
+    };
+    if (Object.values(row).some((v) => typeof v === "number" && Number.isNaN(v))) return { error: "Fill in every number." };
+    const { error } = await sb.from("att_settings").update(row).eq("id", true);
+    if (error) return fail(error);
+    updateTag(ATT_MEETINGS_TAG);
+    refresh(true);
+    return { ok: true, message: "Saved.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function addSeason(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { me, sb } = await need("settings");
+    const name = str(fd, "name");
+    const starts = str(fd, "starts_on");
+    const ends = str(fd, "ends_on");
+    if (!name || !YMD.test(starts)) return { error: "Give it a name and a start date." };
+    if (ends && (!YMD.test(ends) || ends < starts)) return { error: "The end date must be after the start." };
+    const { error } = await sb.from("att_seasons").insert({ name: name.slice(0, 60), starts_on: starts, ends_on: ends || null, created_by: me.id });
+    if (error) return fail(error);
+    refresh(true);
+    return { ok: true, message: "Added.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteSeason(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need("settings");
+    const { error } = await sb.from("att_seasons").delete().eq("id", id);
+    if (error) return fail(error);
+    refresh(true);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}

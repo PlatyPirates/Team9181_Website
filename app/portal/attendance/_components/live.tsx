@@ -1,0 +1,242 @@
+"use client";
+// Live pieces of Attendance. Everything here talks to Supabase straight from the
+// browser (no Next.js route in between), so ticking timers, live updates and
+// check-ins cost no Vercel CPU:
+//   - timers tick from each session's start time with one shared 1-second clock;
+//   - the on-deck list re-reads att_on_deck() when the "attendance" Realtime
+//     broadcast pings (it carries no data), or every 60 s if Realtime is down,
+//     and never while the tab is hidden;
+//   - Check in / Check out call the att_check() database function directly.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { createClient } from "@/utils/supabase/client";
+import Avatar from "@/components/profile/Avatar";
+import { clock, duration, stopwatch, subteamColor, type DeckRow } from "@/lib/attendance";
+
+// ------------------------------------------------------------------ shared clock
+
+let nowValue = 0;
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | null = null;
+function subscribeNow(cb: () => void) {
+  listeners.add(cb);
+  if (!timer) {
+    nowValue = Date.now();
+    timer = setInterval(() => { nowValue = Date.now(); listeners.forEach((l) => l()); }, 1000);
+  }
+  return () => {
+    listeners.delete(cb);
+    if (!listeners.size && timer) { clearInterval(timer); timer = null; }
+  };
+}
+/** Current time, ticking every second in the browser (0 during server render). */
+export function useNow(): number {
+  return useSyncExternalStore(subscribeNow, () => nowValue, () => 0);
+}
+
+export function Ticker({ since, className }: { since: string; className?: string }) {
+  const now = useNow();
+  return <span className={`font-mono tabular-nums ${className ?? ""}`}>{now ? stopwatch(now - Date.parse(since)) : "–:––:––"}</span>;
+}
+
+// ------------------------------------------------------------------ live data
+
+/** Calls `onPing` whenever any check-in changes (Realtime broadcast), with a 60 s fallback poll. */
+export function useAttendancePing(onPing: () => void, enabled = true) {
+  const cb = useRef(onPing);
+  useEffect(() => { cb.current = onPing; }, [onPing]);
+  useEffect(() => {
+    if (!enabled) return;
+    const sb = createClient();
+    let live = false;
+    let debounce: ReturnType<typeof setTimeout> | null = null;
+    const fire = () => {
+      if (document.visibilityState !== "visible") return;
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(() => cb.current(), 400);
+    };
+    const ch = sb.channel("attendance").on("broadcast", { event: "changed" }, fire).subscribe((status) => { live = status === "SUBSCRIBED"; });
+    const poll = setInterval(() => { if (!live) fire(); }, 60_000);
+    const onVis = () => { if (document.visibilityState === "visible") fire(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(poll);
+      if (debounce) clearTimeout(debounce);
+      document.removeEventListener("visibilitychange", onVis);
+      sb.removeChannel(ch);
+    };
+  }, [enabled]);
+}
+
+export function useDeck(initial: DeckRow[]) {
+  const [rows, setRows] = useState(initial);
+  const reload = useCallback(async () => {
+    const { data } = await createClient().rpc("att_on_deck");
+    if (Array.isArray(data)) setRows(data as DeckRow[]);
+  }, []);
+  useAttendancePing(reload);
+  return { rows, reload };
+}
+
+// ------------------------------------------------------------------ the big button
+
+export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineToday }: {
+  me: { id: string; name: string; avatar: DeckRow["avatar_config"]; photoUrl: string | null; isStudent: boolean };
+  deck: DeckRow[];
+  canOthers: boolean;
+  kioskOnly: boolean;
+  onlineToday: boolean;
+}) {
+  const { rows, reload } = useDeck(initialDeck);
+  const mine = rows.find((r) => r.member_id === me.id);
+  const [optimistic, setOptimistic] = useState<{ started_at: string; online: boolean } | null | undefined>(undefined);
+  const current = optimistic !== undefined ? optimistic : mine ? { started_at: mine.started_at, online: mine.online } : null;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [online, setOnline] = useState(false);
+  const blocked = me.isStudent && kioskOnly && !onlineToday;
+
+  const act = async (action: "in" | "out") => {
+    setBusy(true);
+    setMsg(null);
+    const { data, error } = await createClient().rpc("att_check", { p_action: action, p_online: online });
+    setBusy(false);
+    if (error) { setMsg({ text: error.message, bad: true }); return; }
+    const r = data as { session?: { started_at: string; online: boolean; ended_at: string | null }; dropped?: boolean; minutes?: number };
+    if (action === "in") {
+      setOptimistic(r.session ? { started_at: r.session.started_at, online: r.session.online } : null);
+      setMsg({ text: "Welcome aboard!" });
+    } else {
+      setOptimistic(null);
+      setMsg({ text: r.dropped ? "Checked out. That was under 2 minutes, so it wasn't counted." : `Checked out. ${duration((r.minutes ?? 0) * 60000)} today. See you next time!` });
+    }
+    await reload();
+    setOptimistic(undefined);
+  };
+
+  return (
+    <div className="space-y-5">
+      <section className={`portal-surface flex flex-wrap items-center gap-5 rounded-2xl border-2 p-5 ${current ? "border-[#15803d] bg-[linear-gradient(90deg,#15803d14,transparent)]" : "border-[color:var(--p-border)] bg-[color:var(--p-surface)]"}`}>
+        <Avatar seed={me.id} config={me.avatar} photoUrl={me.photoUrl} size={72} name={me.name} />
+        <div className="min-w-[200px] flex-1">
+          {current ? (
+            <>
+              <div className="font-mono text-[0.7rem] font-bold uppercase tracking-[0.14em] text-[#15803d] [[data-portal-theme=dark]_&]:text-[#7fc48c]">
+                ● You&apos;re on deck{current.online ? " · online" : ""}
+              </div>
+              <div className="font-display text-2xl font-extrabold text-[color:var(--p-text)]">Since {clock(current.started_at)}</div>
+              <Ticker since={current.started_at} className="text-3xl font-semibold text-[#15803d] [[data-portal-theme=dark]_&]:text-[#7fc48c]" />
+              <div className="mt-1 text-sm text-[color:var(--p-text-muted)]">
+                <Link href="/portal/attendance/fix?kind=in&current=1" className="underline underline-offset-2">I got here earlier</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">You&apos;re checked out</div>
+              <div className="font-display text-2xl font-extrabold text-[color:var(--p-text)]">Hi, {me.name.split(" ")[0]}</div>
+              {blocked ? (
+                <p className="mt-1 max-w-md text-sm text-[color:var(--p-text-muted)]">Students check in by scanning the kiosk QR code at the meeting.</p>
+              ) : (
+                <label className="mt-2 inline-flex items-center gap-2 text-sm text-[color:var(--p-text-muted)]">
+                  <input type="checkbox" checked={online} onChange={(e) => setOnline(e.target.checked)} className="size-4 accent-[color:var(--p-cta-bg)]" />
+                  I&apos;m joining online
+                </label>
+              )}
+            </>
+          )}
+        </div>
+        {current ? (
+          <button type="button" disabled={busy} onClick={() => act("out")}
+            className="min-h-[88px] min-w-[220px] rounded-xl bg-[#6b1e2a] px-10 text-2xl font-extrabold text-white shadow-md hover:bg-[#3f0f1a] disabled:opacity-60">
+            {busy ? "…" : "Check out"}
+          </button>
+        ) : (
+          <button type="button" disabled={busy || blocked} onClick={() => act("in")}
+            className="min-h-[88px] min-w-[220px] rounded-xl bg-[#15803d] px-10 text-2xl font-extrabold text-white shadow-md hover:bg-[#126b33] disabled:opacity-50">
+            {busy ? "…" : "Check in"}
+          </button>
+        )}
+        {msg && <p role="status" className={`w-full text-sm ${msg.bad ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{msg.text}</p>}
+      </section>
+      <DeckPanel rows={rows} canOthers={canOthers} onChange={reload} meId={me.id} />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ on deck grid
+
+export function DeckTile({ r, size = 48, children }: { r: Pick<DeckRow, "member_id" | "name" | "avatar_config" | "subteams" | "started_at" | "online">; size?: number; children?: React.ReactNode }) {
+  const color = subteamColor(r.subteams?.[0]);
+  return (
+    <div className={`portal-surface relative flex flex-col items-center overflow-hidden rounded-xl border p-3 pt-4 text-center ${r.online ? "border-dashed border-[color:var(--p-border-strong)] bg-[color:var(--p-hint-bg)]" : "border-[color:var(--p-border)] bg-[color:var(--p-surface)]"}`}>
+      <span className="absolute inset-x-0 top-0 h-1" style={{ background: color }} aria-hidden />
+      <Avatar seed={r.member_id} config={r.avatar_config} size={size} name={r.name} />
+      <div className="mt-1.5 line-clamp-1 text-sm font-semibold text-[color:var(--p-text)]">{r.name}{r.online ? " 💻" : ""}</div>
+      <Ticker since={r.started_at} className="text-sm font-semibold text-[color:var(--p-accent)]" />
+      {r.subteams?.[0] && (
+        <span className="mt-1 rounded-full px-2 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.08em]" style={{ background: `${color}22`, color }}>
+          {r.subteams[0]}
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function DeckPanel({ rows, canOthers, onChange, meId }: { rows: DeckRow[]; canOthers: boolean; onChange: () => void; meId: string }) {
+  const adults = rows.filter((r) => r.role !== "student");
+  const students = rows.filter((r) => r.role === "student");
+  const online = rows.filter((r) => r.online).length;
+  const [err, setErr] = useState<string | null>(null);
+  const out = async (id: string) => {
+    setErr(null);
+    const { error } = await createClient().rpc("att_check_other", { p_member: id, p_action: "out" });
+    if (error) setErr(error.message); else onChange();
+  };
+  const outAll = async () => {
+    if (!window.confirm("Check out everyone who is still on deck?")) return;
+    const { error } = await createClient().rpc("att_check_out_all");
+    if (error) setErr(error.message); else onChange();
+  };
+  return (
+    <section className="portal-surface rounded-2xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">
+          On deck now{" "}
+          <span className="ml-1 rounded-full bg-[color:var(--p-hint-bg)] px-2.5 py-0.5 align-middle font-body text-sm font-semibold text-[color:var(--p-accent)]">
+            {students.length} students · {adults.length} adults{online ? ` · ${online} online` : ""}
+          </span>
+        </h2>
+        <div className="flex items-center gap-3">
+          {canOthers && rows.length > 0 && (
+            <button type="button" onClick={outAll} className="rounded border border-[color:var(--p-border-strong)] px-2 py-1 text-xs text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]">
+              Check everyone out
+            </button>
+          )}
+          <span className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-faint)]">● Live</span>
+        </div>
+      </div>
+      {err && <p className="mt-2 text-sm text-[color:var(--p-error-text)]">{err}</p>}
+      {!rows.length && <p className="mt-4 text-sm text-[color:var(--p-text-muted)]">Nobody is checked in right now.</p>}
+      {[["Mentors & volunteers", adults], ["Students", students]].map(([label, list]) =>
+        (list as DeckRow[]).length ? (
+          <div key={label as string} className="mt-4">
+            <div className="mb-2 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">{label as string}</div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+              {(list as DeckRow[]).map((r) => (
+                <DeckTile key={r.session_id} r={r}>
+                  {canOthers && r.member_id !== meId && (
+                    <button type="button" onClick={() => out(r.member_id)}
+                      className="mt-1.5 text-[0.65rem] text-[color:var(--p-text-faint)] underline underline-offset-2 hover:text-[color:var(--p-accent)]">
+                      Check out
+                    </button>
+                  )}
+                </DeckTile>
+              ))}
+            </div>
+          </div>
+        ) : null,
+      )}
+    </section>
+  );
+}

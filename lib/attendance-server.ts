@@ -1,0 +1,156 @@
+import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { cacheLife, cacheTag } from "next/cache";
+import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
+import { requireMember, type Member } from "@/lib/auth";
+import { expandEvent } from "@/lib/calendar/recurrence";
+import { rangeFilter } from "@/lib/calendar/server";
+import type { ExceptionRow } from "@/lib/calendar/types";
+import { SETTINGS_COLS, todayYmd, type AttContext, type AttPerm, type Meeting, type Season, type Settings } from "@/lib/attendance";
+
+export type SB = Awaited<ReturnType<typeof createClient>>;
+
+export const getAttContext = cache(async (me: Member): Promise<AttContext> => {
+  const sb = await createClient();
+  const [{ data: perms }, { data: links }] = await Promise.all([
+    sb.rpc("att_my_perms"),
+    sb.from("guardian_links").select("student_id").eq("parent_id", me.id),
+  ]);
+  const set = new Set<AttPerm>(((perms as string[] | null) ?? []) as AttPerm[]);
+  let students: { id: string; name: string }[] = [];
+  const ids = (links ?? []).map((l) => l.student_id as string);
+  if (ids.length) {
+    const { data } = await sb.from("profiles").select("id, full_name, username").in("id", ids);
+    students = (data ?? []).map((p) => ({ id: p.id as string, name: (p.full_name as string) || (p.username as string) }));
+  }
+  return { me, perms: set, can: (p) => set.has(p), students };
+});
+
+/** Signed-in member + Attendance context. With `perm`, people without any of them go to Attendance home. */
+export async function requireAtt(path: string, perm?: AttPerm | AttPerm[]) {
+  const me = await requireMember(path);
+  const ctx = await getAttContext(me);
+  if (!ctx.can("use") && !ctx.students.length && !ctx.can("metrics")) redirect("/portal");
+  const need = perm == null ? [] : Array.isArray(perm) ? perm : [perm];
+  if (need.length && !need.some((p) => ctx.can(p))) redirect("/portal/attendance");
+  return ctx;
+}
+
+export async function getSettings(sb: SB): Promise<Settings> {
+  const { data } = await sb.from("att_settings").select(SETTINGS_COLS).maybeSingle();
+  const d = (data ?? {}) as Partial<Settings>;
+  return {
+    student_kiosk_only: !!d.student_kiosk_only,
+    online_rate: Number(d.online_rate ?? 1),
+    auto_close_hours: Number(d.auto_close_hours ?? 4),
+    fix_days: Number(d.fix_days ?? 14),
+    max_session_hours: Number(d.max_session_hours ?? 12),
+    auto_approve_minutes: Number(d.auto_approve_minutes ?? 0),
+    qr_seconds: Number(d.qr_seconds ?? 30),
+    search_mode: (d.search_mode ?? "pin") as Settings["search_mode"],
+    search_needs_mentor: d.search_needs_mentor ?? true,
+    meeting_categories: (d.meeting_categories ?? []) as string[],
+  };
+}
+
+export async function getSeasons(sb: SB): Promise<Season[]> {
+  const { data } = await sb.from("att_seasons").select("id, name, starts_on, ends_on").order("starts_on", { ascending: false });
+  return (data ?? []) as Season[];
+}
+
+/** The season covering today (latest start on or before today), else the newest. */
+export function currentSeason(seasons: Season[], today = todayYmd()): Season | null {
+  return seasons.find((s) => s.starts_on <= today && (!s.ends_on || s.ends_on >= today)) ?? seasons.find((s) => s.starts_on <= today) ?? seasons[0] ?? null;
+}
+
+export const ATT_MEETINGS_TAG = "att-meetings";
+
+/**
+ * Team meetings (Calendar events in the meeting categories) between two instants,
+ * expanded into occurrences. Cached for 5 minutes and shared by every viewer, so
+ * the away form, fix form and metrics don't re-read the calendar on each visit.
+ */
+export async function meetingsBetween(fromIso: string, toIso: string, categories: string[]): Promise<Meeting[]> {
+  "use cache";
+  cacheTag(ATT_MEETINGS_TAG);
+  cacheLife("minutes");
+  if (!categories.length) return [];
+  const admin = createAdminClient();
+  const { data: events } = await admin
+    .from("calendar_events")
+    .select("id, title, description, notes, location, starts_at, ends_at, all_day, rrule, rrule_until")
+    .eq("status", "approved")
+    .eq("all_day", false)
+    .in("category_id", categories)
+    .or(rangeFilter(fromIso, toIso));
+  const list = events ?? [];
+  if (!list.length) return [];
+  const { data: ex } = await admin.from("calendar_event_exceptions").select("*").in("event_id", list.map((e) => e.id));
+  const exBy = new Map<string, ExceptionRow[]>();
+  for (const x of (ex ?? []) as ExceptionRow[]) exBy.set(x.event_id, [...(exBy.get(x.event_id) ?? []), x]);
+  const out: Meeting[] = [];
+  for (const ev of list) {
+    for (const o of expandEvent(ev as Parameters<typeof expandEvent>[0], exBy.get(ev.id as string) ?? [], fromIso, toIso)) {
+      out.push({ eventId: o.eventId, key: o.occurrence || new Date(o.start).toISOString(), title: o.title, start: o.start, end: o.end, location: o.location });
+    }
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export async function peopleNames(sb: SB, ids: (string | null | undefined)[]): Promise<Record<string, string>> {
+  const unique = Array.from(new Set(ids.filter(Boolean) as string[]));
+  if (!unique.length) return {};
+  const { data } = await sb.from("profiles").select("id, full_name, preferred_name, username").in("id", unique);
+  return Object.fromEntries((data ?? []).map((p) => [p.id as string, (p.full_name as string) || (p.username as string)]));
+}
+
+/** Hours since a date for one member (closed sessions, online at the Lead's rate). */
+export function sumHours(rows: { started_at: string; ended_at: string | null; online: boolean; excluded: boolean }[], onlineRate: number): number {
+  let h = 0;
+  for (const r of rows) {
+    if (r.excluded || !r.ended_at) continue;
+    h += ((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 3600000) * (r.online ? onlineRate : 1);
+  }
+  return h;
+}
+
+/** Start of a Chicago day as an ISO instant. */
+export function dayStartIso(ymd: string): string {
+  // Noon UTC is always the same Chicago date; walk back to local midnight.
+  const noon = new Date(`${ymd}T12:00:00Z`);
+  const hourAtNoon = Number(noon.toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", hourCycle: "h23" }));
+  return new Date(noon.getTime() - hourAtNoon * 3600000).toISOString();
+}
+
+export interface BoardRow {
+  member_id: string; name: string; role: string; subteams: string[] | null; avatar_config: import("@/lib/profile").AvatarConfig | null;
+  hours: number; days: number; live: boolean;
+}
+export const ATT_BOARD_TAG = "att-board";
+
+/**
+ * Leaderboard rows, cached for 5 minutes and shared by every viewer (the page
+ * checks the viewer is a member before calling this). Fix approvals and Lead
+ * edits refresh it at once with updateTag("att-board").
+ */
+export async function getBoard(from: string, to: string | null, board: "students" | "adults", subteam: string | null): Promise<BoardRow[]> {
+  "use cache";
+  cacheTag(ATT_BOARD_TAG);
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  const { data, error } = await createAdminClient().rpc("att_board", { p_from: from, p_to: to, p_board: board, p_subteam: subteam });
+  if (error) console.error("[attendance] board", error.message);
+  return ((data ?? []) as BoardRow[]).map((r) => ({ ...r, hours: Number(r.hours), days: Number(r.days) }));
+}
+
+/** Monday of the Chicago week containing ymd. */
+export function weekStart(ymd: string): string {
+  const dow = (new Date(`${ymd}T12:00:00Z`).getUTCDay() + 6) % 7;
+  return addDaysYmd(ymd, -dow);
+}
+function addDaysYmd(ymd: string, n: number) {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}

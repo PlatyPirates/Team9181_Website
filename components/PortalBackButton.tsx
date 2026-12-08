@@ -7,6 +7,12 @@ import { usePathname } from "next/navigation";
 const NO_BACK = new Set(["/portal", "/portal/pending"]);
 // Folders that have no page of their own; skip past them when going up.
 const NO_PAGE = new Set(["/portal/calendar/admin"]);
+// Folders that have no page of their own but an obvious place to go instead.
+const GO_TO: Record<string, string> = {
+  "/portal/training/edit": "/portal/training/manage", // editing a module → Write modules
+  "/portal/training/m": "/portal/training/catalog", // a module → Catalog
+  "/portal/training/t": "/portal/training/catalog", // a track → Catalog
+};
 
 /** One level up the portal: /portal/calendar/settings → /portal/calendar → /portal. */
 function parentOf(path: string): string {
@@ -14,6 +20,7 @@ function parentOf(path: string): string {
   do {
     p = p.slice(0, p.lastIndexOf("/")) || "/portal";
   } while (NO_PAGE.has(p));
+  if (GO_TO[p]) return GO_TO[p];
   return p.startsWith("/portal") ? p : "/portal";
 }
 
