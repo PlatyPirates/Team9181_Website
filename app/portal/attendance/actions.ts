@@ -8,9 +8,9 @@ import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
-import { getAttContext, ATT_MEETINGS_TAG } from "@/lib/attendance-server";
+import { getAttContext, syncMeetings, ATT_MEETINGS_TAG } from "@/lib/attendance-server";
 import { fromLocalInput, type AttPerm } from "@/lib/attendance";
-import { notifyFixDecided, notifyFixRequested } from "@/lib/attendance-notify";
+import { notifyFixDecided, notifyFixRequested, notifyHoursDecided } from "@/lib/attendance-notify";
 
 export type ActionState = { error?: string; ok?: boolean; message?: string; savedAt?: number; code?: string };
 
@@ -87,6 +87,26 @@ export async function cancelFix(id: string): Promise<ActionState> {
     if (error) return fail(error);
     refresh();
     return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ tracked hours
+
+export async function reviewHours(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("approve_hours");
+    const id = str(fd, "id");
+    const decision = str(fd, "decision");
+    if (!UUID.test(id) || !["approve", "decline"].includes(decision)) return { error: "Unknown session." };
+    const note = str(fd, "note").slice(0, 300) || null;
+    const { data, error } = await sb.rpc("att_review_hours", { p_id: id, p_decision: decision, p_note: note });
+    if (error) return fail(error);
+    const member = (data as { member_id?: string } | null)?.member_id;
+    if (member) after(() => notifyHoursDecided(member, decision === "approve", note));
+    refresh(decision === "approve");
+    return { ok: true, message: decision === "approve" ? "Approved." : "Declined.", savedAt: Date.now() };
   } catch (e) {
     return fail(e);
   }
@@ -292,6 +312,9 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       search_mode: ["off", "on", "pin"].includes(mode) ? mode : "pin",
       search_needs_mentor: fd.get("search_needs_mentor") != null,
       meeting_categories: cats,
+      checkin_before_minutes: int("checkin_before_minutes"),
+      student_cutoff_minutes: int("student_cutoff_minutes"),
+      track_photo: ["off", "optional", "required"].includes(str(fd, "track_photo")) ? str(fd, "track_photo") : "optional",
       updated_by: me.id,
       updated_at: new Date().toISOString(),
     };
@@ -299,6 +322,7 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
     const { error } = await sb.from("att_settings").update(row).eq("id", true);
     if (error) return fail(error);
     updateTag(ATT_MEETINGS_TAG);
+    after(() => syncMeetings().catch((e) => console.error("[attendance] meeting sync", e)));
     refresh(true);
     return { ok: true, message: "Saved.", savedAt: Date.now() };
   } catch (e) {

@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
-import { meetingsBetween } from "@/lib/attendance-server";
+import { meetingsBetween, syncMeetingsIfStale } from "@/lib/attendance-server";
 import { clock, dayLabel } from "@/lib/attendance";
 
 // Attendance alerts by email (Resend) and phone push (ntfy), using the same
@@ -96,6 +96,14 @@ export async function notifyFixDecided(memberId: string, approved: boolean, note
   });
 }
 
+export async function notifyHoursDecided(memberId: string, approved: boolean, note: string | null) {
+  await deliver([memberId], {
+    title: approved ? "Your tracked hours were approved" : "Your tracked hours were declined",
+    message: approved ? "They now count toward your hours." + (note ? `\nNote: ${note}` : "") : `Note: ${note || "(none)"}\nYou can edit your write-up and send it again.`,
+    path: "/portal/attendance/me",
+  });
+}
+
 /**
  * Nightly job (first cron run after 11 PM Chicago): close forgotten sessions at the
  * end of the meeting they overlapped, or after the Lead's max hours, and tell each
@@ -103,10 +111,12 @@ export async function notifyFixDecided(memberId: string, approved: boolean, note
  */
 export async function runAttendanceJobs(): Promise<Record<string, unknown>> {
   const admin = createAdminClient();
+  let synced: unknown = null;
+  try { synced = await syncMeetingsIfStale(); } catch (e) { synced = e instanceof Error ? e.message : String(e); }
   const { data: claimed } = await admin.rpc("claim_daily_job", { p_job: "att_autoclose", p_hour: 23 });
-  if (!claimed) return { autoclose: "not yet" };
+  if (!claimed) return { meetings: synced, autoclose: "not yet" };
   const { data: open } = await admin.from("att_sessions").select("id, member_id, started_at").is("ended_at", null);
-  if (!open?.length) return { autoclose: 0 };
+  if (!open?.length) return { meetings: synced, autoclose: 0 };
   const { data: s } = await admin.from("att_settings").select("meeting_categories").maybeSingle();
   const first = open.reduce((m, o) => (o.started_at < m ? o.started_at : m), open[0].started_at as string);
   const meetings = await meetingsBetween(new Date(Date.parse(first) - 6 * 3600000).toISOString(), new Date().toISOString(),
@@ -126,5 +136,5 @@ export async function runAttendanceJobs(): Promise<Record<string, unknown>> {
       path: "/portal/attendance/me",
     });
   }
-  return { autoclose: (closed ?? []).length };
+  return { meetings: synced, autoclose: (closed ?? []).length };
 }

@@ -1,0 +1,122 @@
+"use client";
+// Write-up for hours tracked outside meetings: a few words on what was done and,
+// when the Lead turns it on, a photo. Saved straight to Supabase from the browser
+// (photo to the private "attendance" bucket under the member's own folder, then
+// the att_track_note() database function), so it costs no Vercel CPU.
+import { useState } from "react";
+import { createClient } from "@/utils/supabase/client";
+import { clock, dayLabel, duration } from "@/lib/attendance";
+
+export type PhotoMode = "off" | "optional" | "required";
+
+export interface NeedsNote {
+  id: string;
+  started_at: string;
+  ended_at: string | null;
+  note: string | null;
+  review: string | null;
+  review_note: string | null;
+}
+
+const MAX_BYTES = 10 * 1024 * 1024;
+
+async function uploadPhoto(uid: string, sessionId: string, file: File): Promise<string> {
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
+  const path = `${uid}/${sessionId}-${Date.now().toString(36)}.${ext}`;
+  const { error } = await createClient().storage.from("attendance").upload(path, file, { contentType: file.type || "image/jpeg", upsert: false });
+  if (error) throw new Error(error.message);
+  return path;
+}
+
+export function NoteForm({ uid, session, photoMode, onDone, autoFocus }: {
+  uid: string;
+  session: NeedsNote;
+  photoMode: PhotoMode;
+  onDone?: () => void;
+  autoFocus?: boolean;
+}) {
+  const [note, setNote] = useState(session.note ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    if (note.trim().length < 5) { setErr("Write a few words about what you did."); return; }
+    if (photoMode === "required" && !file) { setErr("Add a photo of what you worked on."); return; }
+    if (file && file.size > MAX_BYTES) { setErr("That photo is over 10 MB."); return; }
+    setBusy(true);
+    try {
+      const path = file && photoMode !== "off" ? await uploadPhoto(uid, session.id, file) : null;
+      const { error } = await createClient().rpc("att_track_note", { p_session: session.id, p_note: note, p_photo: path });
+      if (error) throw new Error(error.message);
+      setSent(true);
+      onDone?.();
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Couldn't send it.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const len = session.ended_at ? duration(Date.parse(session.ended_at) - Date.parse(session.started_at)) : null;
+  if (sent) return <p className="text-sm font-semibold text-[color:var(--p-text)]">Sent. A student lead, mentor or Lead will approve it.</p>;
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      <div className="text-sm text-[color:var(--p-text-muted)]">
+        {dayLabel(session.started_at)} · {clock(session.started_at)} – {session.ended_at ? clock(session.ended_at) : "now"}{len ? ` (${len})` : ""}
+      </div>
+      {session.review === "declined" && session.review_note && (
+        <p className="rounded bg-[color:var(--p-hint-bg)] px-2 py-1 text-sm text-[color:var(--p-text)]">Declined: {session.review_note}</p>
+      )}
+      <label className="block text-sm font-semibold text-[color:var(--p-text)]">
+        What did you work on?
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} autoFocus={autoFocus}
+          placeholder="For example: wired the new intake motor and tested it with Programming."
+          className="portal-surface mt-1 w-full rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-3 py-2 font-normal text-[color:var(--p-text)]" />
+      </label>
+      {photoMode !== "off" && (
+        <label className="block text-sm text-[color:var(--p-text)]">
+          Photo {photoMode === "required" ? "(required)" : "(optional)"}
+          <input type="file" accept="image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="mt-1 block w-full text-sm text-[color:var(--p-text-muted)] file:mr-3 file:rounded file:border-0 file:bg-[color:var(--p-hint-bg)] file:px-3 file:py-1.5 file:text-[color:var(--p-accent)]" />
+        </label>
+      )}
+      {err && <p className="text-sm text-[color:var(--p-error-text)]">{err}</p>}
+      <button type="submit" disabled={busy}
+        className="rounded-lg bg-[color:var(--p-cta-bg)] px-4 py-2 text-sm font-bold text-[color:var(--p-cta-text)] disabled:opacity-50">
+        {busy ? "Sending…" : "Send for approval"}
+      </button>
+    </form>
+  );
+}
+
+/** Tracked sessions still waiting for the member's write-up (or declined and editable). */
+export function NeedsNoteList({ uid, items, photoMode }: { uid: string; items: NeedsNote[]; photoMode: PhotoMode }) {
+  const [open, setOpen] = useState<string | null>(items.length === 1 ? items[0].id : null);
+  if (!items.length) return null;
+  return (
+    <section className="portal-surface rounded-2xl border-2 border-[#4338ca] bg-[color:var(--p-surface)] p-5">
+      <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">Tell us what you worked on</h2>
+      <p className="mt-1 text-sm text-[color:var(--p-text-muted)]">
+        These hours were tracked outside a meeting. They count once you add a short write-up and someone approves it.
+      </p>
+      <ul className="mt-3 divide-y divide-[color:var(--p-border)]">
+        {items.map((s) => (
+          <li key={s.id} className="py-3">
+            {open === s.id ? (
+              <NoteForm uid={uid} session={s} photoMode={photoMode} />
+            ) : (
+              <button type="button" onClick={() => setOpen(s.id)} className="flex w-full items-center justify-between gap-2 text-left text-sm text-[color:var(--p-text)]">
+                <span>{dayLabel(s.started_at)} · {clock(s.started_at)} – {s.ended_at ? clock(s.ended_at) : "now"}{s.review === "declined" ? " · declined" : ""}</span>
+                <span className="font-semibold text-[color:var(--p-accent)]">Add write-up →</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

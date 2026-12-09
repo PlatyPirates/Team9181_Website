@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { toLocalInput } from "@/lib/attendance";
-import { cancelFix, decideFix, type ActionState } from "../actions";
+import { cancelFix, decideFix, reviewHours, type ActionState } from "../actions";
 import { btnCta, btnGhost, inputCls, muted } from "../_components/ui";
 
 export function Decide({ id, start, end }: { id: string; start: string | null; end: string | null }) {
@@ -38,5 +38,21 @@ export function CancelFix({ id }: { id: string }) {
         className={`text-xs underline ${muted}`}>Cancel request</button>
       {msg && <span className="ml-2 text-xs text-[color:var(--p-error-text)]">{msg}</span>}
     </span>
+  );
+}
+
+export function ReviewHours({ id }: { id: string }) {
+  const [state, submit, pending] = useKeptActionState<ActionState>(reviewHours, {});
+  if (state.ok) return <p className="text-sm font-semibold text-[color:var(--p-text)]">{state.message}</p>;
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      <input type="hidden" name="id" value={id} />
+      <input name="note" placeholder="Note (needed to decline)" maxLength={300} className={inputCls} />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" name="decision" value="approve" disabled={pending} className={btnCta}>Approve hours</button>
+        <button type="submit" name="decision" value="decline" disabled={pending} className={btnGhost}>Decline</button>
+      </div>
+      {state.error && <p className="text-sm text-[color:var(--p-error-text)]">{state.error}</p>}
+    </form>
   );
 }

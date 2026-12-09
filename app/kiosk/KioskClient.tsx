@@ -325,11 +325,18 @@ function SearchPanel({ token, pinMode, onClose, onDone }: { token: string; pinMo
   const punch = async (p: Person, pin: string | null) => {
     const action = p.in_since ? "out" : "in";
     const { data, error } = await sb().rpc("att_kiosk_punch", { p_token: token, p_member: p.id, p_action: action, p_pin: pin });
-    const r = data as { ok?: boolean; error?: string; dropped?: boolean; minutes?: number } | null;
+    const r = data as { ok?: boolean; error?: string; dropped?: boolean; minutes?: number; kind?: string } | null;
     if (error || !r?.ok) { setResult({ text: r?.error ?? error?.message ?? "That didn't work.", ok: false }); return; }
-    setResult({ text: action === "in" ? `Welcome aboard, ${p.name.split(" ")[0]}!` : r.dropped ? "Checked out (under 2 minutes, not counted)." : `See you next time, ${p.name.split(" ")[0]}!`, ok: true });
+    const first = p.name.split(" ")[0];
+    setResult({
+      ok: true,
+      text: action === "in"
+        ? r.kind === "tracked" ? `Tracking your hours, ${first}. It's outside meeting time, so add a short note in Attendance when you stop.` : `Welcome aboard, ${first}!`
+        : r.dropped ? "Checked out (under 2 minutes, not counted)."
+        : r.kind === "tracked" ? `Stopped, ${first}. Add what you worked on in Attendance so your hours can be approved.` : `See you next time, ${first}!`,
+    });
     onDone();
-    setTimeout(onClose, 2500);
+    setTimeout(onClose, r.kind === "tracked" ? 5000 : 2500);
   };
   const choose = (p: Person) => {
     setResult(null);

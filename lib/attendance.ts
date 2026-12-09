@@ -3,7 +3,7 @@ import type { Member } from "@/lib/auth";
 import type { AvatarConfig } from "@/lib/profile";
 
 export const ATT_PERMS = [
-  "use", "hide_board", "see_history", "approve", "check_others", "run_kiosk", "metrics", "edit_sessions", "settings", "manage_permissions",
+  "use", "hide_board", "see_history", "approve", "approve_hours", "check_others", "run_kiosk", "metrics", "edit_sessions", "settings", "manage_permissions",
 ] as const;
 export type AttPerm = (typeof ATT_PERMS)[number];
 
@@ -28,6 +28,7 @@ export interface DeckRow {
   started_at: string;
   online: boolean;
   source: string;
+  kind: "meeting" | "tracked";
 }
 
 export interface SessionRow {
@@ -41,8 +42,26 @@ export interface SessionRow {
   excluded: boolean;
   exclude_reason: string | null;
   created_by: string | null;
+  kind: "meeting" | "tracked";
+  note: string | null;
+  photo_path: string | null;
+  review: "needs_note" | "pending" | "approved" | "declined" | null;
+  review_note: string | null;
 }
-export const SESSION_COLS = "id, member_id, started_at, ended_at, source, online, auto_closed, excluded, exclude_reason, created_by";
+export const SESSION_COLS = "id, member_id, started_at, ended_at, source, online, auto_closed, excluded, exclude_reason, created_by, kind, note, photo_path, review, review_note";
+
+/** Does this session's time count (meeting check-ins, and tracked hours once approved)? */
+export const counts = (s: { excluded: boolean; kind?: string; review?: string | null }) =>
+  !s.excluded && (s.kind !== "tracked" || s.review === "approved");
+
+export const REVIEW_LABEL: Record<string, string> = {
+  needs_note: "needs a write-up", pending: "waiting for approval", approved: "approved", declined: "declined",
+};
+
+/** The meeting check-in window for the signed-in member (att_my_window). */
+export interface MeetingWindow {
+  open: boolean; event_id: string; title: string; starts_at: string; ends_at: string; opens_at: string; closes_at: string;
+}
 
 export interface FixRow {
   id: string;
@@ -71,9 +90,12 @@ export interface Settings {
   search_mode: "off" | "on" | "pin";
   search_needs_mentor: boolean;
   meeting_categories: string[];
+  checkin_before_minutes: number;
+  student_cutoff_minutes: number;
+  track_photo: "off" | "optional" | "required";
 }
 export const SETTINGS_COLS =
-  "student_kiosk_only, online_rate, auto_close_hours, fix_days, max_session_hours, auto_approve_minutes, qr_seconds, search_mode, search_needs_mentor, meeting_categories";
+  "student_kiosk_only, online_rate, auto_close_hours, fix_days, max_session_hours, auto_approve_minutes, qr_seconds, search_mode, search_needs_mentor, meeting_categories, checkin_before_minutes, student_cutoff_minutes, track_photo";
 
 export interface Season { id: string; name: string; starts_on: string; ends_on: string | null }
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, getSeasons, getSettings, peopleNames, requireAtt, sumHours, dayStartIso } from "@/lib/attendance-server";
-import { SESSION_COLS, clock, dayLabel, hours, type SessionRow } from "@/lib/attendance";
+import { SESSION_COLS, clock, counts, dayLabel, hours, type SessionRow } from "@/lib/attendance";
 import { AttNav } from "../../_components/nav";
 import { SessionTable } from "../../_components/sessions";
 import { Choices, PageHead, Stat, muted, panel, sectionTitle } from "../../_components/ui";
@@ -31,7 +31,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const names = await peopleNames(sb, logRows.map((l) => l.actor_id));
   const name = (person.full_name as string) || (person.username as string);
   const total = sumHours(rows, settings.online_rate);
-  const days = new Set(rows.filter((x) => !x.excluded).map((x) => new Date(x.started_at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }))).size;
+  const days = new Set(rows.filter((x) => counts(x)).map((x) => new Date(x.started_at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }))).size;
   const t = (a: string | null, b: string | null) => (a ? `${dayLabel(a)} ${clock(a)}–${b ? clock(b) : "open"}` : "–");
 
   return (

@@ -1,6 +1,7 @@
 "use server";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
+import { syncMeetings } from "@/lib/attendance-server";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import { buildRRule, endSeriesBefore, seriesEnd } from "@/lib/calendar/recurrence";
@@ -97,10 +98,12 @@ async function setGroups(sb: Awaited<ReturnType<typeof createClient>>, eventId: 
   return null;
 }
 
-function revalidate() {
+function revalidate(meetings = false) {
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/calendar/requests");
   queueGoogleSync();
+  // Attendance keeps its own copy of meeting times for check-in windows.
+  if (meetings) after(() => syncMeetings().catch((e) => console.error("[attendance] meeting sync", e)));
 }
 
 function alertApprovers(title: string, when: string, who: string) {
@@ -177,7 +180,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     const gErr = await setGroups(sb, id, groupIds);
     if (gErr) return { error: `Saved, but the groups didn't: ${gErr}`, id };
     if (status === "pending") alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
-    revalidate();
+    revalidate(true);
     return {
       ok: true,
       id,
@@ -208,7 +211,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
       { onConflict: "event_id,original_start" },
     );
     if (error) return { error: error.message };
-    revalidate();
+    revalidate(true);
     return { ok: true, id: ev.id, message: "Updated this date only." };
   }
 
@@ -251,7 +254,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
       .single();
     if (error || !data) return { error: error?.message ?? "Couldn't split the series." };
     await setGroups(sb, data.id as string, groupsToSet);
-    revalidate();
+    revalidate(true);
     return { ok: true, id: data.id as string, message: "Updated this and following dates." };
   }
 
@@ -263,7 +266,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
   if (status === "pending" && ev.status !== "pending") {
     alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
   }
-  revalidate();
+  revalidate(true);
   return { ok: true, id: ev.id, message };
 }
 
@@ -280,7 +283,7 @@ export async function deleteEvent(id: string, scope: EditScope, occurrence: stri
       .from("calendar_event_exceptions")
       .upsert({ event_id: id, original_start: occurrence, kind: "cancelled" }, { onConflict: "event_id,original_start" });
     if (error) return { error: error.message };
-    revalidate();
+    revalidate(true);
     return { ok: true, message: "Removed that date. The rest of the series is unchanged." };
   }
   if (current.rrule && scope === "following" && occurrence && Date.parse(occurrence) > Date.parse(current.starts_at as string)) {
@@ -290,13 +293,13 @@ export async function deleteEvent(id: string, scope: EditScope, occurrence: stri
       .update({ rrule: cut, rrule_until: seriesEnd(cut, current.starts_at as string, current.ends_at as string) })
       .eq("id", id);
     if (error) return { error: error.message };
-    revalidate();
+    revalidate(true);
     return { ok: true, message: "Removed this and following dates." };
   }
   const { error, count } = await sb.from("calendar_events").delete({ count: "exact" }).eq("id", id);
   if (error) return { error: error.message };
   if (!count) return { error: "You don't have permission to delete this event." };
-  revalidate();
+  revalidate(true);
   return { ok: true, message: "Event deleted." };
 }
 
@@ -382,7 +385,7 @@ export async function decideRequest(formData: FormData): Promise<void> {
       path: "/portal/calendar",
     });
   });
-  revalidate();
+  revalidate(true);
 }
 
 // ---------------------------------------------------------------------------

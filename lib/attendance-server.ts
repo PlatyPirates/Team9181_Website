@@ -8,7 +8,7 @@ import { requireMember, type Member } from "@/lib/auth";
 import { expandEvent } from "@/lib/calendar/recurrence";
 import { rangeFilter } from "@/lib/calendar/server";
 import type { ExceptionRow } from "@/lib/calendar/types";
-import { SETTINGS_COLS, todayYmd, type AttContext, type AttPerm, type Meeting, type Season, type Settings } from "@/lib/attendance";
+import { SETTINGS_COLS, counts, todayYmd, type AttContext, type AttPerm, type Meeting, type Season, type Settings } from "@/lib/attendance";
 
 export type SB = Awaited<ReturnType<typeof createClient>>;
 
@@ -32,7 +32,7 @@ export const getAttContext = cache(async (me: Member): Promise<AttContext> => {
 export async function requireAtt(path: string, perm?: AttPerm | AttPerm[]) {
   const me = await requireMember(path);
   const ctx = await getAttContext(me);
-  if (!ctx.can("use") && !ctx.students.length && !ctx.can("metrics")) redirect("/portal");
+  if (!ctx.can("use") && !ctx.students.length && !ctx.can("metrics") && !ctx.can("approve_hours")) redirect("/portal");
   const need = perm == null ? [] : Array.isArray(perm) ? perm : [perm];
   if (need.length && !need.some((p) => ctx.can(p))) redirect("/portal/attendance");
   return ctx;
@@ -52,6 +52,9 @@ export async function getSettings(sb: SB): Promise<Settings> {
     search_mode: (d.search_mode ?? "pin") as Settings["search_mode"],
     search_needs_mentor: d.search_needs_mentor ?? true,
     meeting_categories: (d.meeting_categories ?? []) as string[],
+    checkin_before_minutes: Number(d.checkin_before_minutes ?? 30),
+    student_cutoff_minutes: Number(d.student_cutoff_minutes ?? 5),
+    track_photo: (d.track_photo ?? "optional") as Settings["track_photo"],
   };
 }
 
@@ -76,6 +79,10 @@ export async function meetingsBetween(fromIso: string, toIso: string, categories
   "use cache";
   cacheTag(ATT_MEETINGS_TAG);
   cacheLife("minutes");
+  return meetingsUncached(fromIso, toIso, categories);
+}
+
+async function meetingsUncached(fromIso: string, toIso: string, categories: string[]): Promise<Meeting[]> {
   if (!categories.length) return [];
   const admin = createAdminClient();
   const { data: events } = await admin
@@ -107,10 +114,10 @@ export async function peopleNames(sb: SB, ids: (string | null | undefined)[]): P
 }
 
 /** Hours since a date for one member (closed sessions, online at the Lead's rate). */
-export function sumHours(rows: { started_at: string; ended_at: string | null; online: boolean; excluded: boolean }[], onlineRate: number): number {
+export function sumHours(rows: { started_at: string; ended_at: string | null; online: boolean; excluded: boolean; kind?: string; review?: string | null }[], onlineRate: number): number {
   let h = 0;
   for (const r of rows) {
-    if (r.excluded || !r.ended_at) continue;
+    if (!counts(r) || !r.ended_at) continue;
     h += ((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 3600000) * (r.online ? onlineRate : 1);
   }
   return h;
@@ -153,4 +160,44 @@ function addDaysYmd(ymd: string, n: number) {
   const d = new Date(`${ymd}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Copy team meetings from the Calendar into att_meetings (yesterday through the
+ * next 3 weeks) so the database can tell whether a check-in falls in a meeting
+ * window. Runs hourly from the cron and right after calendar/settings saves.
+ */
+export async function syncMeetings(): Promise<number> {
+  const admin = createAdminClient();
+  const { data: s } = await admin.from("att_settings").select("meeting_categories").maybeSingle();
+  const cats = ((s?.meeting_categories as string[] | null) ?? []);
+  const from = new Date(Date.now() - 86400000).toISOString();
+  const to = new Date(Date.now() + 21 * 86400000).toISOString();
+  const list = cats.length ? await meetingsUncached(from, to, cats) : [];
+  const rows = list.map((m) => ({ event_id: m.eventId, occ_start: new Date(m.key).toISOString(), title: m.title, starts_at: m.start, ends_at: m.end }));
+  const { data, error } = await admin.rpc("att_sync_meetings", { p_from: from, p_to: to, p_rows: rows });
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}
+
+/** Hourly from the cron (cheap check first). */
+export async function syncMeetingsIfStale(): Promise<number | "fresh"> {
+  const { data } = await createAdminClient().from("att_settings").select("meetings_synced_at").maybeSingle();
+  const at = data?.meetings_synced_at ? Date.parse(data.meetings_synced_at as string) : 0;
+  if (Date.now() - at < 55 * 60000) return "fresh";
+  return syncMeetings();
+}
+
+/** Signed links (1 hour) for tracked-hours photos. Only call after checking the viewer may see them. */
+export async function signTrackPhotos(paths: (string | null | undefined)[]): Promise<Record<string, string>> {
+  const unique = Array.from(new Set(paths.filter(Boolean) as string[]));
+  if (!unique.length) return {};
+  try {
+    const { data } = await createAdminClient().storage.from("attendance").createSignedUrls(unique, 3600);
+    const out: Record<string, string> = {};
+    for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
+    return out;
+  } catch {
+    return {};
+  }
 }

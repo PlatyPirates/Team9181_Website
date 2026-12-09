@@ -3,7 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, getBoard, getSeasons, getSettings, requireAtt, weekStart, dayStartIso, sumHours } from "@/lib/attendance-server";
 import { signPhotos, shownPhotoPath } from "@/lib/profile-server";
-import { awayLabel, timeLabel, hours, isStudent, todayYmd, addDays, type DeckRow } from "@/lib/attendance";
+import { awayLabel, timeLabel, hours, isStudent, todayYmd, addDays, type DeckRow, type MeetingWindow } from "@/lib/attendance";
+import type { NeedsNote } from "./_components/track";
 import type { AvatarConfig } from "@/lib/profile";
 import { CheckCard } from "./_components/live";
 import { BoardList } from "./_components/board";
@@ -18,16 +19,19 @@ export default async function AttendanceHome() {
   const sb = await createClient();
   const today = todayYmd();
   const monday = weekStart(today);
-  const [{ data: deck }, settings, seasons, { data: prof }, { data: week }, { data: awayToday }, { data: myAway }, { count: myPending }] = await Promise.all([
+  const [{ data: deck }, settings, seasons, { data: prof }, { data: week }, { data: awayToday }, { data: myAway }, { count: myPending }, { data: win }, { data: notes }] = await Promise.all([
     sb.rpc("att_on_deck"),
     getSettings(sb),
     getSeasons(sb),
     sb.from("profiles").select("avatar_config, avatar_mode, photo_path, photo_status, preferred_name").eq("id", me.id).maybeSingle(),
-    sb.from("att_sessions").select("started_at, ended_at, online, excluded").eq("member_id", me.id).gte("started_at", dayStartIso(monday)),
+    sb.from("att_sessions").select("started_at, ended_at, online, excluded, kind, review").eq("member_id", me.id).gte("started_at", dayStartIso(monday)),
     sb.rpc("att_away_between", { p_from: dayStartIso(today), p_to: dayStartIso(addDays(today, 1)) }),
     sb.from("att_away").select("id, kind, occurrence_start, date_from, date_to").eq("member_id", me.id)
       .or(`occurrence_start.gte.${dayStartIso(today)},date_to.gte.${today}`).order("occurrence_start", { nullsFirst: false }).limit(3),
     sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("member_id", me.id).eq("status", "pending"),
+    sb.rpc("att_my_window"),
+    sb.from("att_sessions").select("id, started_at, ended_at, note, review, review_note").eq("member_id", me.id).eq("kind", "tracked")
+      .in("review", ["needs_note", "declined"]).not("ended_at", "is", null).order("started_at", { ascending: false }).limit(10),
   ]);
   const rows = (deck ?? []) as DeckRow[];
   const season = currentSeason(seasons);
@@ -44,7 +48,7 @@ export default async function AttendanceHome() {
   return (
     <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="ATT · Attendance" title="Attendance">
-        Check in when you get to the shop and out when you leave. Everyone can see who&apos;s on deck.
+        Check in at meetings, or track hours you put in outside them. Everyone can see who&apos;s on deck.
       </PageHead>
       <AttNav active="home" ctx={ctx} />
 
@@ -57,6 +61,9 @@ export default async function AttendanceHome() {
               canOthers={ctx.can("check_others")}
               kioskOnly={settings.student_kiosk_only}
               onlineToday={onlineToday}
+              meeting={(win as MeetingWindow | null) ?? null}
+              photoMode={settings.track_photo}
+              needsNote={(notes ?? []) as NeedsNote[]}
             />
           ) : (
             <section className={panel}>
@@ -70,7 +77,7 @@ export default async function AttendanceHome() {
             <section className={panel}>
               <h2 className={sectionTitle}>This week</h2>
               <div className="mt-1 font-display text-3xl font-extrabold tabular-nums text-[color:var(--p-text)]">{hours(weekHours)}</div>
-              <p className={`text-xs ${muted}`}>Since Monday, not counting today&apos;s open session.</p>
+              <p className={`text-xs ${muted}`}>Since Monday. Tracked hours count once approved.</p>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <Link className={linkCls} href="/portal/attendance/me">My hours</Link>
                 <Link className={linkCls} href="/portal/attendance/fix">Fix a time</Link>

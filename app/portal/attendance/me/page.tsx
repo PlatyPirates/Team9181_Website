@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, dayStartIso, getSeasons, getSettings, requireAtt, sumHours, weekStart } from "@/lib/attendance-server";
-import { SESSION_COLS, addDays, hours, todayYmd, type SessionRow } from "@/lib/attendance";
+import { SESSION_COLS, addDays, counts, hours, todayYmd, type SessionRow } from "@/lib/attendance";
 import { AttNav } from "../_components/nav";
 import { SessionTable } from "../_components/sessions";
 import { Choices, PageHead, Stat, muted, sectionTitle } from "../_components/ui";
@@ -30,7 +30,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
   const monday = dayStartIso(weekStart(today));
   const total = sumHours(rows, settings.online_rate);
   const week = sumHours(rows.filter((r) => r.started_at >= monday), settings.online_rate);
-  const days = new Set(rows.filter((r) => !r.excluded).map((r) => new Date(r.started_at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }))).size;
+  const days = new Set(rows.filter((r) => counts(r)).map((r) => new Date(r.started_at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }))).size;
   const p = (prefs ?? {}) as { hide_from_board?: boolean; has_pin?: boolean };
   const base = `/portal/attendance/me?${student ? `who=${student.id}&` : ""}range=`;
 
@@ -52,7 +52,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         <Stat label={range === "all" ? "All time" : range === "30" ? "Last 30 days" : season?.name ?? "This season"} value={hours(total)} sub={`${days} day${days === 1 ? "" : "s"}`} />
         <Stat label="This week" value={hours(week)} sub="Since Monday" />
-        <Stat label="Average visit" value={hours(days ? total / Math.max(1, rows.filter((r) => r.ended_at && !r.excluded).length) : 0)} />
+        <Stat label="Average visit" value={hours(days ? total / Math.max(1, rows.filter((r) => r.ended_at && counts(r)).length) : 0)} />
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">

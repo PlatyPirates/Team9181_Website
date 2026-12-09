@@ -4,6 +4,8 @@ import { requireMember, roleLabel } from "@/lib/auth";
 import { myMissingFields } from "@/lib/profile-server";
 import { appsFor } from "@/lib/app-access";
 import PortalTile from "@/components/PortalTile";
+import AttTileCheckIn from "@/components/AttTileCheckIn";
+import { clock, type MeetingWindow } from "@/lib/attendance";
 import { createClient } from "@/utils/supabase/server";
 
 /** "2 assigned · 1 due soon" for the Training tile. */
@@ -23,6 +25,29 @@ async function trainingNote(memberId: string): Promise<string | null> {
   }
 }
 
+/** Attendance tile: a Check in button while a meeting's check-in window is open (or opens today). */
+async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; action: React.ReactNode } | null> {
+  try {
+    const sb = await createClient();
+    const [{ data: win }, { data: open }, { data: s }] = await Promise.all([
+      sb.rpc("att_my_window"),
+      sb.from("att_sessions").select("started_at, kind").eq("member_id", memberId).is("ended_at", null).maybeSingle(),
+      sb.from("att_settings").select("student_kiosk_only").maybeSingle(),
+    ]);
+    const meeting = win as MeetingWindow | null;
+    const tracking = open?.kind === "tracked" ? "Tracking hours now" : null;
+    if (!meeting) return tracking ? { note: tracking, action: null } : null;
+    const inMeeting = open?.kind === "meeting";
+    const blocked = role === "student" && !!s?.student_kiosk_only;
+    return {
+      note: inMeeting ? `On deck for ${meeting.title}` : tracking ?? `${meeting.title}: check-in ${meeting.open ? "open" : `opens ${clock(meeting.opens_at)}`}`,
+      action: <AttTileCheckIn meeting={meeting} inMeeting={inMeeting} blocked={blocked} />,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const metadata: Metadata = { title: "Portal" };
 
 export default async function PortalDashboard() {
@@ -31,6 +56,7 @@ export default async function PortalDashboard() {
   const r = await myMissingFields(m);
   const locked = m.role !== "lead" && !!r && r.missing.length > 0;
   const trnNote = apps.some((a) => a.key === "training") ? await trainingNote(m.id) : null;
+  const att = apps.some((a) => a.key === "attendance") && !locked ? await attendanceTile(m.id, m.role) : null;
   return (
     <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
       <div className="mb-10">
@@ -51,7 +77,8 @@ export default async function PortalDashboard() {
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
         {apps.map((app) => (
-          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : null} />
+          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : null}
+            action={app.key === "attendance" ? att?.action : undefined} />
         ))}
       </div>
     </main>

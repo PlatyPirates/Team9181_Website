@@ -1,9 +1,10 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { PortalApp } from "@/lib/portal-apps";
 import PortalIcon from "./PortalIcon";
 
-export default function PortalTile({ app, locked = false, note }: { app: PortalApp; locked?: boolean; note?: string | null }) {
-  return (
+export default function PortalTile({ app, locked = false, note, action }: { app: PortalApp; locked?: boolean; note?: string | null; action?: ReactNode }) {
+  const tile = (
     <Link
       href={locked ? "/portal/profile?setup=1" : app.href}
       title={locked ? "Finish your profile to unlock this app" : undefined}
@@ -30,5 +31,13 @@ export default function PortalTile({ app, locked = false, note }: { app: PortalA
         </span>
       </div>
     </Link>
+  );
+  if (!action || locked) return tile;
+  // The action (a button) sits over the tile but outside the link, so it stays valid HTML.
+  return (
+    <div className="relative flex flex-col [&>a]:flex-1">
+      {tile}
+      <div className="absolute bottom-3 right-3 z-10 sm:bottom-4 sm:right-4">{action}</div>
+    </div>
   );
 }

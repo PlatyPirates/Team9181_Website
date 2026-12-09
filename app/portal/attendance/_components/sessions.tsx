@@ -1,6 +1,6 @@
 // A member's session list (server component).
 import Link from "next/link";
-import { SOURCE_LABEL, clock, dayLabel, duration, type SessionRow } from "@/lib/attendance";
+import { REVIEW_LABEL, SOURCE_LABEL, clock, counts, dayLabel, duration, type SessionRow } from "@/lib/attendance";
 import { Pill, table, td, th, muted } from "./ui";
 
 export function SessionTable({ rows, fixLinks, editHref }: { rows: SessionRow[]; fixLinks?: boolean; editHref?: (s: SessionRow) => string }) {
@@ -17,14 +17,18 @@ export function SessionTable({ rows, fixLinks, editHref }: { rows: SessionRow[];
               <td className={td}>{dayLabel(s.started_at)}</td>
               <td className={`${td} tabular-nums`}>{clock(s.started_at)}</td>
               <td className={`${td} tabular-nums`}>{s.ended_at ? clock(s.ended_at) : <Pill tone="ok">on deck</Pill>}</td>
-              <td className={`${td} font-mono tabular-nums`}>{s.ended_at ? duration(Date.parse(s.ended_at) - Date.parse(s.started_at)) : "–"}</td>
+              <td className={`${td} font-mono tabular-nums ${counts(s) ? "" : "line-through opacity-60"}`} title={counts(s) ? undefined : "Not counted yet"}>{s.ended_at ? duration(Date.parse(s.ended_at) - Date.parse(s.started_at)) : "–"}</td>
               <td className={td}>
                 <span className="flex flex-wrap gap-1">
                   <span className={`text-xs ${muted}`}>{SOURCE_LABEL[s.source] ?? s.source}</span>
+                  {s.kind === "tracked" && (
+                    <Pill tone={s.review === "approved" ? "ok" : s.review === "declined" ? "bad" : "warn"}>tracked · {REVIEW_LABEL[s.review ?? ""] ?? s.review}</Pill>
+                  )}
                   {s.online && <Pill>online</Pill>}
                   {s.auto_closed && <Pill tone="warn">auto-closed</Pill>}
                   {s.excluded && <Pill tone="bad" >not counted{s.exclude_reason ? `: ${s.exclude_reason}` : ""}</Pill>}
                 </span>
+                {s.note && <span className={`mt-1 block max-w-md text-xs ${muted}`}>“{s.note}”</span>}
               </td>
               <td className={`${td} whitespace-nowrap text-right text-xs`}>
                 {fixLinks && <Link className="text-[color:var(--p-accent)] hover:underline" href={`/portal/attendance/fix?session=${s.id}&kind=${s.ended_at ? "out" : "in"}`}>Fix time</Link>}

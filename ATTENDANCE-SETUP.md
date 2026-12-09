@@ -11,8 +11,11 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
    the code. It needs 0028 (job schedule) and uses `pgcrypto` from the `extensions` schema
    (on by default in Supabase; the migration stops with a clear message if not).
    It is safe to run again.
-3. Deploy.
-4. Realtime: Supabase → Project Settings → Realtime. Keep "Allow public access" on (the default).
+3. Run `supabase/migrations/0030_attendance_tracking.sql` (meeting check-in windows, tracked hours
+   with write-up/photo/approval, the private `attendance` photo bucket). Also before deploying.
+4. Deploy. Within the hour the cron copies Calendar meetings into `att_meetings`; saving Attendance
+   settings or any calendar event does it right away.
+5. Realtime: Supabase → Project Settings → Realtime. Keep "Allow public access" on (the default).
    The database sends a data-free "changed" ping on the public `attendance` channel whenever
    someone checks in or out; pages then re-read the list. If Realtime is off, pages fall back
    to re-reading every 60 seconds.
@@ -27,6 +30,18 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
   on the kiosk.
 - Attendance → Permissions: role defaults (students use it; mentors also approve fixes, check
   others in/out and run kiosks; Leads get everything).
+
+## Check in vs. track hours (0030)
+
+- Default button: **Start tracking hours**. From `checkin_before_minutes` (default 30) before a meeting
+  until it ends (students: until `student_cutoff_minutes`, default 5, before the end) it is **Check in**
+  and the session counts toward that meeting. Later than that, students use Fix a time.
+- Tracked sessions need a short write-up (and a photo if Settings says Optional/Required). They count
+  once someone with `approve_hours` approves them (defaults: Captains/Sub-Team Leads, mentors, Leads).
+  Sub-Team Leads: students on their subteams and those subteams' mentors (shared subteam or mentor
+  area). Team Captains: any student or mentor, not Leads. Mentors and Leads: anyone. Never their own.
+  Queue: Attendance → Requests.
+- The portal home's Attendance tile shows a Check in button while a meeting's window is open.
 
 ## How it stays cheap on Vercel
 

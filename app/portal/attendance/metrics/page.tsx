@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, dayStartIso, getSeasons, getSettings, meetingsBetween, requireAtt } from "@/lib/attendance-server";
-import { nowMs, addDays, clock, dayLabel, hours, ymdLabel } from "@/lib/attendance";
+import { counts, nowMs, addDays, clock, dayLabel, hours, ymdLabel } from "@/lib/attendance";
 import { AttNav } from "../_components/nav";
 import { inputBase, Choices, PageHead, Stat, muted, panel, sectionTitle, table, td, th } from "../_components/ui";
 import { RANGES, pickRange } from "../_components/range";
@@ -30,7 +30,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
     sb.rpc("att_heatmap", { p_from: r.from, p_to: r.to, p_role: who }),
     sb.rpc("att_away_heatmap", { p_from: r.from, p_to: r.to }),
     sb.rpc("att_daily", { p_from: r.from, p_to: r.to }),
-    sb.from("att_sessions").select("member_id, started_at, ended_at, excluded").gte("started_at", fromIso).lt("started_at", toIso).limit(10000),
+    sb.from("att_sessions").select("member_id, started_at, ended_at, excluded, kind, review").gte("started_at", fromIso).lt("started_at", toIso).limit(10000),
     sb.rpc("att_away_between", { p_from: fromIso, p_to: toIso }),
     meetingsBetween(fromIso, toIso, settings.meeting_categories),
   ]);
@@ -44,7 +44,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
   const max = Math.max(1, ...H.map(val));
 
   const D = ((daily ?? []) as { day: string; people: number; hours: number }[]).map((d) => ({ ...d, people: Number(d.people), hours: Number(d.hours) }));
-  const S = ((sess ?? []) as { member_id: string; started_at: string; ended_at: string | null; excluded: boolean }[]).filter((s) => !s.excluded);
+  const S = ((sess ?? []) as { member_id: string; started_at: string; ended_at: string | null; excluded: boolean; kind: string; review: string | null }[]).filter((s) => counts(s));
   const totalHours = D.reduce((n, d) => n + d.hours, 0);
   const people = new Set(S.map((s) => s.member_id)).size;
   const avgPerDay = D.length ? D.reduce((n, d) => n + d.people, 0) / D.length : 0;

@@ -35,6 +35,23 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
       </section>
 
       <section className={`${panel} grid gap-4 sm:grid-cols-2`}>
+        <h2 className={`${sectionTitle} sm:col-span-2`}>Meeting check-in</h2>
+        <p className={`text-sm sm:col-span-2 ${muted}`}>
+          During a meeting window the button says Check in and the time counts toward that meeting. Outside it, people track hours,
+          write a short note, and a student lead, mentor or Lead approves them.
+        </p>
+        {num("checkin_before_minutes", "Check-in opens this many minutes before a meeting", 0, 180)}
+        {num("student_cutoff_minutes", "Students can check in until this many minutes before it ends", 0, 60, "Later than that, they ask for the time with Fix a time.")}
+        <Field label="Photo with tracked hours">
+          <select name="track_photo" defaultValue={s.track_photo} className={inputCls}>
+            <option value="optional">Optional</option>
+            <option value="required">Required</option>
+            <option value="off">Off</option>
+          </select>
+        </Field>
+      </section>
+
+      <section className={`${panel} grid gap-4 sm:grid-cols-2`}>
         <h2 className={`${sectionTitle} sm:col-span-2`}>Hours</h2>
         <Field label="Online hours count as">
           <select name="online_rate" defaultValue={String(s.online_rate)} className={inputCls}>

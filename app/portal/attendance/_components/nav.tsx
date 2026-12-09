@@ -9,15 +9,18 @@ export type AttTab = "home" | "board" | "requests" | "away" | "me" | "people" | 
 
 export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext }) {
   let waiting = 0;
-  if (ctx.can("approve")) {
-    const { count } = await (await createClient()).from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
-    waiting = count ?? 0;
-  }
+  const sb = await createClient();
+  const [fixes, hrs] = await Promise.all([
+    ctx.can("approve") ? sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending").neq("member_id", ctx.me.id) : null,
+    ctx.can("approve_hours") ? sb.rpc("att_track_pending_count") : null,
+  ]);
+  waiting = (fixes?.count ?? 0) + Number(hrs?.data ?? 0);
+  const approver = ctx.can("approve") || ctx.can("approve_hours");
   const use = ctx.can("use");
   const links: { key: AttTab; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
     { key: "home", href: "/portal/attendance", label: "Home", show: true },
     { key: "board", href: "/portal/attendance/board", label: "Leaderboard", show: true },
-    { key: "requests", href: "/portal/attendance/requests", label: ctx.can("approve") ? "Requests" : "My requests", show: use || ctx.can("approve"), badge: waiting },
+    { key: "requests", href: "/portal/attendance/requests", label: approver ? "Requests" : "My requests", show: use || approver, badge: waiting },
     { key: "away", href: "/portal/attendance/away", label: "Away", show: use },
     { key: "me", href: "/portal/attendance/me", label: use ? "My hours" : "My students", show: use || ctx.students.length > 0 },
     { key: "people", href: "/portal/attendance/people", label: "People", show: ctx.can("see_history") || ctx.can("metrics") },
