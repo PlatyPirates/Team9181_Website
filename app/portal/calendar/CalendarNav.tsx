@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
+import { MobileTabMenu, type MobileTab } from "@/components/portal/MobileTabMenu";
 import type { CalendarPermission } from "@/lib/calendar/types";
 
 const tab = (active: boolean) =>
@@ -16,8 +17,18 @@ export default function CalendarNav({
   active, perms, pendingCount = 0,
 }: { active: CalendarTab; perms: CalendarPermission[]; pendingCount?: number }) {
   const has = (p: CalendarPermission) => perms.includes(p);
+  const items: MobileTab[] = [
+    { key: "calendar", href: "/portal/calendar", label: "Calendar" },
+    ...(has("approve_requests") ? [{ key: "requests", href: "/portal/calendar/requests", label: "Requests", badge: pendingCount }] : []),
+    { key: "settings", href: "/portal/calendar/settings", label: "Subscribe & settings" },
+    ...(has("manage_permissions") ? [{ key: "permissions", href: "/portal/calendar/admin/permissions", label: "Permissions", admin: true }] : []),
+    ...(has("manage_categories") ? [{ key: "categories", href: "/portal/calendar/admin/categories", label: "Categories", admin: true }] : []),
+    ...(has("manage_groups") ? [{ key: "groups", href: "/portal/calendar/admin/groups", label: "Groups", admin: true }] : []),
+  ];
   return (
-    <nav className="mt-6 flex flex-wrap gap-2 border-b border-[color:var(--p-border)] pb-3" aria-label="Calendar sections">
+    <>
+    <MobileTabMenu items={items} active={active} label="Calendar sections" />
+    <nav className="mt-6 hidden flex-wrap gap-2 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Calendar sections">
       <Link href="/portal/calendar" className={tab(active === "calendar")} aria-current={active === "calendar" ? "page" : undefined}>Calendar</Link>
       {has("approve_requests") && (
         <Link href="/portal/calendar/requests" className={tab(active === "requests")} aria-current={active === "requests" ? "page" : undefined}>
@@ -36,5 +47,6 @@ export default function CalendarNav({
         <Link href="/portal/calendar/admin/groups" className={tab(active === "groups")} aria-current={active === "groups" ? "page" : undefined}>Groups</Link>
       )}
     </nav>
+    </>
   );
 }

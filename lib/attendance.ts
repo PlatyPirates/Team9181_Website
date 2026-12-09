@@ -93,9 +93,12 @@ export interface Settings {
   checkin_before_minutes: number;
   student_cutoff_minutes: number;
   track_photo: "off" | "optional" | "required";
+  hours_format: HoursFormat;
 }
+/** How hours are shown (Lead settings): "d2" = "12.25 h" (d0–d3 = decimal places), "hm" = "12h 15m". */
+export type HoursFormat = "hm" | "d0" | "d1" | "d2" | "d3";
 export const SETTINGS_COLS =
-  "student_kiosk_only, online_rate, auto_close_hours, fix_days, max_session_hours, auto_approve_minutes, qr_seconds, search_mode, search_needs_mentor, meeting_categories, checkin_before_minutes, student_cutoff_minutes, track_photo";
+  "student_kiosk_only, online_rate, auto_close_hours, fix_days, max_session_hours, auto_approve_minutes, qr_seconds, search_mode, search_needs_mentor, meeting_categories, checkin_before_minutes, student_cutoff_minutes, track_photo, hours_format, hours_decimals";
 
 export interface Season { id: string; name: string; starts_on: string; ends_on: string | null }
 
@@ -163,14 +166,23 @@ export function stopwatch(ms: number): string {
 }
 
 /** 2h 41m */
-export function duration(ms: number): string {
+/** A length of time. "hm" (default): "45m" / "1h 05m". "d2": "1.08 h". */
+export function duration(ms: number, fmt: HoursFormat = "hm"): string {
+  if (fmt !== "hm") return hours(Math.max(0, ms) / 3600000, fmt);
   const m = Math.max(0, Math.round(ms / 60000));
   if (m < 60) return `${m}m`;
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
-export function hours(n: number | string | null | undefined, digits = 1): string {
+/** A number of hours. "d2" (default): "12.25 h". "hm": "12h 15m". */
+export function hours(n: number | string | null | undefined, fmt: HoursFormat = "d2"): string {
   const v = Number(n ?? 0);
+  if (fmt === "hm") {
+    const m = Math.round(v * 60);
+    const h = Math.floor(m / 60);
+    return h ? `${h.toLocaleString("en-US")}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`;
+  }
+  const digits = Number(fmt.slice(1)) || 0;
   return `${v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} h`;
 }
 

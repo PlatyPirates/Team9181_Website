@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { PortalApp } from "@/lib/portal-apps";
 import PortalIcon from "./PortalIcon";
 
-export default function PortalTile({ app, locked = false, note, action }: { app: PortalApp; locked?: boolean; note?: string | null; action?: ReactNode }) {
+export default function PortalTile({ app, locked = false, note, noteTone, action }: { app: PortalApp; locked?: boolean; note?: string | null; noteTone?: "ok"; action?: ReactNode }) {
   const tile = (
     <Link
       href={locked ? "/portal/profile?setup=1" : app.href}
@@ -19,7 +19,11 @@ export default function PortalTile({ app, locked = false, note, action }: { app:
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:gap-2 sm:p-5">
         <h3 className="font-display text-base leading-tight font-extrabold sm:text-xl text-[color:var(--p-text)]">{app.title}</h3>
         <p className="line-clamp-3 flex-1 text-xs text-[color:var(--p-text-muted)] sm:line-clamp-none sm:text-sm">{app.description}</p>
-        {note && !locked && <p className="rounded bg-[color:var(--p-hint-bg)] px-2 py-1 text-xs font-semibold text-[color:var(--p-text)]">{note}</p>}
+        {note && !locked && (noteTone === "ok" ? (
+          <p className="w-fit rounded-full bg-[#15803d] px-3 py-1 text-xs font-bold text-white shadow">● {note}</p>
+        ) : (
+          <p className="rounded bg-[color:var(--p-hint-bg)] px-2 py-1 text-xs font-semibold text-[color:var(--p-text)]">{note}</p>
+        ))}
         <span className="font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] sm:text-xs sm:tracking-[0.14em] group-hover:text-[color:var(--p-accent-strong)]">
           {locked ? (
             <>Locked<span className="hidden sm:inline"> · finish your profile</span></>

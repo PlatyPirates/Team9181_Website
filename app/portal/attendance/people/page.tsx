@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
-import { currentSeason, getSeasons, requireAtt } from "@/lib/attendance-server";
+import { currentSeason, getSeasons, getSettings, requireAtt } from "@/lib/attendance-server";
 import { dayLabel, hours } from "@/lib/attendance";
 import { AttNav } from "../_components/nav";
 import { Choices, PageHead, Pill, muted, table, td, th } from "../_components/ui";
@@ -15,14 +15,15 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const ctx = await requireAtt("/portal/attendance/people", ["see_history", "metrics"]);
   const q = await searchParams;
   const sb = await createClient();
-  const r = pickRange(q, currentSeason(await getSeasons(sb)));
+  const [seasons, settings] = await Promise.all([getSeasons(sb), getSettings(sb)]);
+  const r = pickRange(q, currentSeason(seasons));
   const { data, error } = await sb.rpc("att_people_stats", { p_from: r.from, p_to: r.to });
   const all = (data ?? []) as Row[];
   const who = q.who === "adults" ? "adults" : q.who === "all" ? "all" : "students";
   const rows = all.filter((x) => who === "all" || (who === "students" ? x.role === "student" : x.role !== "student"));
   const link = (o: Record<string, string>) => `/portal/attendance/people?${new URLSearchParams({ range: r.key === "custom" ? "season" : r.key, who, ...o })}`;
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · People" title="People">
         Hours per person for {r.label.toLowerCase()}. Open someone to see each session{ctx.can("edit_sessions") ? " and fix it" : ""}.
       </PageHead>
@@ -44,9 +45,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
               <tr key={x.member_id}>
                 <td className={td}><Link href={`/portal/attendance/people/${x.member_id}`} className="font-semibold hover:underline">{x.name}</Link></td>
                 <td className={`${td} ${muted}`}>{x.subteams?.join(", ")}</td>
-                <td className={`${td} text-right font-mono tabular-nums`}>{hours(x.hours)}</td>
+                <td className={`${td} text-right font-mono tabular-nums`}>{hours(x.hours, settings.hours_format)}</td>
                 <td className={`${td} text-right tabular-nums`}>{x.days}</td>
-                <td className={`${td} text-right tabular-nums`}>{x.avg_stay != null ? hours(x.avg_stay) : "–"}</td>
+                <td className={`${td} text-right tabular-nums`}>{x.avg_stay != null ? hours(x.avg_stay, settings.hours_format) : "–"}</td>
                 <td className={td}>{x.last_seen ? dayLabel(x.last_seen) : <span className={muted}>never</span>}</td>
                 <td className={td}>{x.auto_closed > 0 && <Pill tone="warn">{x.auto_closed} forgot to check out</Pill>}{x.days === 0 && <Pill tone="bad">no visits</Pill>}</td>
               </tr>

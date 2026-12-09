@@ -13,7 +13,7 @@ export default async function KiosksPage() {
   const [{ data, error }, s] = await Promise.all([sb.rpc("att_kiosk_list"), getSettings(sb)]);
   const rows = (data ?? []) as KioskRow[];
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Admin" title="Kiosks">
         A kiosk shows a QR code people scan with their phone, and everyone on deck with running timers.
       </PageHead>

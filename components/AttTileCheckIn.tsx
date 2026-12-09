@@ -3,6 +3,7 @@
 // check-in window is open (by the browser clock, so it appears and disappears without
 // reloading). Calls Supabase directly, like the Attendance home button.
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { useWindowOpen } from "@/app/portal/attendance/_components/live";
@@ -10,12 +11,11 @@ import type { MeetingWindow } from "@/lib/attendance";
 
 export default function AttTileCheckIn({ meeting, inMeeting, blocked }: { meeting: MeetingWindow; inMeeting: boolean; blocked: boolean }) {
   const open = useWindowOpen(meeting);
+  const router = useRouter();
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">(inMeeting ? "done" : "idle");
   const [err, setErr] = useState<string | null>(null);
-  if (!open && state !== "done") return null;
-  if (state === "done") {
-    return <span className="rounded-full bg-[#15803d] px-3 py-1 text-xs font-bold text-white shadow">● Checked in</span>;
-  }
+  // Once checked in the tile's green "On deck for …" note says so; no button needed.
+  if (!open || state === "done") return null;
   if (blocked) {
     return <Link href="/portal/attendance" className="rounded-full bg-[#15803d] px-3 py-1 text-xs font-bold text-white no-underline shadow">Scan the kiosk to check in</Link>;
   }
@@ -25,6 +25,7 @@ export default function AttTileCheckIn({ meeting, inMeeting, blocked }: { meetin
     const r = data as { kind?: string } | null;
     if (error || r?.kind !== "meeting") { setErr(error?.message ?? "Check-in just closed."); setState("error"); return; }
     setState("done");
+    router.refresh();
   };
   return (
     <span className="flex flex-col items-end gap-1">

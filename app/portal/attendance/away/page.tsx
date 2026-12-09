@@ -51,7 +51,7 @@ export default async function AwayPage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Away" title="I'll be away">
         Let mentors know ahead of time when you&apos;ll miss a meeting, come late, leave early or join online. Mentors see it on the meeting.
       </PageHead>

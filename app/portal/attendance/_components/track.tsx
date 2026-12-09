@@ -5,7 +5,7 @@
 // the att_track_note() database function), so it costs no Vercel CPU.
 import { useState } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { clock, dayLabel, duration } from "@/lib/attendance";
+import { clock, dayLabel, duration, type HoursFormat } from "@/lib/attendance";
 
 export type PhotoMode = "off" | "optional" | "required";
 
@@ -28,7 +28,8 @@ async function uploadPhoto(uid: string, sessionId: string, file: File): Promise<
   return path;
 }
 
-export function NoteForm({ uid, session, photoMode, onDone, autoFocus }: {
+export function NoteForm({ uid, session, photoMode, onDone, autoFocus, fmt = "d2" }: {
+  fmt?: HoursFormat;
   uid: string;
   session: NeedsNote;
   photoMode: PhotoMode;
@@ -61,7 +62,7 @@ export function NoteForm({ uid, session, photoMode, onDone, autoFocus }: {
     }
   };
 
-  const len = session.ended_at ? duration(Date.parse(session.ended_at) - Date.parse(session.started_at)) : null;
+  const len = session.ended_at ? duration(Date.parse(session.ended_at) - Date.parse(session.started_at), fmt) : null;
   if (sent) return <p className="text-sm font-semibold text-[color:var(--p-text)]">Sent. A student lead, mentor or Lead will approve it.</p>;
   return (
     <form onSubmit={submit} className="space-y-2">
@@ -94,7 +95,7 @@ export function NoteForm({ uid, session, photoMode, onDone, autoFocus }: {
 }
 
 /** Tracked sessions still waiting for the member's write-up (or declined and editable). */
-export function NeedsNoteList({ uid, items, photoMode }: { uid: string; items: NeedsNote[]; photoMode: PhotoMode }) {
+export function NeedsNoteList({ uid, items, photoMode, fmt = "d2" }: { uid: string; items: NeedsNote[]; photoMode: PhotoMode; fmt?: HoursFormat }) {
   const [open, setOpen] = useState<string | null>(items.length === 1 ? items[0].id : null);
   if (!items.length) return null;
   return (
@@ -107,7 +108,7 @@ export function NeedsNoteList({ uid, items, photoMode }: { uid: string; items: N
         {items.map((s) => (
           <li key={s.id} className="py-3">
             {open === s.id ? (
-              <NoteForm uid={uid} session={s} photoMode={photoMode} />
+              <NoteForm uid={uid} session={s} photoMode={photoMode} fmt={fmt} />
             ) : (
               <button type="button" onClick={() => setOpen(s.id)} className="flex w-full items-center justify-between gap-2 text-left text-sm text-[color:var(--p-text)]">
                 <span>{dayLabel(s.started_at)} · {clock(s.started_at)} – {s.ended_at ? clock(s.ended_at) : "now"}{s.review === "declined" ? " · declined" : ""}</span>

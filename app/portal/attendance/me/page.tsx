@@ -35,7 +35,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
   const base = `/portal/attendance/me?${student ? `who=${student.id}&` : ""}range=`;
 
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Hours" title={self ? "My hours" : `${student?.name}'s hours`}>
         {self ? "Every check-in you've made. Spot a wrong time? Use Fix time on that row." : "Your student's check-ins. Only they can ask to fix a time."}
       </PageHead>
@@ -50,9 +50,9 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
         </div>
       )}
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        <Stat label={range === "all" ? "All time" : range === "30" ? "Last 30 days" : season?.name ?? "This season"} value={hours(total)} sub={`${days} day${days === 1 ? "" : "s"}`} />
-        <Stat label="This week" value={hours(week)} sub="Since Monday" />
-        <Stat label="Average visit" value={hours(days ? total / Math.max(1, rows.filter((r) => r.ended_at && counts(r)).length) : 0)} />
+        <Stat label={range === "all" ? "All time" : range === "30" ? "Last 30 days" : season?.name ?? "This season"} value={hours(total, settings.hours_format)} sub={`${days} day${days === 1 ? "" : "s"}`} />
+        <Stat label="This week" value={hours(week, settings.hours_format)} sub="Since Monday" />
+        <Stat label="Average visit" value={hours(days ? total / Math.max(1, rows.filter((r) => r.ended_at && counts(r)).length) : 0, settings.hours_format)} />
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">
@@ -67,7 +67,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
               {self && <a href={`/portal/attendance/export?me=1&from=${from}`} className="text-sm text-[color:var(--p-accent)] hover:underline">CSV</a>}
             </div>
           </div>
-          <SessionTable rows={rows} fixLinks={self && ctx.can("use")} />
+          <SessionTable rows={rows} fixLinks={self && ctx.can("use")} fmt={settings.hours_format} />
         </section>
         {self && ctx.can("use") && (
           <aside className="space-y-4">

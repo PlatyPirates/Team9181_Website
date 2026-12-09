@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
-import { clock, duration, stopwatch, subteamColor, type DeckRow, type MeetingWindow } from "@/lib/attendance";
+import { clock, duration, stopwatch, subteamColor, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import { NeedsNoteList, NoteForm, type NeedsNote, type PhotoMode } from "./track";
 
 // ------------------------------------------------------------------ shared clock
@@ -91,7 +91,8 @@ export function useWindowOpen(w: MeetingWindow | null): boolean {
 
 type Current = { id: string; started_at: string; online: boolean; kind: "meeting" | "tracked" } | null;
 
-export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineToday, meeting, photoMode, needsNote }: {
+export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineToday, meeting, photoMode, needsNote, fmt = "d2" }: {
+  fmt?: HoursFormat;
   me: { id: string; name: string; avatar: DeckRow["avatar_config"]; photoUrl: string | null; isStudent: boolean };
   deck: DeckRow[];
   canOthers: boolean;
@@ -127,9 +128,9 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
       setOptimistic(null);
       if (r.dropped) setMsg({ text: "Stopped. That was under 2 minutes, so it wasn't counted." });
       else if (r.kind === "tracked" && r.session) {
-        setMsg({ text: `Stopped after ${duration((r.minutes ?? 0) * 60000)}.` });
+        setMsg({ text: `Stopped after ${duration((r.minutes ?? 0) * 60000, fmt)}.` });
         setWriteUp({ id: r.session.id, started_at: r.session.started_at, ended_at: r.session.ended_at, note: null, review: "needs_note", review_note: null });
-      } else setMsg({ text: `Checked out. ${duration((r.minutes ?? 0) * 60000)} today. See you next time!` });
+      } else setMsg({ text: `Checked out. ${duration((r.minutes ?? 0) * 60000, fmt)} today. See you next time!` });
     }
     await reload();
     setOptimistic(undefined);
@@ -137,7 +138,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
 
   const green = "text-[#15803d] [[data-portal-theme=dark]_&]:text-[#7fc48c]";
   const indigo = "text-[#4338ca] [[data-portal-theme=dark]_&]:text-[#a5b4fc]";
-  const bigBtn = "min-h-[88px] min-w-[220px] rounded-xl px-8 text-2xl font-extrabold text-white shadow-md disabled:opacity-50";
+  const bigBtn = "min-h-[88px] w-full rounded-xl px-6 sm:w-auto sm:min-w-[220px] sm:px-8 text-2xl font-extrabold text-white shadow-md disabled:opacity-50";
   const tracking = current?.kind === "tracked";
   const others = needsNote.filter((n) => n.id !== writeUp?.id);
 
@@ -147,7 +148,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
         current ? (tracking ? "border-[#4338ca] bg-[linear-gradient(90deg,#4338ca1f,transparent_70%)]" : "border-[#15803d] bg-[linear-gradient(90deg,#15803d1f,transparent_70%)]")
           : "border-[color:var(--p-border)]"}`}>
         <Avatar seed={me.id} config={me.avatar} photoUrl={me.photoUrl} size={72} name={me.name} />
-        <div className="min-w-[200px] flex-1">
+        <div className="min-w-0 flex-1 basis-[200px]">
           {current ? (
             <>
               <div className={`font-mono text-[0.7rem] font-bold uppercase tracking-[0.14em] ${tracking ? indigo : green}`}>
@@ -184,7 +185,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
             </>
           )}
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto">
           {current && !tracking && (
             <button type="button" disabled={busy} onClick={() => act("out")} className={`${bigBtn} bg-[#6b1e2a] hover:bg-[#3f0f1a]`}>{busy ? "…" : "Check out"}</button>
           )}
@@ -206,11 +207,11 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
         {msg && <p role="status" className={`w-full text-sm ${msg.bad ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{msg.text}</p>}
         {writeUp && (
           <div className="w-full border-t border-[color:var(--p-border)] pt-4">
-            <NoteForm uid={me.id} session={writeUp} photoMode={photoMode} autoFocus />
+            <NoteForm uid={me.id} session={writeUp} photoMode={photoMode} autoFocus fmt={fmt} />
           </div>
         )}
       </section>
-      <NeedsNoteList uid={me.id} items={others} photoMode={photoMode} />
+      <NeedsNoteList uid={me.id} items={others} photoMode={photoMode} fmt={fmt} />
       <DeckPanel rows={rows} canOthers={canOthers} onChange={reload} meId={me.id} />
     </div>
   );
@@ -218,17 +219,35 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
 
 // ------------------------------------------------------------------ on deck grid
 
-export function DeckTile({ r, size = 48, children }: { r: Pick<DeckRow, "member_id" | "name" | "avatar_config" | "subteams" | "started_at" | "online"> & { kind?: string }; size?: number; children?: React.ReactNode }) {
+export function DeckTile({ r, size = 48, large = false, children }: { r: Pick<DeckRow, "member_id" | "name" | "avatar_config" | "subteams" | "started_at" | "online"> & { kind?: string }; size?: number; large?: boolean; children?: React.ReactNode }) {
   const color = subteamColor(r.subteams?.[0]);
+  if (large) {
+    // Kiosk tile: bigger type, rounded card, "Online" chip for remote people.
+    return (
+      <div className={`portal-surface relative flex flex-col items-center overflow-hidden rounded-2xl border px-3 pb-4 pt-5 text-center shadow-sm ${r.online ? "border-dashed border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] bg-[linear-gradient(#c9a24b33,#c9a24b33)]" : "border-[color:var(--p-border)] bg-[color:var(--p-surface)]"}`}>
+        {!r.online && <span className="absolute inset-x-0 top-0 h-1.5" style={{ background: color }} aria-hidden />}
+        <Avatar seed={r.member_id} config={r.avatar_config} size={size} name={r.name} />
+        <div className="mt-2 line-clamp-1 text-lg font-bold text-[color:var(--p-text)]">{r.name}{r.online ? " 💻" : ""}</div>
+        <Ticker since={r.started_at} className="font-mono text-xl font-semibold tabular-nums text-[color:var(--p-accent)]" />
+        {r.kind === "tracked" && <span className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-[color:var(--p-text-muted)]">tracking hours</span>}
+        {r.online ? (
+          <span className="mt-1.5 rounded-full bg-[color:var(--p-hint-bg)] px-3 py-0.5 text-sm font-bold text-[color:var(--p-text)]">Online</span>
+        ) : r.subteams?.[0] ? (
+          <span className="mt-1.5 rounded-full px-3 py-0.5 text-sm font-bold [[data-portal-theme=dark]_&]:!text-[color:var(--p-text)]" style={{ background: `${color}2e`, color }}>{r.subteams[0]}</span>
+        ) : null}
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className={`portal-surface relative flex flex-col items-center overflow-hidden rounded-xl border p-3 pt-4 text-center ${r.online ? "border-dashed border-[color:var(--p-border-strong)] bg-[color:var(--p-hint-bg)]" : "border-[color:var(--p-border)] bg-[color:var(--p-surface)]"}`}>
+    <div className={`portal-surface relative flex min-w-0 flex-col items-center overflow-hidden rounded-xl border p-3 pt-4 text-center ${r.online ? "border-dashed border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] bg-[linear-gradient(#4338ca14,#4338ca14)]" : "border-[color:var(--p-border)] bg-[color:var(--p-surface)]"}`}>
       <span className="absolute inset-x-0 top-0 h-1" style={{ background: color }} aria-hidden />
       <Avatar seed={r.member_id} config={r.avatar_config} size={size} name={r.name} />
       <div className="mt-1.5 line-clamp-1 text-sm font-semibold text-[color:var(--p-text)]">{r.name}{r.online ? " 💻" : ""}</div>
       <Ticker since={r.started_at} className="text-sm font-semibold text-[color:var(--p-accent)]" />
       {r.kind === "tracked" && <span className="font-mono text-[0.55rem] uppercase tracking-[0.12em] text-[color:var(--p-text-muted)]">tracking hours</span>}
       {r.subteams?.[0] && (
-        <span className="mt-1 rounded-full px-2 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.08em]" style={{ background: `${color}22`, color }}>
+        <span className="mt-1 max-w-full truncate rounded-full px-2 py-0.5 font-mono text-[0.58rem] uppercase tracking-[0.08em]" style={{ background: `${color}22`, color }}>
           {r.subteams[0]}
         </span>
       )}
@@ -257,7 +276,7 @@ function DeckPanel({ rows, canOthers, onChange, meId }: { rows: DeckRow[]; canOt
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">
           On deck now{" "}
-          <span className="ml-1 rounded-full bg-[color:var(--p-hint-bg)] px-2.5 py-0.5 align-middle font-body text-sm font-semibold text-[color:var(--p-accent)]">
+          <span className="ml-1 inline-block rounded-full bg-[color:var(--p-hint-bg)] px-2.5 py-0.5 align-middle font-body text-sm font-semibold text-[color:var(--p-accent)]">
             {students.length} students · {adults.length} adults{online ? ` · ${online} online` : ""}
           </span>
         </h2>

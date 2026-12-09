@@ -46,13 +46,13 @@ export default async function AttendanceHome() {
   const name = (prof?.preferred_name as string) || me.full_name || me.username;
 
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Attendance" title="Attendance">
         Check in at meetings, or track hours you put in outside them. Everyone can see who&apos;s on deck.
       </PageHead>
       <AttNav active="home" ctx={ctx} />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           {ctx.can("use") ? (
             <CheckCard
@@ -64,6 +64,7 @@ export default async function AttendanceHome() {
               meeting={(win as MeetingWindow | null) ?? null}
               photoMode={settings.track_photo}
               needsNote={(notes ?? []) as NeedsNote[]}
+              fmt={settings.hours_format}
             />
           ) : (
             <section className={panel}>
@@ -72,11 +73,11 @@ export default async function AttendanceHome() {
           )}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           {ctx.can("use") && (
             <section className={panel}>
               <h2 className={sectionTitle}>This week</h2>
-              <div className="mt-1 font-display text-3xl font-extrabold tabular-nums text-[color:var(--p-text)]">{hours(weekHours)}</div>
+              <div className="mt-1 font-display text-3xl font-extrabold tabular-nums text-[color:var(--p-text)]">{hours(weekHours, settings.hours_format)}</div>
               <p className={`text-xs ${muted}`}>Since Monday. Tracked hours count once approved.</p>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <Link className={linkCls} href="/portal/attendance/me">My hours</Link>
@@ -120,9 +121,9 @@ export default async function AttendanceHome() {
             </div>
             {season && <p className={`text-xs ${muted}`}>{season.name}, since {season.starts_on}</p>}
             <h3 className="mb-1 mt-3 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Students</h3>
-            <BoardList rows={students} meId={me.id} limit={5} showDays={false} />
+            <BoardList rows={students} meId={me.id} limit={5} showDays={false} fmt={settings.hours_format} />
             <h3 className="mb-1 mt-4 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Mentors &amp; volunteers</h3>
-            <BoardList rows={adults} meId={me.id} limit={3} showDays={false} />
+            <BoardList rows={adults} meId={me.id} limit={3} showDays={false} fmt={settings.hours_format} />
           </section>
         </aside>
       </div>

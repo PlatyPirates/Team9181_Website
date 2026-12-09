@@ -35,19 +35,19 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const t = (a: string | null, b: string | null) => (a ? `${dayLabel(a)} ${clock(a)}–${b ? clock(b) : "open"}` : "–");
 
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Person" title={name} />
       <AttNav active="people" ctx={ctx} />
       <div className="mt-5"><Choices active={r.key} items={RANGES.map((x) => ({ ...x, href: `?range=${x.key}` }))} /></div>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <Stat label={r.label} value={hours(total)} />
+        <Stat label={r.label} value={hours(total, settings.hours_format)} />
         <Stat label="Days" value={days} />
         <Stat label="Forgot to check out" value={rows.filter((x) => x.auto_closed).length} />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0">
           <h2 className={`${sectionTitle} mb-2`}>Sessions</h2>
-          <SessionTable rows={rows} editHref={canEdit ? (s) => `?range=${r.key}&edit=${s.id}` : undefined} />
+          <SessionTable rows={rows} editHref={canEdit ? (s) => `?range=${r.key}&edit=${s.id}` : undefined} fmt={settings.hours_format} />
         </section>
         {canEdit && (
           <aside className="space-y-4">

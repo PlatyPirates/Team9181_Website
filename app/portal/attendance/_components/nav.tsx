@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { createClient } from "@/utils/supabase/server";
 import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
+import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import type { AttContext } from "@/lib/attendance";
 
 export type AttTab = "home" | "board" | "requests" | "away" | "me" | "people" | "metrics" | "kiosks" | "permissions" | "settings";
@@ -29,9 +30,12 @@ export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext 
     { key: "permissions", href: "/portal/attendance/admin", label: "Permissions", show: ctx.can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/attendance/admin/settings", label: "Settings", show: ctx.can("settings"), admin: true },
   ];
+  const shown = links.filter((l) => l.show);
   return (
-    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Attendance">
-      {links.filter((l) => l.show).map((l, i, shown) => (
+    <>
+    <MobileTabMenu items={shown} active={active} label="Attendance" />
+    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Attendance">
+      {shown.map((l, i) => (
         <Fragment key={l.key}>
           {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
           <Link
@@ -49,5 +53,6 @@ export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext 
         </Fragment>
       ))}
     </nav>
+    </>
   );
 }

@@ -8,7 +8,7 @@ import { requireMember, type Member } from "@/lib/auth";
 import { expandEvent } from "@/lib/calendar/recurrence";
 import { rangeFilter } from "@/lib/calendar/server";
 import type { ExceptionRow } from "@/lib/calendar/types";
-import { SETTINGS_COLS, counts, todayYmd, type AttContext, type AttPerm, type Meeting, type Season, type Settings } from "@/lib/attendance";
+import { counts, todayYmd, type AttContext, type AttPerm, type Meeting, type Season, type Settings } from "@/lib/attendance";
 
 export type SB = Awaited<ReturnType<typeof createClient>>;
 
@@ -39,7 +39,8 @@ export async function requireAtt(path: string, perm?: AttPerm | AttPerm[]) {
 }
 
 export async function getSettings(sb: SB): Promise<Settings> {
-  const { data } = await sb.from("att_settings").select(SETTINGS_COLS).maybeSingle();
+  // "*" so a column added by a newer migration that hasn't run yet just falls back to its default.
+  const { data } = await sb.from("att_settings").select("*").maybeSingle();
   const d = (data ?? {}) as Partial<Settings>;
   return {
     student_kiosk_only: !!d.student_kiosk_only,
@@ -55,6 +56,9 @@ export async function getSettings(sb: SB): Promise<Settings> {
     checkin_before_minutes: Number(d.checkin_before_minutes ?? 30),
     student_cutoff_minutes: Number(d.student_cutoff_minutes ?? 5),
     track_photo: (d.track_photo ?? "optional") as Settings["track_photo"],
+    // Stored as hours_format ('decimal' | 'hm') + hours_decimals (0–3); combined here into one code.
+    hours_format: (d as { hours_format?: string }).hours_format === "hm" ? "hm"
+      : (`d${Math.min(3, Math.max(0, Number((d as { hours_decimals?: number }).hours_decimals ?? 2)))}` as Settings["hours_format"]),
   };
 }
 

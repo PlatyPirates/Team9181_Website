@@ -25,13 +25,13 @@ export default async function FixPage({ searchParams }: { searchParams: Promise<
   const meetings = await meetingsBetween(new Date(at - 2 * 86400000).toISOString(), new Date(at + 86400000).toISOString(), settings.meeting_categories);
   const near = meetings.filter((m) => Date.parse(m.start) <= at + 6 * 3600000).sort((a, b) => Math.abs(Date.parse(a.start) - at) - Math.abs(Date.parse(b.start) - at))[0];
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Fix a time" title="Fix a time">
         A mentor or Lead approves each fix. You can fix the last {settings.fix_days} days; ask a Lead about anything older.
       </PageHead>
       <AttNav active="requests" ctx={ctx} />
       <div className="mt-6">
-        <FixForm sessions={sessions} kind={kind} session={session}
+        <FixForm sessions={sessions} kind={kind} session={session} fmt={settings.hours_format}
           meeting={near ? { start: near.start, end: near.end, title: near.title } : null} />
       </div>
     </main>

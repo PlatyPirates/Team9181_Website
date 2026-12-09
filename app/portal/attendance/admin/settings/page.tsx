@@ -12,7 +12,7 @@ export default async function SettingsPage() {
   const sb = await createClient();
   const [s, seasons, { data: cats }] = await Promise.all([getSettings(sb), getSeasons(sb), sb.from("calendar_categories").select("id, name").order("name")]);
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Admin" title="Settings" />
       <AttNav active="settings" ctx={ctx} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

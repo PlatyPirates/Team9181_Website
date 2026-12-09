@@ -26,7 +26,7 @@ async function trainingNote(memberId: string): Promise<string | null> {
 }
 
 /** Attendance tile: a Check in button while a meeting's check-in window is open (or opens today). */
-async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; action: React.ReactNode } | null> {
+async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; ok?: boolean; action: React.ReactNode } | null> {
   try {
     const sb = await createClient();
     const [{ data: win }, { data: open }, { data: s }] = await Promise.all([
@@ -40,8 +40,9 @@ async function attendanceTile(memberId: string, role: string): Promise<{ note: s
     const inMeeting = open?.kind === "meeting";
     const blocked = role === "student" && !!s?.student_kiosk_only;
     return {
+      ok: inMeeting,
       note: inMeeting ? `On deck for ${meeting.title}` : tracking ?? `${meeting.title}: check-in ${meeting.open ? "open" : `opens ${clock(meeting.opens_at)}`}`,
-      action: <AttTileCheckIn meeting={meeting} inMeeting={inMeeting} blocked={blocked} />,
+      action: inMeeting ? null : <AttTileCheckIn meeting={meeting} inMeeting={false} blocked={blocked} />,
     };
   } catch {
     return null;
@@ -78,6 +79,7 @@ export default async function PortalDashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
         {apps.map((app) => (
           <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : null}
+            noteTone={app.key === "attendance" && att?.ok ? "ok" : undefined}
             action={app.key === "attendance" ? att?.action : undefined} />
         ))}
       </div>

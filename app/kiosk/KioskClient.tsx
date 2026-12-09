@@ -3,8 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
-import { awayLabel, nowMs, kioskCode, prettyCode, timeLabel } from "@/lib/attendance";
+import { nowMs, kioskCode, prettyCode, timeLabel } from "@/lib/attendance";
 import type { AvatarConfig } from "@/lib/profile";
+import { isPortalTheme, type PortalTheme } from "@/lib/portal-theme";
+import PortalThemeToggle from "@/components/PortalThemeToggle";
 import { DeckTile, useAttendancePing, useNow } from "@/app/portal/attendance/_components/live";
 
 const KEY = "att-kiosk";
@@ -19,6 +21,7 @@ interface State {
   deck: DeckItem[];
   away: { name: string; kind: string; at: string | null }[];
 }
+interface Meeting { title: string; starts_at: string; ends_at: string; location: string | null }
 interface Person { id: string; name: string; role: string; subteam: string | null; avatar: AvatarConfig | null; in_since: string | null; has_pin: boolean }
 
 const sb = () => createClient();
@@ -27,22 +30,23 @@ const sb = () => createClient();
 
 export function KioskClient() {
   const [stored, setStored] = useState<Stored | null | undefined>(undefined);
-  const [theme, setTheme] = useState<"dark" | "parchment">("dark");
+  const [theme, setTheme] = useState<PortalTheme>("dark");
   useEffect(() => {
     // Read the device token once on the client (localStorage isn't available on the server).
     try {
       const raw = localStorage.getItem(KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStored(raw ? (JSON.parse(raw) as Stored) : null);
-      if (localStorage.getItem(THEME_KEY) === "parchment") setTheme("parchment");
+      const t = localStorage.getItem(THEME_KEY);
+      if (t && isPortalTheme(t)) setTheme(t);
     } catch { setStored(null); }
   }, []);
-  const toggleTheme = () => setTheme((t) => { const n = t === "dark" ? "parchment" : "dark"; localStorage.setItem(THEME_KEY, n); return n; });
+  const pickTheme = (t: PortalTheme) => { localStorage.setItem(THEME_KEY, t); setTheme(t); };
   const unpair = () => { localStorage.removeItem(KEY); setStored(null); };
   return (
     <div data-portal-theme={theme} className="portal-root min-h-[100dvh] bg-[color:var(--p-bg)] text-[color:var(--p-text)]">
       {stored === undefined ? null : stored ? (
-        <Kiosk stored={stored} onUnpair={unpair} onTheme={toggleTheme} />
+        <Kiosk stored={stored} onUnpair={unpair} theme={theme} onTheme={pickTheme} />
       ) : (
         <Pair onPaired={(s) => { localStorage.setItem(KEY, JSON.stringify(s)); setStored(s); }} />
       )}
@@ -82,11 +86,12 @@ function Pair({ onPaired }: { onPaired: (s: Stored) => void }) {
 
 // ------------------------------------------------------------------ main screen
 
-function Kiosk({ stored, onUnpair, onTheme }: { stored: Stored; onUnpair: () => void; onTheme: () => void }) {
+function Kiosk({ stored, onUnpair, theme, onTheme }: { stored: Stored; onUnpair: () => void; theme: PortalTheme; onTheme: (t: PortalTheme) => void }) {
   const [state, setState] = useState<State | null>(null);
+  const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [offset, setOffset] = useState(0);
   const [err, setErr] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"none" | "search" | "staff">("none");
+  const [panel, setPanel] = useState<"none" | "search" | "staff" | "closeAll">("none");
 
   const load = useCallback(async () => {
     const t0 = Date.now();
@@ -99,37 +104,58 @@ function Kiosk({ stored, onUnpair, onTheme }: { stored: Stored; onUnpair: () => 
     setState(r);
   }, [stored.token, onUnpair]);
 
+  // Today's meeting for the header line. Optional: if the rpc isn't there yet, the header just shows the date.
+  const loadMeeting = useCallback(async () => {
+    const { data, error } = await sb().rpc("att_kiosk_meeting", { p_token: stored.token });
+    if (!error) setMeeting((data as Meeting | null) ?? null);
+  }, [stored.token]);
+
   useEffect(() => {
     // First load; after that Realtime pings (or the 60 s fallback) refresh it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
-    const t = setInterval(load, 10 * 60_000); // keeps last-seen fresh even on a quiet day
+    loadMeeting();
+    const t = setInterval(() => { load(); loadMeeting(); }, 10 * 60_000); // keeps last-seen fresh even on a quiet day
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, loadMeeting]);
   useAttendancePing(load);
 
   if (!state) return <div className="flex min-h-[100dvh] items-center justify-center text-[color:var(--p-text-muted)]">{err ?? "Loading…"}</div>;
   const k = state.kiosk;
+  const here = state.deck.filter((d) => !d.online);
   const adults = state.deck.filter((d) => d.role !== "student");
   const students = state.deck.filter((d) => d.role === "student");
+  const stats: [number, string][] = [
+    [here.length, "On deck"],
+    [here.filter((d) => d.role !== "student").length, "Mentors"],
+    [state.deck.length - here.length, "Online"],
+    [state.away.length, "Away"],
+  ];
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
-      <header className="flex items-center justify-between gap-4 border-b border-[color:var(--p-border)] px-6 py-3">
-        <div className="flex items-center gap-3">
-          <span className="font-display text-2xl font-extrabold text-[color:var(--p-text)]">On deck</span>
-          <span className="rounded-full bg-[color:var(--p-hint-bg)] px-3 py-1 text-sm font-semibold text-[color:var(--p-accent)]">
-            {students.length} students · {adults.length} adults
-          </span>
-          {err && <span className="text-sm text-[color:var(--p-error-text)]">{err}</span>}
+      <header className="flex flex-wrap items-center justify-between gap-6 border-b border-[color:var(--p-border-strong)] px-6 py-4 lg:px-8">
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#c9a24b] font-display text-lg font-extrabold text-[#3f0f1a] shadow">9181</span>
+          <div className="min-w-0">
+            <h1 className="font-display text-3xl font-extrabold leading-tight text-[color:var(--p-text)] lg:text-4xl">All hands, check in!</h1>
+            <HeaderLine offset={offset} meeting={meeting} />
+            {err && <p className="text-sm text-[color:var(--p-error-text)]">{err}</p>}
+          </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
+          {stats.map(([n, label]) => (
+            <div key={label} className="min-w-[5.5rem] border-l border-[color:var(--p-border-strong)] px-4 text-center first:border-l-0 lg:min-w-[7rem]">
+              <div className="font-display text-4xl font-extrabold leading-none text-[color:var(--p-accent)] lg:text-5xl">{n}</div>
+              <div className="mt-1.5 text-xs uppercase tracking-[0.18em] text-[color:var(--p-text-muted)]">{label}</div>
+            </div>
+          ))}
           <Clock offset={offset} />
-          <button type="button" onClick={() => setPanel("staff")} aria-label="Kiosk menu" className="rounded-lg px-2 py-1 text-xl text-[color:var(--p-text-faint)] hover:bg-[color:var(--p-hint-bg)]">⚙</button>
+          <button type="button" onClick={() => setPanel("staff")} aria-label="Kiosk menu" className="ml-1 rounded-lg px-2 py-1 text-xl text-[color:var(--p-text-faint)] hover:bg-[color:var(--p-hint-bg)]">⚙</button>
         </div>
       </header>
 
-      <div className="grid flex-1 gap-6 p-6 lg:grid-cols-[minmax(300px,380px)_1fr]">
+      <div className="grid flex-1 gap-8 p-6 lg:grid-cols-[minmax(300px,380px)_1fr] lg:px-8">
         <aside className="flex flex-col items-center gap-4">
           {k.paused ? (
             <div className="portal-surface flex aspect-square w-full items-center justify-center rounded-2xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-6 text-center text-xl text-[color:var(--p-text-muted)]">
@@ -151,11 +177,11 @@ function Kiosk({ stored, onUnpair, onTheme }: { stored: Stored; onUnpair: () => 
           {!state.deck.length && <p className="mt-10 text-center text-2xl text-[color:var(--p-text-muted)]">Nobody is checked in yet. Be the first!</p>}
           {[["Mentors & volunteers", adults], ["Students", students]].map(([label, list]) =>
             (list as DeckItem[]).length ? (
-              <section key={label as string} className="mb-6">
-                <h2 className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--p-text-muted)]">{label as string}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+              <section key={label as string} className="mb-8">
+                <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.18em] text-[color:var(--p-accent)]">{label as string}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-5">
                   {(list as DeckItem[]).map((d) => (
-                    <DeckTile key={d.id} size={64} r={{ member_id: d.id, name: d.name, avatar_config: d.avatar, subteams: d.subteam ? [d.subteam] : [], started_at: d.started_at, online: d.online }} />
+                    <DeckTile key={d.id} size={84} large r={{ member_id: d.id, name: d.name, avatar_config: d.avatar, subteams: d.subteam ? [d.subteam] : [], started_at: d.started_at, online: d.online }} />
                   ))}
                 </div>
               </section>
@@ -164,18 +190,43 @@ function Kiosk({ stored, onUnpair, onTheme }: { stored: Stored; onUnpair: () => 
         </main>
       </div>
 
-      {state.away.length > 0 && (
-        <footer className="border-t border-[color:var(--p-border)] px-6 py-3 text-sm text-[color:var(--p-text-muted)]">
-          <span className="mr-2 font-mono text-xs uppercase tracking-[0.14em]">Away today:</span>
-          {state.away.map((a, i) => (
-            <span key={i} className="mr-4 whitespace-nowrap"><b className="text-[color:var(--p-text)]">{a.name}</b> {awayLabel(a.kind).toLowerCase()}{a.at ? ` ${timeLabel(a.at)}` : ""}</span>
-          ))}
-        </footer>
-      )}
+      <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-[color:var(--p-border-strong)] px-6 py-4 text-base text-[color:var(--p-text-muted)] lg:px-8">
+        <p className="min-w-0">
+          {state.away.length > 0 && <>Away today: {state.away.map((a) => `${a.name}${awayNote(a)}`).join(" · ")}</>}
+        </p>
+        <button type="button" onClick={() => setPanel("closeAll")}
+          className="rounded-xl border border-[color:var(--p-border-strong)] px-5 py-2.5 text-base text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]">
+          🔒 Check everyone out
+        </button>
+      </footer>
 
       {panel === "search" && <SearchPanel token={stored.token} pinMode={k.search === "pin"} onClose={() => setPanel("none")} onDone={load} />}
-      {panel === "staff" && <StaffPanel token={stored.token} name={k.name} hasPin={k.staff_pin} onClose={() => setPanel("none")} onDone={load} onUnpair={onUnpair} onTheme={onTheme} />}
+      {(panel === "staff" || panel === "closeAll") && (
+        <StaffPanel token={stored.token} name={k.name} hasPin={k.staff_pin} startClosing={panel === "closeAll"} onClose={() => setPanel("none")} onDone={load} onUnpair={onUnpair} theme={theme} onTheme={onTheme} />
+      )}
     </div>
+  );
+}
+
+function awayNote(a: State["away"][number]): string {
+  const t = a.at ? timeLabel(a.at).replace(/\s?[AP]M$/i, "") : "";
+  if (a.kind === "late") return t ? ` (late ${t})` : " (late)";
+  if (a.kind === "early") return t ? ` (leaves ${t})` : " (leaves early)";
+  return "";
+}
+
+function HeaderLine({ offset, meeting }: { offset: number; meeting: Meeting | null }) {
+  const now = useNow();
+  if (!now) return <p className="h-6" />;
+  const day = new Date(now + offset).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "short", day: "numeric" });
+  const t = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+  const a = meeting ? t(meeting.starts_at) : "", b = meeting ? t(meeting.ends_at) : "";
+  // "3:30–7:30 PM" when both ends share AM/PM, else "11:00 AM–1:00 PM".
+  const span = meeting ? `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}–${b}` : "";
+  return (
+    <p className="truncate text-lg text-[color:var(--p-text-muted)]">
+      {[day, meeting ? `${meeting.title} ${span}` : null, meeting?.location].filter(Boolean).join(" · ")}
+    </p>
   );
 }
 
@@ -183,7 +234,7 @@ function Clock({ offset }: { offset: number }) {
   const now = useNow();
   if (!now) return null;
   return (
-    <span className="font-mono text-xl tabular-nums text-[color:var(--p-text-muted)]">
+    <span className="ml-4 font-mono text-4xl tabular-nums text-[color:var(--p-text)] lg:text-5xl">
       {new Date(now + offset).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" })}
     </span>
   );
@@ -228,8 +279,9 @@ function QrBlock({ secret, seconds, offset }: { secret: string; seconds: number;
       </div>
       <p className="mt-3 text-lg font-semibold text-[color:var(--p-text)]">Scan to check in or out</p>
       <p className="text-sm text-[color:var(--p-text-muted)]">
-        or go to <b>{host}/here</b> and type <span className="font-mono text-base font-bold tracking-[0.15em] text-[color:var(--p-accent)]">{code ? prettyCode(code.code) : "···-···"}</span>
+        or go to <b>{host}/here</b> and type
       </p>
+      <p className="mt-1 font-mono text-4xl font-extrabold tracking-[0.18em] text-[color:var(--p-accent)]">{code ? prettyCode(code.code) : "···-···"}</p>
     </div>
   );
 }
@@ -380,11 +432,11 @@ function SearchPanel({ token, pinMode, onClose, onDone }: { token: string; pinMo
   );
 }
 
-function StaffPanel({ token, name, hasPin, onClose, onDone, onUnpair, onTheme }: {
-  token: string; name: string; hasPin: boolean; onClose: () => void; onDone: () => void; onUnpair: () => void; onTheme: () => void;
+function StaffPanel({ token, name, hasPin, startClosing, onClose, onDone, onUnpair, theme, onTheme }: {
+  token: string; name: string; hasPin: boolean; startClosing?: boolean; onClose: () => void; onDone: () => void; onUnpair: () => void; theme: PortalTheme; onTheme: (t: PortalTheme) => void;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState(!!startClosing && hasPin);
   const closeAll = async (pin: string) => {
     const { data, error } = await sb().rpc("att_kiosk_close_all", { p_token: token, p_pin: pin });
     const r = data as { ok?: boolean; error?: string; count?: number } | null;
@@ -399,12 +451,14 @@ function StaffPanel({ token, name, hasPin, onClose, onDone, onUnpair, onTheme }:
       {closing ? (
         <div className="mt-4"><PinPad length={[4, 8]} label="Staff PIN to check everyone out" onDone={closeAll} /></div>
       ) : (
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid items-center gap-3 sm:grid-cols-[1fr_1fr_auto]">
           <button type="button" disabled={!hasPin} onClick={() => { setMsg(null); setClosing(true); }}
             className="rounded-xl border border-[color:var(--p-border)] p-4 text-lg font-semibold hover:bg-[color:var(--p-hint-bg)] disabled:opacity-50">Check everyone out</button>
-          <button type="button" onClick={onTheme} className="rounded-xl border border-[color:var(--p-border)] p-4 text-lg font-semibold hover:bg-[color:var(--p-hint-bg)]">Light / dark</button>
           <button type="button" onClick={() => { if (window.confirm("Unpair this screen? You'll need a new pairing code.")) onUnpair(); }}
             className="rounded-xl border border-[color:var(--p-border)] p-4 text-lg font-semibold hover:bg-[color:var(--p-hint-bg)]">Unpair this screen</button>
+          <div className="flex justify-center px-6">
+            <div className="origin-center scale-[1.35]"><PortalThemeToggle current={theme} onPick={onTheme} /></div>
+          </div>
         </div>
       )}
       {!hasPin && !closing && <p className="mt-2 text-sm text-[color:var(--p-text-muted)]">Set a staff PIN for this kiosk in Attendance → Kiosks to check everyone out here.</p>}

@@ -1,11 +1,11 @@
 // Leaderboard list (server component, no client JS).
 import Avatar from "@/components/profile/Avatar";
-import { hours, subteamColor } from "@/lib/attendance";
+import { hours, subteamColor, type HoursFormat } from "@/lib/attendance";
 import type { BoardRow } from "@/lib/attendance-server";
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 
-function Row({ r, i, max, meId, showDays }: { r: BoardRow; i: number; max: number; meId: string; showDays: boolean }) {
+function Row({ r, i, max, meId, showDays, fmt }: { r: BoardRow; i: number; max: number; meId: string; showDays: boolean; fmt: HoursFormat }) {
   const color = subteamColor(r.subteams?.[0]);
   const me = r.member_id === meId;
   return (
@@ -22,7 +22,7 @@ function Row({ r, i, max, meId, showDays }: { r: BoardRow; i: number; max: numbe
         </div>
       </div>
       <div className="text-right">
-        <div className="font-mono text-sm font-semibold tabular-nums text-[color:var(--p-text)]">{hours(r.hours)}</div>
+        <div className="font-mono text-sm font-semibold tabular-nums text-[color:var(--p-text)]">{hours(r.hours, fmt)}</div>
         {showDays && <div className="text-[0.65rem] text-[color:var(--p-text-faint)]">{r.days} day{r.days === 1 ? "" : "s"}</div>}
       </div>
     </li>
@@ -30,7 +30,7 @@ function Row({ r, i, max, meId, showDays }: { r: BoardRow; i: number; max: numbe
 }
 
 
-export function BoardList({ rows, meId, limit, showDays = true }: { rows: BoardRow[]; meId: string; limit?: number; showDays?: boolean }) {
+export function BoardList({ rows, meId, limit, showDays = true, fmt = "d2" }: { rows: BoardRow[]; meId: string; limit?: number; showDays?: boolean; fmt?: HoursFormat }) {
   const shown = limit ? rows.slice(0, limit) : rows;
   const max = Math.max(1, ...rows.map((r) => r.hours));
   const mineIdx = rows.findIndex((r) => r.member_id === meId);
@@ -38,11 +38,11 @@ export function BoardList({ rows, meId, limit, showDays = true }: { rows: BoardR
   if (!rows.length) return <p className="text-sm text-[color:var(--p-text-muted)]">No hours yet for this stretch.</p>;
   return (
     <ol className="space-y-0.5">
-      {shown.map((r, i) => <Row key={r.member_id} r={r} i={i} max={max} meId={meId} showDays={showDays} />)}
+      {shown.map((r, i) => <Row key={r.member_id} r={r} i={i} max={max} meId={meId} showDays={showDays} fmt={fmt} />)}
       {extra && (
         <>
           <li className="px-2 text-center text-xs text-[color:var(--p-text-faint)]">⋯</li>
-          <Row r={extra} i={mineIdx} max={max} meId={meId} showDays={showDays} />
+          <Row r={extra} i={mineIdx} max={max} meId={meId} showDays={showDays} fmt={fmt} />
         </>
       )}
     </ol>

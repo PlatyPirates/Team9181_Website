@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import { clock, dayLabel, duration, toLocalInput, type SessionRow } from "@/lib/attendance";
+import { clock, dayLabel, duration, toLocalInput, type HoursFormat, type SessionRow } from "@/lib/attendance";
 import { requestFix, type ActionState } from "../actions";
 import { Field, btnCta, inputCls, muted, panel } from "../_components/ui";
 
@@ -11,7 +11,8 @@ const KINDS = [
   { key: "missing", label: "I forgot to check in at all", hint: "Add a whole session." },
 ] as const;
 
-export function FixForm({ sessions, kind: k0, session: s0, meeting }: {
+export function FixForm({ sessions, kind: k0, session: s0, meeting, fmt = "d2" }: {
+  fmt?: HoursFormat;
   sessions: SessionRow[];
   kind: "in" | "out" | "missing";
   session: string | null;
@@ -51,7 +52,7 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting }: {
               {sessions.map((x) => (
                 <option key={x.id} value={x.id}>
                   {dayLabel(x.started_at)} · {clock(x.started_at)} – {x.ended_at ? clock(x.ended_at) : "still on deck"}
-                  {x.ended_at ? ` (${duration(Date.parse(x.ended_at) - Date.parse(x.started_at))})` : ""}{x.auto_closed ? " · auto-closed" : ""}
+                  {x.ended_at ? ` (${duration(Date.parse(x.ended_at) - Date.parse(x.started_at), fmt)})` : ""}{x.auto_closed ? " · auto-closed" : ""}
                 </option>
               ))}
             </select>

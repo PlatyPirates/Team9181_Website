@@ -5,12 +5,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
-import { CODE_ALPHABET, clock, duration, type MeetingWindow } from "@/lib/attendance";
+import { CODE_ALPHABET, clock, duration, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import type { AvatarConfig } from "@/lib/profile";
 import { Ticker, useWindowOpen } from "@/app/portal/attendance/_components/live";
 import { NoteForm, type NeedsNote, type PhotoMode } from "@/app/portal/attendance/_components/track";
 
-export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode }: {
+export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2" }: {
+  fmt?: HoursFormat;
   me: { id: string; name: string; avatar: AvatarConfig | null };
   pass: string | null;
   open: { started_at: string; kind: "meeting" | "tracked" } | null;
@@ -52,9 +53,9 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode 
       setSession(null);
       if (r.dropped) setMsg({ text: "Stopped. Under 2 minutes, so it wasn't counted." });
       else if (kind === "tracked" && r.session) {
-        setMsg({ text: `Stopped after ${duration((r.minutes ?? 0) * 60000)}. Add a short note so it can be approved.` });
+        setMsg({ text: `Stopped after ${duration((r.minutes ?? 0) * 60000, fmt)}. Add a short note so it can be approved.` });
         setWriteUp({ id: r.session.id, started_at: r.session.started_at, ended_at: r.session.ended_at, note: null, review: "needs_note", review_note: null });
-      } else setMsg({ text: `Checked out after ${duration((r.minutes ?? 0) * 60000)}. See you next time!` });
+      } else setMsg({ text: `Checked out after ${duration((r.minutes ?? 0) * 60000, fmt)}. See you next time!` });
     }
   };
 
@@ -89,7 +90,7 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode 
         </div>
       ) : null}
 
-      {writeUp && <div className="mt-5 text-left"><NoteForm uid={me.id} session={writeUp} photoMode={photoMode} autoFocus /></div>}
+      {writeUp && <div className="mt-5 text-left"><NoteForm uid={me.id} session={writeUp} photoMode={photoMode} autoFocus fmt={fmt} /></div>}
       {msg && <p role="status" className={`mt-5 text-base ${msg.bad ? "text-[color:var(--p-error-text)]" : "font-semibold text-[color:var(--p-text)]"}`}>{msg.text}</p>}
       <div className="mt-8 flex justify-center gap-5 text-sm">
         <Link href="/portal/attendance">Attendance</Link>

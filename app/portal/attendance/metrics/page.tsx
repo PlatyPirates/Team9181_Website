@@ -68,7 +68,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
   };
 
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Metrics" title="Metrics">
         When people actually come, so meeting days and times can fit the team. {r.label}.
       </PageHead>
@@ -86,10 +86,10 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Hours on deck" value={totalHours.toFixed(0)} sub={`${D.length} days with anyone in`} />
+        <Stat label="Hours on deck" value={hours(totalHours, settings.hours_format)} sub={`${D.length} days with anyone in`} />
         <Stat label="People who came" value={people} />
         <Stat label="Average per day" value={avgPerDay.toFixed(1)} sub="people, on days with anyone in" />
-        <Stat label="Average stay" value={hours(avgStay)} />
+        <Stat label="Average stay" value={hours(avgStay, settings.hours_format)} />
       </div>
 
       <section className={`${panel} mt-6`}>

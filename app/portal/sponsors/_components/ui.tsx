@@ -1,4 +1,5 @@
 // Small display pieces shared by the Grants & Sponsors pages (portal theme tokens).
+import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import {
@@ -159,9 +160,12 @@ export function SponsorsNav({ active, can, pending }: {
     { key: "permissions", href: "/portal/sponsors/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/sponsors/admin/settings", admin: true, label: "Settings", show: can("settings") },
   ];
+  const shown = links.filter((l) => l.show);
   return (
-    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Grants & Sponsors">
-      {links.filter((l) => l.show).map((l, i, shown) => (
+    <>
+    <MobileTabMenu items={shown} active={active} label="Grants & Sponsors" />
+    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Grants & Sponsors">
+      {shown.map((l, i) => (
         <Fragment key={l.key}>
         {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
         <Link
@@ -179,6 +183,7 @@ export function SponsorsNav({ active, can, pending }: {
         </Fragment>
       ))}
     </nav>
+    </>
   );
 }
 

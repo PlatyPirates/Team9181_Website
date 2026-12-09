@@ -35,7 +35,8 @@ const OPTIONS: { value: PortalTheme; label: string; icon: React.ReactNode }[] = 
 
 const STEP = 32; // px between icon centers (28px slot + 4px gap)
 
-export default function PortalThemeToggle({ current }: { current: PortalTheme }) {
+/** `onPick` replaces the saved portal setting (the kiosk keeps its own theme on the device). */
+export default function PortalThemeToggle({ current, onPick }: { current: PortalTheme; onPick?: (t: PortalTheme) => void }) {
   const [pending, start] = useTransition();
   // Move the highlight right away; the server action re-renders the portal in the new theme.
   const [picked, setPicked] = useState<PortalTheme>(current);
@@ -72,6 +73,7 @@ export default function PortalThemeToggle({ current }: { current: PortalTheme })
             onClick={() => {
               if (active) return;
               setPicked(o.value);
+              if (onPick) return onPick(o.value);
               start(async () => {
                 await setPortalTheme(o.value);
               });

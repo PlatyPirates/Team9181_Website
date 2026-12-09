@@ -19,5 +19,6 @@ export async function loadHere(path: string) {
     open: (open as { started_at: string; kind: "meeting" | "tracked" } | null) ?? null,
     meeting: (win as MeetingWindow | null) ?? null,
     photoMode: settings.track_photo,
+    fmt: settings.hours_format,
   };
 }

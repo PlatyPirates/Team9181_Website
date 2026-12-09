@@ -315,6 +315,8 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       checkin_before_minutes: int("checkin_before_minutes"),
       student_cutoff_minutes: int("student_cutoff_minutes"),
       track_photo: ["off", "optional", "required"].includes(str(fd, "track_photo")) ? str(fd, "track_photo") : "optional",
+      hours_format: str(fd, "hours_format") === "hm" ? "hm" : "decimal",
+      hours_decimals: Math.min(3, Math.max(0, int("hours_decimals") || 0)),
       updated_by: me.id,
       updated_at: new Date().toISOString(),
     };

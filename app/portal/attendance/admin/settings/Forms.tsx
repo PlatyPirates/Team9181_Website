@@ -53,6 +53,20 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
 
       <section className={`${panel} grid gap-4 sm:grid-cols-2`}>
         <h2 className={`${sectionTitle} sm:col-span-2`}>Hours</h2>
+        <Field label="Show hours as">
+          <select name="hours_format" defaultValue={s.hours_format === "hm" ? "hm" : "decimal"} className={inputCls}>
+            <option value="decimal">Decimal hours (12.25 h)</option>
+            <option value="hm">Hours and minutes (12h 15m)</option>
+          </select>
+        </Field>
+        <Field label="Decimal places (for decimal hours)">
+          <select name="hours_decimals" defaultValue={s.hours_format === "hm" ? "2" : s.hours_format.slice(1)} className={inputCls}>
+            <option value="0">0 (12 h)</option>
+            <option value="1">1 (12.3 h)</option>
+            <option value="2">2 (12.25 h)</option>
+            <option value="3">3 (12.250 h)</option>
+          </select>
+        </Field>
         <Field label="Online hours count as">
           <select name="online_rate" defaultValue={String(s.online_rate)} className={inputCls}>
             <option value="1">Full hours</option><option value="0.5">Half hours</option><option value="0">Not counted</option>
