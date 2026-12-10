@@ -4,7 +4,18 @@ import Link from "next/link";
 import { SectionBody, type UrlMap } from "@/components/training/Blocks";
 import { PlayProvider, type BlockStates, type ClaimState, type PlayCtx, type QuizState } from "@/components/training/Interactive";
 import type { Section } from "@/lib/training";
-import { heartbeat, viewSection } from "../../actions";
+import { createClient } from "@/utils/supabase/client";
+
+// Progress pings go from the browser straight to Supabase (the database
+// functions check who's calling), so they cost the website no server time.
+let sbClient: ReturnType<typeof createClient> | null = null;
+const sb = () => (sbClient ??= createClient());
+const heartbeat = (mod: string, seconds: number) =>
+  sb().rpc("trn_heartbeat", { mod, p_seconds: Math.max(0, Math.min(90, Math.round(seconds))) }).then(() => undefined, () => undefined);
+const viewSection = async (mod: string, sectionId: string): Promise<{ status: string | null }> => {
+  const { data } = await sb().rpc("trn_view_section", { mod, p_section: sectionId });
+  return { status: (data as string | null) ?? null };
+};
 
 /**
  * Steps a learner through a module one section at a time. A section counts as
@@ -14,7 +25,7 @@ import { heartbeat, viewSection } from "../../actions";
  * 30s while the tab is visible and the learner has done something in the last 2 min.
  */
 export default function Player({
-  moduleId, title, sections, urls, startAt, viewed: viewed0, completed: completed0, status: status0, track, previewBanner,
+  moduleId, title, sections, urls, startAt, viewed: viewed0, completed: completed0, status: status0, track, previewBanner, timeTracking = true,
   mode: modeIn, meId = "", uploadMb = 10, states: states0,
 }: {
   moduleId: string;
@@ -33,6 +44,8 @@ export default function Player({
   /** Record progress (false in the editor preview and for people who can't take training). */
   track: boolean;
   previewBanner?: React.ReactNode;
+  /** False in low-power mode (daily CPU budget reached): no time-on-task pings. */
+  timeTracking?: boolean;
 }) {
   const first = Math.max(0, sections.findIndex((s) => s.id === startAt));
   const [idx, setIdx] = useState(first);
@@ -90,7 +103,7 @@ export default function Player({
 
   // Time on task.
   useEffect(() => {
-    if (!track) return;
+    if (!track || !timeTracking) return;
     const bump = () => { lastActive.current = Date.now(); };
     bump();
     const evs = ["pointerdown", "keydown", "scroll", "pointermove"] as const;
@@ -106,7 +119,7 @@ export default function Player({
     const onVis = () => { if (document.visibilityState === "hidden") flush(); };
     document.addEventListener("visibilitychange", onVis);
     return () => { evs.forEach((e) => window.removeEventListener(e, bump)); clearInterval(iv); document.removeEventListener("visibilitychange", onVis); flush(); };
-  }, [track, moduleId]);
+  }, [track, timeTracking, moduleId]);
 
   const go = (i: number) => {
     setIdx(i);

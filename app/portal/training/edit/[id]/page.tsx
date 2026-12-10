@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { editRights, peopleNames, requireTrn, resolveEmbeds, signPaths, writableAreas } from "@/lib/training-server";
 import { AREAS, MODULE_COLS, cleanDraft, uploadPaths, type ModuleRow } from "@/lib/training";
 import Editor from "./Editor";
+import { siteIsLean } from "@/lib/cpu-meter";
 
 export const metadata: Metadata = { title: "Edit module · Training" };
 
@@ -29,7 +30,7 @@ export default async function EditPage({ params, searchParams }: { params: Promi
   const draft = cleanDraft(d?.draft, id);
   await resolveEmbeds(sb, draft.sections);
   const urls = await signPaths(sb, uploadPaths(draft.sections, draft.meta.cover));
-  const names = await peopleNames(sb, [m.review_requested_by]);
+  const [names, lean] = await Promise.all([peopleNames(sb, [m.review_requested_by]), siteIsLean()]);
 
   return (
     <main className="mx-auto max-w-[1500px] px-4 py-8 sm:px-6">
@@ -49,6 +50,7 @@ export default async function EditPage({ params, searchParams }: { params: Promi
         areaOptions={writableAreas(ctx, AREAS)}
         prereqOptions={(others ?? []).map((o) => ({ id: o.id as string, title: o.title as string }))}
         uploadMb={ctx.uploadMb}
+        lean={lean}
         notice={sp.restored ? "That version is now your draft. Publish to make it live again." : undefined}
       />
     </main>

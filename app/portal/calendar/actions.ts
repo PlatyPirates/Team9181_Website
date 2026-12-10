@@ -572,3 +572,29 @@ export async function savePublicCacheForm(formData: FormData): Promise<void> {
   updateTag("cal-public-cache");
   revalidatePath("/portal/calendar/settings");
 }
+
+/** Lead: daily CPU budget (cap, warning level, on/off). Migration 0035. */
+export async function saveCpuBudgetForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change the budget.");
+  const minutes = Number(formData.get("cap_minutes"));
+  const warn = Number(formData.get("warn_pct"));
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_cpu_budget", {
+    p_cap_seconds: Math.round(minutes * 60),
+    p_warn_pct: Math.round(warn),
+    p_enabled: formData.get("enabled") === "on",
+    p_report_minutes: Math.round(Number(formData.get("report_minutes")) || 360),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/portal/calendar/settings");
+}
+
+/** Lead: report this server's CPU now and refresh the budget card. */
+export async function measureCpuNowForm(): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can do that.");
+  const { measureNow } = await import("@/lib/cpu-meter");
+  await measureNow();
+  revalidatePath("/portal/calendar/settings");
+}

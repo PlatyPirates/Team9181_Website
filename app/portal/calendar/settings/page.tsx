@@ -8,6 +8,7 @@ import CalendarNav from "../CalendarNav";
 import CopyField from "./CopyField";
 import CronSchedule, { type CronScheduleRow } from "./CronSchedule";
 import PublicCache from "./PublicCache";
+import CpuBudget from "./CpuBudget";
 import {
   disconnectGoogle, resetFeedToken, saveAlertsForm, saveMyEventStyleForm, saveRemindersForm, saveTeamEventStyleForm, syncGoogleNow,
 } from "../actions";
@@ -253,6 +254,7 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
 
         {member.role === "lead" && <CronSchedule row={cron} />}
         {member.role === "lead" && <PublicCache />}
+        {member.role === "lead" && <CpuBudget />}
 
         <section id="google" className={`${card} p-5 lg:col-span-2`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Google Calendar sync</h2>

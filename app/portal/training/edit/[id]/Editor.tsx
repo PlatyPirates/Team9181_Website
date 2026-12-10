@@ -11,7 +11,26 @@ import {
   BLOCK_TYPES, BLOCK_WIDTHS, CALLOUT_TONES, FULL_ONLY, CODE_LANGS, LEVELS, areaLabel, fmtSize, newBlock, newId, videoEmbed,
   type Block, type BlockType, type Draft, type ImageSrc, type Meta, type Section,
 } from "@/lib/training";
-import { deleteModule, publishModule, requestReview, saveDraft, setModuleStatus, takeLock } from "../../actions";
+import { cleanDraft } from "@/lib/training";
+import { deleteModule, publishModule, requestReview, setModuleStatus, takeLock } from "../../actions";
+
+// Draft saves and edit-lock checks go from the browser straight to Supabase
+// (trn_save_draft / trn_lock check permissions and the lock themselves), so
+// saving costs the website no server time. Publishing still goes through the
+// server, which cleans the draft again before it goes live.
+let sbClient: ReturnType<typeof createClient> | null = null;
+const sb = () => (sbClient ??= createClient());
+const dbError = (m: string) => m.replace(/^.*?ERROR:\s*/, "") || "Couldn't save.";
+async function saveDraft(moduleId: string, draft: Draft): Promise<{ ok?: boolean; error?: string; lockedBy?: string; savedAt?: string }> {
+  const { data, error } = await sb().rpc("trn_save_draft", { mod: moduleId, p_draft: cleanDraft(draft, moduleId) });
+  if (error) return { error: dbError(error.message) };
+  if (data) return { lockedBy: data as string };
+  return { ok: true, savedAt: new Date().toISOString() };
+}
+async function checkLock(moduleId: string): Promise<{ lockedBy?: string }> {
+  const { data } = await sb().rpc("trn_lock", { mod: moduleId, force: false });
+  return data ? { lockedBy: data as string } : {};
+}
 
 type SaveState = "idle" | "saving" | "error";
 
@@ -42,6 +61,8 @@ export interface EditorProps {
   prereqOptions: { id: string; title: string }[];
   uploadMb: number;
   notice?: string;
+  /** Low-power mode (daily CPU budget reached): autosave is off until midnight. */
+  lean?: boolean;
 }
 
 const field = "w-full rounded border border-[color:var(--p-border)] bg-[color:var(--p-input-bg)] px-2 py-1.5 text-sm text-[color:var(--p-text)] placeholder:text-[color:var(--p-text-faint)]";
@@ -318,7 +339,7 @@ export default function Editor(p: EditorProps) {
   const [dragId, setDragId] = useState<string | null>(null);
   const readOnly = !!lockedBy;
 
-  const autosave = useSyncExternalStore(subscribeAutosave, readAutosave, () => false);
+  const autosave = useSyncExternalStore(subscribeAutosave, readAutosave, () => false) && !p.lean;
   const latest = useRef(draft);
   const savedJsonRef = useRef(savedJson);
   const inflight = useRef(false);
@@ -369,7 +390,7 @@ export default function Editor(p: EditorProps) {
   useEffect(() => {
     const check = async () => {
       if (inflight.current || document.visibilityState !== "visible") return;
-      const r = await takeLock(p.moduleId, false);
+      const r = await checkLock(p.moduleId);
       if (r.lockedBy) setLockedBy(r.lockedBy);
     };
     const iv = setInterval(check, 60_000);
@@ -476,8 +497,8 @@ export default function Editor(p: EditorProps) {
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs text-[color:var(--p-text-muted)]"
             title="Off: only the Save button (or Ctrl+S) saves. On: saves 5 seconds after you stop typing, until you close this tab.">
-            <input type="checkbox" checked={autosave} disabled={readOnly} onChange={(e) => writeAutosave(e.target.checked)} />
-            Autosave this session
+            <input type="checkbox" checked={autosave} disabled={readOnly || p.lean} onChange={(e) => writeAutosave(e.target.checked)} />
+            {p.lean ? "Autosave paused (low-power mode)" : "Autosave this session"}
           </label>
           <button type="button" className={ghost} disabled={readOnly || !dirty || save === "saving"} onClick={() => void doSave()}>
             {save === "saving" ? "Saving…" : "Save"}

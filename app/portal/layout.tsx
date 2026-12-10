@@ -8,6 +8,7 @@ import PortalSidebar from "@/components/PortalSidebar";
 import { appsFor } from "@/lib/app-access";
 import { SIDEBAR_COOKIE } from "@/lib/portal-sidebar";
 import { profileGateBlocks } from "@/lib/profile-server";
+import { siteIsLean } from "@/lib/cpu-meter";
 
 // Portal reads cookies + DB on every render; skip the Next 16
 // cacheComponents prerender for the whole /portal subtree.
@@ -32,9 +33,16 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     key, title, href, icon, color, soon,
     locked: locked && key !== "profile",
   }));
+  const lean = member.status === "active" && (await siteIsLean());
   return (
     <div data-portal-theme={theme} className={SHELL}>
       <PortalHeader member={member} theme={theme} />
+      {lean && (
+        <p role="status" className="border-b border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] px-4 py-1.5 text-center text-xs text-[color:var(--p-text)]">
+          Low-power mode until midnight: the website reached today&apos;s server-time budget, so Training autosave, time tracking and
+          background reminders are paused. Everything else works as usual.
+        </p>
+      )}
       <div className="flex">
         {member.status === "active" && <PortalSidebar apps={apps} initial={sidebar} />}
         <div className="min-w-0 flex-1">
