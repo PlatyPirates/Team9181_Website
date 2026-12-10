@@ -20,12 +20,12 @@ export default function SettingsForm({ uploadMb, badgeFrequent, dueFrequent }: {
         <label className={row}>
           <input type="checkbox" name="badge_alerts_frequent" defaultChecked={badgeFrequent} className={check} />
           <span>Check badge alerts more often
-            <span className={hint}>&ldquo;Badge earned&rdquo; emails and pushes go out within about 10 minutes instead of once a day.</span></span>
+            <span className={hint}>&ldquo;Badge earned&rdquo; emails and pushes go out on every background run (see Team Calendar → Settings → Background schedule) instead of once a day.</span></span>
         </label>
         <label className={row}>
           <input type="checkbox" name="due_alerts_frequent" defaultChecked={dueFrequent} className={check} />
           <span>Check due and overdue alerts more often
-            <span className={hint}>Due-soon / overdue alerts and the overdue digest to assigners are checked every 10 minutes from 4 to 9 PM instead of once at 4 PM. Each person still gets each alert once.</span></span>
+            <span className={hint}>Due-soon / overdue alerts and the overdue digest to assigners are checked on every background run from 4 to 9 PM instead of once at 4 PM. Each person still gets each alert once.</span></span>
         </label>
       </fieldset>
     </ActionForm>

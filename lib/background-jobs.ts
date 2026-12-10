@@ -1,0 +1,38 @@
+import "server-only";
+import { markStaleLinksDirty, syncDirtyLinks } from "@/lib/calendar/google-sync";
+import { sendDueReminders } from "@/lib/calendar/reminders";
+import { runTrainingJobs } from "@/lib/training-notify";
+import { runAttendanceJobs } from "@/lib/attendance-notify";
+
+/**
+ * The website's background job: calendar reminders, Google pushes, Training
+ * alerts and Attendance's nightly auto-close. Run by /api/calendar/cron on the
+ * Lead's schedule, or by a Lead's "Run it now" button. Never throws.
+ */
+export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string, unknown>> {
+  const started = Date.now();
+  const result: Record<string, unknown> = {};
+  try {
+    result.reminders = await sendDueReminders(20_000, tickMinutes);
+  } catch (e) {
+    result.remindersError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    await markStaleLinksDirty();
+    result.google = await syncDirtyLinks(Math.max(5_000, 50_000 - (Date.now() - started)));
+  } catch (e) {
+    result.googleError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    result.training = await runTrainingJobs();
+  } catch (e) {
+    result.trainingError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    result.attendance = await runAttendanceJobs();
+  } catch (e) {
+    result.attendanceError = e instanceof Error ? e.message : String(e);
+  }
+  result.ms = Date.now() - started;
+  return result;
+}

@@ -81,7 +81,7 @@ export function icsResponse(body: string, filename: string, cacheSeconds = 0): R
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": `inline; filename="${filename}"`,
-      "Cache-Control": cacheSeconds ? `public, s-maxage=${cacheSeconds}, stale-while-revalidate=${cacheSeconds}` : "private, no-store",
+      "Cache-Control": cacheSeconds ? `public, max-age=0, s-maxage=${cacheSeconds}, stale-while-revalidate=${cacheSeconds}` : "private, no-store",
     },
   });
 }

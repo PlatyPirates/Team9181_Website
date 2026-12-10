@@ -6,6 +6,8 @@ import { getCalendarContext } from "@/lib/calendar/server";
 import { decrypt } from "@/lib/calendar/crypto";
 import CalendarNav from "../CalendarNav";
 import CopyField from "./CopyField";
+import CronSchedule, { type CronScheduleRow } from "./CronSchedule";
+import PublicCache from "./PublicCache";
 import {
   disconnectGoogle, resetFeedToken, saveAlertsForm, saveMyEventStyleForm, saveRemindersForm, saveTeamEventStyleForm, syncGoogleNow,
 } from "../actions";
@@ -65,6 +67,11 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
     google = null;
   }
   const canManage = ctx.perms.includes("manage_permissions");
+  let cron: CronScheduleRow | null = null;
+  if (member.role === "lead") {
+    const { data } = await sb.from("cron_schedule").select("every_minutes, start_hour, end_hour, last_call_at, last_manual_at").maybeSingle();
+    cron = (data as CronScheduleRow | null) ?? null;
+  }
 
   let feedUrl: string | null = null;
   try {
@@ -238,16 +245,19 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
                 <div>
                   <button className={btnGhost}>Save team default</button>
                 </div>
-                <p className={`text-xs ${muted}`}>The public page can take up to 5 minutes to switch.</p>
+                <p className={`text-xs ${muted}`}>The public page switches within the Public calendar refresh time below.</p>
               </form>
             )}
           </div>
         </section>
 
+        {member.role === "lead" && <CronSchedule row={cron} />}
+        {member.role === "lead" && <PublicCache />}
+
         <section id="google" className={`${card} p-5 lg:col-span-2`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Google Calendar sync</h2>
           <p className={`mt-2 max-w-3xl text-sm ${muted}`}>
-            Connect your Google account to get a separate &ldquo;PlatyPirates&rdquo; calendar that updates within seconds of any change,
+            Connect your Google account to get a separate &ldquo;PlatyPirates&rdquo; calendar that picks up changes on the site&apos;s background schedule (usually within 30 minutes),
             with Google&apos;s own reminders (30 minutes before, popup; change it in Google under the calendar&apos;s settings).
             The portal only touches that one calendar, never your others. Edits you make to it in Google are overwritten by the portal for now;
             two-way editing is coming next.

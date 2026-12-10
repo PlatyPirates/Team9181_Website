@@ -39,7 +39,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
       })),
       `Team 9181 events for ${prof.full_name || "you"}. Keep this link private.`,
     );
-    return icsResponse(body, "platy-pirates-team.ics");
+    // Calendar apps poll this; let Vercel's CDN answer repeats for 30 minutes
+    // (keyed by the secret URL, so only someone with the link gets the copy).
+    return icsResponse(body, "platy-pirates-team.ics", 1800);
   } catch (err) {
     console.error("[calendar] personal feed failed", err);
     return new Response("Calendar temporarily unavailable.", { status: 503 });

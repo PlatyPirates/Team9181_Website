@@ -1,3 +1,4 @@
+import { publicCacheHeader, publicCacheSeconds } from "@/lib/calendar/public-cache";
 import { NextResponse, connection } from "next/server";
 import { loadPublicEvents } from "@/lib/calendar/server";
 
@@ -42,7 +43,7 @@ export async function GET() {
       moreDates: more,
     }));
 
-    return NextResponse.json({ events }, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
+    return NextResponse.json({ events }, { headers: { "Cache-Control": publicCacheHeader(await publicCacheSeconds()) } });
   } catch (err) {
     console.error("[calendar] public upcoming failed", err);
     return NextResponse.json({ error: "Couldn't load events." }, { status: 500 });

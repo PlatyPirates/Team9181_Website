@@ -7,10 +7,12 @@ import { formatRange } from "./time";
 import { CAL_TZ } from "./types";
 
 // Fallback reminders by email / ntfy for members who don't use Google sync.
-// The cron runs every 10 minutes and sends anything starting within the
-// member's lead time (+10 minutes), so a reminder can arrive up to 10
-// minutes early but never late. calendar_reminders_sent makes each one
-// go out once.
+// The cron runs every N minutes (Team Calendar > Settings > Background
+// schedule; the call says how many, default 30) and sends anything
+// starting within the member's lead time (+ that interval), so a reminder can
+// arrive up to one interval early but never late (except overnight, when the
+// cron is paused: those go out on the first morning run).
+// calendar_reminders_sent makes each one go out once.
 
 export const REMINDER_CHOICES = [
   { minutes: 15, label: "15 minutes before" },
@@ -18,7 +20,7 @@ export const REMINDER_CHOICES = [
   { minutes: 1440, label: "1 day before" },
 ] as const;
 
-const TICK_MS = 10 * 60 * 1000;
+const DEFAULT_TICK_MIN = 30;
 /** All-day events are reminded as if they start at 7 AM Central. */
 const ALL_DAY_HOUR = 7;
 
@@ -27,7 +29,8 @@ function remindAt(startIso: string, allDay: boolean): number {
   return DateTime.fromISO(startIso, { zone: "utc" }).setZone(CAL_TZ).set({ hour: ALL_DAY_HOUR }).toMillis();
 }
 
-export async function sendDueReminders(budgetMs = 25_000): Promise<{ sent: number }> {
+export async function sendDueReminders(budgetMs = 25_000, tickMinutes = DEFAULT_TICK_MIN): Promise<{ sent: number }> {
+  const TICK_MS = Math.min(Math.max(tickMinutes || DEFAULT_TICK_MIN, 5), 180) * 60 * 1000;
   const deadline = Date.now() + budgetMs;
   const admin = createAdminClient();
   let sent = 0;
@@ -41,26 +44,27 @@ export async function sendDueReminders(budgetMs = 25_000): Promise<{ sent: numbe
   const personBy = new Map((people ?? []).map((p) => [p.id as string, p]));
   const now = Date.now();
 
-  for (const pref of prefs) {
-    if (Date.now() > deadline) break;
+  // A few members at a time: the waiting overlaps (shorter run, less billed
+  // memory time); the CPU work is the same.
+  const one = async (pref: (typeof prefs)[number]) => {
     const person = personBy.get(pref.user_id as string);
-    if (!person || person.status !== "active") continue;
+    if (!person || person.status !== "active") return;
     const lead = Number(pref.cal_reminder_minutes) * 60000 || 3600000;
     const email = pref.cal_reminder_email ? (person.email as string | null) : null;
     const topic = pref.cal_reminder_ntfy && pref.ntfy_enabled ? (pref.ntfy_topic as string | null) : null;
-    if (!email && !topic) continue;
+    if (!email && !topic) return;
     try {
       // Look a day further back than "now" so all-day events (reminded at
       // 7 AM, but starting at midnight) are included.
       const start = new Date(now - 86400000).toISOString();
       const end = new Date(now + lead + TICK_MS).toISOString();
       const rows = await loadVisibleRows(pref.user_id as string, start, end);
-      if (!rows.length) continue;
+      if (!rows.length) return;
       const occs = (await expandRows(admin, rows, start, end)).filter(({ occ }) => {
         const at = remindAt(occ.start, occ.allDay);
         return at >= now && at - lead < now + TICK_MS;
       });
-      if (!occs.length) continue;
+      if (!occs.length) return;
       const { data: noRsvps } = await admin
         .from("calendar_rsvps")
         .select("event_id, occurrence")
@@ -94,6 +98,10 @@ export async function sendDueReminders(budgetMs = 25_000): Promise<{ sent: numbe
     } catch (e) {
       console.error("[calendar] reminders failed for", pref.user_id, e);
     }
+  };
+  for (let i = 0; i < prefs.length; i += 4) {
+    if (Date.now() > deadline) break;
+    await Promise.allSettled(prefs.slice(i, i + 4).map(one));
   }
 
   // Housekeeping: forget reminders older than 60 days.

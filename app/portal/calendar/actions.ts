@@ -516,3 +516,59 @@ export async function saveTeamEventStyleForm(formData: FormData): Promise<void> 
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/calendar/settings");
 }
+
+/** Lead: how often (and between which hours) Supabase calls the background job. */
+export async function saveCronScheduleForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change the schedule.");
+  const every = Number(formData.get("every"));
+  const start = Number(formData.get("start"));
+  const end = Number(formData.get("end"));
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_cron_schedule", { p_every: every, p_start: start, p_end: end });
+  if (error) throw new Error(error.message);
+  revalidatePath("/portal/calendar/settings");
+}
+
+export type ManualRunState = { ok?: boolean; error?: string; summary?: string };
+
+/** Lead: run the background job now (rate-limited to once per 5 minutes in the database). */
+export async function runBackgroundNow(_: ManualRunState, formData: FormData): Promise<ManualRunState> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") return { error: "Only coaches and team admins can run it." };
+  if (formData.get("understand") !== "on") return { error: "Tick the box to confirm first." };
+  const sb = await createClient();
+  const { data: wait, error } = await sb.rpc("claim_manual_run");
+  if (error) return { error: error.message };
+  if (typeof wait === "number" && wait > 0) {
+    return { error: `It ran less than 5 minutes ago. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? "s" : ""}.` };
+  }
+  const { runBackgroundJobs } = await import("@/lib/background-jobs");
+  const r = await runBackgroundJobs(30);
+  const reminders = (r.reminders as { sent?: number } | undefined)?.sent ?? 0;
+  const google = r.google as { users?: number; errors?: number } | undefined;
+  const problems = Object.keys(r).filter((k) => k.endsWith("Error"));
+  revalidatePath("/portal/calendar/settings");
+  return {
+    ok: problems.length === 0,
+    error: problems.length ? `Finished with problems: ${problems.map((k) => `${k.replace(/Error$/, "")}: ${String(r[k])}`).join("; ")}` : undefined,
+    summary: `Done in ${Math.round(Number(r.ms ?? 0) / 100) / 10}s: ${reminders} reminder${reminders === 1 ? "" : "s"} sent, ${google?.users ?? 0} Google calendar${google?.users === 1 ? "" : "s"} updated${google?.errors ? ` (${google.errors} failed)` : ""}.`,
+  };
+}
+
+/** Lead: how long the public calendar data is cached (seconds). */
+export async function savePublicCacheForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change this.");
+  const secs = Number(formData.get("seconds"));
+  if (!Number.isFinite(secs) || secs < 30 || secs > 3600) return;
+  const sb = await createClient();
+  const { error } = await sb
+    .from("calendar_settings")
+    .update({ public_cache_seconds: Math.round(secs), updated_by: me.id, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) throw new Error(error.message);
+  const { updateTag } = await import("next/cache");
+  updateTag("cal-public-cache");
+  revalidatePath("/portal/calendar/settings");
+}

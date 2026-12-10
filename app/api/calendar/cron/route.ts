@@ -1,11 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { markStaleLinksDirty, syncDirtyLinks } from "@/lib/calendar/google-sync";
-import { sendDueReminders } from "@/lib/calendar/reminders";
-import { runTrainingJobs } from "@/lib/training-notify";
-import { runAttendanceJobs } from "@/lib/attendance-notify";
+import { runBackgroundJobs } from "@/lib/background-jobs";
 
-// Called every 10 minutes by Supabase pg_cron + pg_net (or Vercel Cron) with
+// Called by Supabase pg_cron + pg_net (cron_tick, on the Lead's schedule) with
 // "Authorization: Bearer <CALENDAR_CRON_SECRET>". Retries Google pushes,
 // rolls new dates into each member's Google window, and sends fallback
 // email / ntfy reminders. Also runs Training's jobs (badge alerts, due-soon /
@@ -26,32 +23,13 @@ function authorized(req: NextRequest): boolean {
 
 async function run(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const started = Date.now();
-  const result: Record<string, unknown> = {};
-  try {
-    const reminders = await sendDueReminders(20_000);
-    result.reminders = reminders;
-  } catch (e) {
-    result.remindersError = e instanceof Error ? e.message : String(e);
+  // cron_tick() (migration 0033) sends {"minutes": N}, the Lead's schedule.
+  let tickMinutes = 30;
+  if (req.method === "POST") {
+    const body = (await req.json().catch(() => null)) as { minutes?: unknown } | null;
+    if (typeof body?.minutes === "number" && body.minutes > 0) tickMinutes = body.minutes;
   }
-  try {
-    await markStaleLinksDirty();
-    result.google = await syncDirtyLinks(Math.max(5_000, 50_000 - (Date.now() - started)));
-  } catch (e) {
-    result.googleError = e instanceof Error ? e.message : String(e);
-  }
-  try {
-    result.training = await runTrainingJobs();
-  } catch (e) {
-    result.trainingError = e instanceof Error ? e.message : String(e);
-  }
-  try {
-    result.attendance = await runAttendanceJobs();
-  } catch (e) {
-    result.attendanceError = e instanceof Error ? e.message : String(e);
-  }
-  result.ms = Date.now() - started;
-  return NextResponse.json(result);
+  return NextResponse.json(await runBackgroundJobs(tickMinutes));
 }
 
 export const GET = run;
