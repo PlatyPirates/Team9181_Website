@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import type { PortalApp } from "@/lib/portal-apps";
 import PortalIcon from "./PortalIcon";
 
-export default function PortalTile({ app, locked = false, note, noteTone, action }: { app: PortalApp; locked?: boolean; note?: string | null; noteTone?: "ok"; action?: ReactNode }) {
+/** `badge`: number of things waiting on this person in the app (shown as a red count on the corner). */
+export default function PortalTile({ app, locked = false, note, noteTone, action, badge }: { app: PortalApp; locked?: boolean; note?: string | null; noteTone?: "ok"; action?: ReactNode; badge?: number }) {
   const tile = (
     <Link
       href={locked ? "/portal/profile?setup=1" : app.href}
@@ -36,12 +37,19 @@ export default function PortalTile({ app, locked = false, note, noteTone, action
       </div>
     </Link>
   );
-  if (!action || locked) return tile;
-  // The action (a button) sits over the tile but outside the link, so it stays valid HTML.
+  const count = !locked && badge && badge > 0 ? badge : 0;
+  if ((!action || locked) && !count) return tile;
+  // The action (a button) and the badge sit over the tile but outside the link, so it stays valid HTML.
   return (
     <div className="relative flex flex-col [&>a]:flex-1">
       {tile}
-      <div className="absolute bottom-3 right-3 z-10 sm:bottom-4 sm:right-4">{action}</div>
+      {count > 0 && (
+        <span className="pointer-events-none absolute -right-2 -top-2 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#dc2626] px-1.5 text-xs font-bold tabular-nums text-white shadow-md ring-2 ring-[color:var(--p-bg)] sm:h-7 sm:min-w-7 sm:text-sm"
+          role="status" aria-label={`${count} waiting for you`}>
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+      {action && !locked && <div className="absolute bottom-3 right-3 z-10 sm:bottom-4 sm:right-4">{action}</div>}
     </div>
   );
 }

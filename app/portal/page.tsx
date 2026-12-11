@@ -7,6 +7,34 @@ import PortalTile from "@/components/PortalTile";
 import AttTileCheckIn from "@/components/AttTileCheckIn";
 import { clock, type MeetingWindow } from "@/lib/attendance";
 import { createClient } from "@/utils/supabase/server";
+import type { Member } from "@/lib/auth";
+import { getCalendarContext } from "@/lib/calendar/server";
+import { getTrnContext } from "@/lib/training-server";
+import { editRights } from "@/lib/training";
+import { getPurContext, waitingCounts } from "@/lib/purchases-server";
+import { getFinContext, pendingRequests } from "@/lib/finance-server";
+import { getFundingContext, pendingCounts } from "@/lib/funding-server";
+import { createAdminClient } from "@/utils/supabase/admin";
+import { after } from "next/server";
+
+/**
+ * True the first time an approved member opens the portal home (welcomed_at is empty),
+ * and marks the visit so every later visit says "Welcome back". If migration 0037
+ * hasn't been run, it quietly says "Welcome back" as before.
+ */
+async function firstVisit(memberId: string): Promise<boolean> {
+  try {
+    const sb = await createClient();
+    const { data, error } = await sb.from("profiles").select("welcomed_at").eq("id", memberId).maybeSingle();
+    if (error || !data || data.welcomed_at) return false;
+    after(async () => {
+      await createAdminClient().from("profiles").update({ welcomed_at: new Date().toISOString() }).eq("id", memberId).is("welcomed_at", null);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** "2 assigned · 1 due soon" for the Training tile. */
 async function trainingNote(memberId: string): Promise<string | null> {
@@ -49,6 +77,78 @@ async function attendanceTile(memberId: string, role: string): Promise<{ note: s
   }
 }
 
+/** Attendance requests waiting on this person: time fixes (approve) + tracked hours in their scope (approve_hours). */
+async function attendanceWaiting(memberId: string): Promise<number> {
+  try {
+    const sb = await createClient();
+    const [{ data: perms }, { data: hrs }] = await Promise.all([sb.rpc("att_my_perms"), sb.rpc("att_track_pending_count")]);
+    const canFix = ((perms as string[] | null) ?? []).includes("approve");
+    const fixes = canFix
+      ? (await sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending").neq("member_id", memberId)).count ?? 0
+      : 0;
+    return fixes + Number(hrs ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+/** New accounts waiting for approval (Admin tile). */
+async function pendingAccounts(): Promise<number> {
+  try {
+    const sb = await createClient();
+    const { count } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending");
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Count for an app's tile badge; any failure just means no badge. */
+async function safe(f: () => Promise<number>): Promise<number> {
+  try { return await f(); } catch { return 0; }
+}
+
+/** Things waiting on this person in each app, for the red badges on the tiles. */
+async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, number>> {
+  const has = (k: string) => keys.has(k);
+  const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting] = await Promise.all([
+    has("attendance") ? attendanceWaiting(m.id) : 0,
+    has("admin") ? pendingAccounts() : 0,
+    has("calendar") ? safe(async () => {
+      const ctx = await getCalendarContext(m);
+      if (!ctx.perms.includes("approve_requests")) return 0;
+      const { count } = await (await createClient()).from("calendar_events").select("id", { count: "exact", head: true }).eq("status", "pending");
+      return count ?? 0;
+    }) : 0,
+    has("training") ? safe(async () => {
+      const ctx = await getTrnContext(m);
+      const sb = await createClient();
+      const [q, r] = await Promise.all([
+        ctx.can("signoff") ? sb.rpc("trn_signoff_queue") : Promise.resolve({ data: [] }),
+        ctx.can("publish") ? sb.from("trn_modules").select("areas, owner_id").not("review_requested_at", "is", null) : Promise.resolve({ data: [] }),
+      ]);
+      const signoffs = Array.isArray(q.data) ? q.data.length : 0;
+      const reviews = ((r.data ?? []) as { areas: string[]; owner_id: string | null }[]).filter((x) => editRights(ctx, x).publish).length;
+      return signoffs + reviews;
+    }) : 0,
+    has("purchases") ? safe(async () => {
+      await getPurContext(m);
+      const w = await waitingCounts();
+      return w.approvals + w.to_order + w.to_receive + w.to_pay;
+    }) : 0,
+    has("finances") ? safe(async () => pendingRequests(await getFinContext(m))) : 0,
+    has("sponsors") ? safe(async () => {
+      const c = await pendingCounts(await getFundingContext(m));
+      return c.suggestions + c.requests;
+    }) : 0,
+    has("recruiting") ? safe(async () => {
+      const { count } = await (await createClient()).from("recruiting_inquiries").select("id", { count: "exact", head: true }).eq("status", "new");
+      return count ?? 0;
+    }) : 0,
+  ]);
+  return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting };
+}
+
 export const metadata: Metadata = { title: "Portal" };
 
 export default async function PortalDashboard() {
@@ -57,7 +157,16 @@ export default async function PortalDashboard() {
   const r = await myMissingFields(m);
   const locked = m.role !== "lead" && !!r && r.missing.length > 0;
   const trnNote = apps.some((a) => a.key === "training") ? await trainingNote(m.id) : null;
-  const att = apps.some((a) => a.key === "attendance") && !locked ? await attendanceTile(m.id, m.role) : null;
+  const hasAtt = apps.some((a) => a.key === "attendance") && !locked;
+  // Locked apps show no badge, so only count the open ones.
+  const open = new Set(apps.filter((a) => !a.soon && !locked).map((a) => a.key));
+  const [att, badges, isFirst] = await Promise.all([
+    hasAtt ? attendanceTile(m.id, m.role) : null,
+    tileBadges(m, open),
+    firstVisit(m.id),
+  ]);
+  // Profile: required items still to fill in.
+  badges.profile = r?.missing.length ?? 0;
   return (
     <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
       <div className="mb-10">
@@ -65,10 +174,10 @@ export default async function PortalDashboard() {
           {roleLabel(m)}
         </span>
         <h1 className="mt-1 font-display text-3xl font-extrabold sm:text-4xl text-[color:var(--p-text)]">
-          Welcome back, {m.full_name?.split(" ")[0] || m.username}!
+          {isFirst ? "Welcome" : "Welcome back"}, {m.full_name?.split(" ")[0] || m.username}!
         </h1>
         <p className="mt-2 max-w-xl text-[color:var(--p-text-muted)]">
-          Pick an app to pick up where you left off.
+          {isFirst ? "Glad to have you aboard. Pick an app to get started." : "Pick an app to pick up where you left off."}
         </p>
       </div>
       {r && r.missing.length > 0 ? <ProfileNudge missing={r.missing} total={r.total} locked={locked} /> : null}
@@ -80,7 +189,8 @@ export default async function PortalDashboard() {
         {apps.map((app) => (
           <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : null}
             noteTone={app.key === "attendance" && att?.ok ? "ok" : undefined}
-            action={app.key === "attendance" ? att?.action : undefined} />
+            action={app.key === "attendance" ? att?.action : undefined}
+            badge={badges[app.key]} />
         ))}
       </div>
     </main>
