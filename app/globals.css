@@ -392,7 +392,7 @@
    the default). Default: month cells grow to fill the screen height (six
    week rows), at least 9rem. */
 .cal-theme { --cal-day-min: max(9rem, calc((100vh - 300px) / 6)); --cal-slot: 2.6em; }
-.cal-theme.cal-size-compact { --cal-day-min: 5.5rem; --cal-slot: 1.8em; }
+.cal-theme.cal-size-compact { --cal-day-min: 5.5rem; --cal-slot: min(1.8em, max(0.85rem, calc((100svh - 230px) / 36))); }
 /* Public page: rows shrink so the whole month fits in the window (with the
    compact page header above it). */
 .cal-theme.cal-site { --cal-day-min: max(3.75rem, calc((100vh - 360px) / 6)); }
@@ -428,9 +428,70 @@
 }
 .cal-theme.cal-ev-tint .fc .cal-pending .cal-ev { border-left-style: dashed; }
 .cal-theme.cal-ev-tint .fc .cal-private .cal-ev { border-left-style: dotted; }
+/* Compact week/day: half-hour slots shrink so 6am-midnight (36 slots) fits
+   in the window without scrolling; labels and event text tighten to match. */
+.cal-theme.cal-size-compact .fc .fc-timegrid-slot-label-cushion { font-size: 0.68rem; line-height: 1; }
+.cal-theme.cal-size-compact .fc .fc-timegrid .cal-ev { flex-direction: row; flex-wrap: wrap; column-gap: 4px; padding: 0 3px; line-height: 1.15; overflow: hidden; }
+.cal-theme.cal-size-compact .fc .fc-timegrid .cal-ev-where { display: none; }
+
+/* Phones: Google Calendar style. The grid uses the full width, the month
+   fits the screen height, and each event is a one-line clipped pill with no
+   start time (tap it for details). Week view uses the same pills. */
 @media (max-width: 640px) {
-  .cal-theme .fc .fc-toolbar { flex-direction: column; gap: 0.5rem; }
+  .cal-theme { --cal-day-min: max(4.5rem, calc((100svh - 190px) / 6)); }
+  .cal-theme.cal-size-compact {
+    --cal-day-min: max(3.5rem, calc((100svh - 190px) / 7));
+    --cal-slot: min(1.8em, max(0.7rem, calc((100svh - 260px) / 36)));
+  }
+  .cal-theme.cal-size-large { --cal-day-min: max(6rem, calc((100svh - 140px) / 5)); }
+  .cal-theme.cal-site { --cal-day-min: max(4rem, calc((100svh - 190px) / 6)); }
+
+  .cal-theme .fc { font-size: 0.8rem; }
+  .cal-theme .fc .fc-toolbar { flex-direction: column; gap: 0.4rem; }
+  .cal-theme .fc .fc-toolbar.fc-header-toolbar { margin-bottom: 0.6rem; }
   .cal-theme .fc .fc-toolbar-title { font-size: 1.15rem; }
+  .cal-theme .fc .fc-button { padding: 0.3rem 0.5rem; letter-spacing: 0.06em; }
+  .cal-theme .fc .fc-col-header-cell-cushion { font-size: 0.62rem; letter-spacing: 0.04em; padding: 3px 0; }
+
+  /* Month grid */
+  .cal-theme .fc .fc-dayGridMonth-view .fc-daygrid-day-top { justify-content: center; }
+  .cal-theme .fc .fc-dayGridMonth-view .fc-daygrid-day-number { padding: 2px; font-size: 0.72rem; }
+  .cal-theme .fc .fc-dayGridMonth-view .fc-daygrid-event { margin-top: 1px; border-radius: 4px; overflow: hidden; }
+  .cal-theme .fc .fc-dayGridMonth-view .fc-daygrid-event.fc-event-start { margin-left: 1px; }
+  .cal-theme .fc .fc-dayGridMonth-view .fc-daygrid-event.fc-event-end { margin-right: 1px; }
+  .cal-theme .fc .fc-daygrid-more-link { font-size: 0.62rem; font-weight: 600; }
+
+  /* One-line pills: month cells and the all-day row of the week view */
+  .cal-theme .fc :is(.fc-dayGridMonth-view, .fc-timeGridWeek-view) .fc-daygrid-event .cal-ev { padding: 1px 3px; overflow: hidden; }
+  .cal-theme .fc :is(.fc-dayGridMonth-view, .fc-timeGridWeek-view) .fc-daygrid-event .cal-ev-time { display: none; }
+  .cal-theme .fc :is(.fc-dayGridMonth-view, .fc-timeGridWeek-view) .fc-daygrid-event .cal-ev-title {
+    white-space: nowrap; overflow: hidden; text-overflow: clip; overflow-wrap: normal; font-size: 0.6rem; line-height: 1.4; letter-spacing: -0.01em;
+  }
+  .cal-theme.cal-ev-tint .fc .fc-daygrid-event .cal-ev { border-left-width: 3px; border-radius: 4px; }
+
+  /* Week time grid: title only, clipped at the column edge */
+  .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event { border-radius: 4px; }
+  .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event .cal-ev { padding: 1px 1px 1px 2px; overflow: hidden; }
+  /* Use the whole column: FullCalendar keeps a 20px gap (for a desktop resize
+     handle) beside the last overlapping event, and 2.5% on the right. */
+  .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-col-events { margin: 0 1px; }
+  .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event-harness { margin-right: 0 !important; }
+  /* Overlapping events: the later one starts further left (about 18% of
+     FullCalendar's offset, so 9% in for a pair) so it is wider and more of its title shows. It
+     still covers the earlier one, whose title shows at the left. FullCalendar
+     sets the offset inline (as left, or as the last inset value before
+     z-index), so match its usual fractions. */
+  .cal-theme .fc .fc-timeGridWeek-view :is(.fc-timegrid-event-harness[style*="left: 50%"], .fc-timegrid-event-harness[style*=" 50%; z-index"]) { left: 9% !important; }
+  .cal-theme .fc .fc-timeGridWeek-view :is(.fc-timegrid-event-harness[style*="left: 33.3"], .fc-timegrid-event-harness[style*=".3333%; z-index"]) { left: 6% !important; }
+  .cal-theme .fc .fc-timeGridWeek-view :is(.fc-timegrid-event-harness[style*="left: 66.6"], .fc-timegrid-event-harness[style*=".6667%; z-index"]) { left: 12% !important; }
+  .cal-theme .fc .fc-timeGridWeek-view :is(.fc-timegrid-event-harness[style*="left: 25%"], .fc-timegrid-event-harness[style*=" 25%; z-index"]) { left: 5% !important; }
+  .cal-theme .fc .fc-timeGridWeek-view :is(.fc-timegrid-event-harness[style*="left: 75%"], .fc-timegrid-event-harness[style*=" 75%; z-index"]) { left: 14% !important; }
+  .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event :is(.cal-ev-time, .cal-ev-where) { display: none; }
+  .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event .cal-ev-title { font-size: 0.56rem; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: normal; }
+  .cal-theme.cal-ev-tint .fc .fc-timegrid-event .cal-ev { border-left-width: 2px; border-radius: 4px; }
+  .cal-theme .fc :is(.fc-timegrid-slot-label-cushion, .fc-timegrid-axis-cushion) { font-size: 0.6rem; line-height: 1; padding: 0 2px; }
+  .cal-theme .fc .cal-dh { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+  .cal-theme .fc .cal-dh-num { font-size: 0.8rem; font-weight: 700; letter-spacing: 0; }
 }
 /* Public site: parchment palette (no portal vars there). */
 .cal-site .fc { --fc-button-bg-color: var(--color-burgundy); --fc-button-border-color: var(--color-burgundy); color: var(--color-charcoal); }

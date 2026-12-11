@@ -7,7 +7,8 @@ import listPlugin from "@fullcalendar/list";
 import interactionPlugin, { type DateClickArg } from "@fullcalendar/interaction";
 import luxonPlugin from "@fullcalendar/luxon3";
 import type { EventClickArg, EventInput as FcEvent, EventSourceFuncArg } from "@fullcalendar/core";
-import CalendarEventBox from "@/components/CalendarEventBox";
+import CalendarEventBox, { calDayHeader, calMoreLink } from "@/components/CalendarEventBox";
+import useNarrowScreen from "@/components/useNarrowScreen";
 import { DateTime } from "luxon";
 import { CAL_SIZES, CAL_TZ, passesGroupFilter, type CalSize, type CalendarContext, type GridEvent } from "@/lib/calendar/types";
 import { savePrefs } from "./actions";
@@ -33,6 +34,9 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
   const [toast, setToast] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const narrow = useNarrowScreen();
+  // Phones: month cells hold a few one-line pills, then "+N".
+  const maxEvents = narrow ? (size === "compact" ? 2 : size === "large" ? 4 : 3) : 5;
 
   const zone = useMemo(() => browserZone(), []);
   const differentZone = zone !== CAL_TZ;
@@ -119,6 +123,13 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
     startTransition(() => void savePrefs({ hiddenGroups: [...next] }));
   };
 
+  const shownCount = filterGroups.filter((g) => !hidden.has(g.id)).length;
+  const showAll = () => {
+    const next = new Set([...hidden].filter((id) => !filterGroups.some((g) => g.id === id)));
+    setHidden(next);
+    startTransition(() => void savePrefs({ hiddenGroups: [...next] }));
+  };
+
   const toggleZone = () => {
     const next = !localTz;
     setLocalTz(next);
@@ -164,7 +175,29 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
   return (
     <div className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show events for">
+        {/* Phones: the group chips fold into one checklist dropdown. */}
+        <details className="group relative min-w-0 flex-1 sm:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-[color:var(--p-border-strong)] px-3 py-2 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--p-text)] [&::-webkit-details-marker]:hidden">
+            <span className="truncate">
+              Show: {shownCount === filterGroups.length ? "All groups" : `${shownCount} of ${filterGroups.length}`}
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+          </summary>
+          <div role="group" aria-label="Show events for" className="portal-surface absolute left-0 top-full z-30 mt-1.5 w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] py-1 shadow-xl">
+            {filterGroups.map((g) => (
+              <label key={g.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--p-text)] hover:bg-[color:var(--p-hint-bg)]">
+                <input type="checkbox" className="size-4 accent-[color:var(--p-cta-bg)]" checked={!hidden.has(g.id)} onChange={() => toggleGroup(g.id)} />
+                {g.name}
+              </label>
+            ))}
+            {shownCount < filterGroups.length && (
+              <button type="button" onClick={showAll} className="mt-1 w-full border-t border-[color:var(--p-border)] px-3 pb-1 pt-2 text-left text-xs underline text-[color:var(--p-accent)]">
+                Show all
+              </button>
+            )}
+          </div>
+        </details>
+        <div className="hidden flex-wrap items-center gap-2 sm:flex" role="group" aria-label="Show events for">
           <span
             className={`${muted} text-sm`}
             title="Turn a group off to hide events sent only to that group. An event sent to several groups stays while any of them is on, so events for All Members show until All Members is off too."
@@ -192,7 +225,7 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
           })}
         </div>
         {canCreate && (
-          <button type="button" className={btnCta} onClick={() => setForm({ kind: "new", date: DateTime.now().setZone(CAL_TZ).toFormat("yyyy-MM-dd"), time: null })}>
+          <button type="button" className={`${btnCta} shrink-0`} onClick={() => setForm({ kind: "new", date: DateTime.now().setZone(CAL_TZ).toFormat("yyyy-MM-dd"), time: null })}>
             + New event
           </button>
         )}
@@ -228,7 +261,7 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
       {toast && <p className={`mt-3 ${hintBox}`} role="status">{toast}</p>}
       {loadError && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{loadError}</p>}
 
-      <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-3 sm:p-4`}>
+      <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 sm:mx-0 sm:p-4`}>
         <FullCalendar
           ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}
@@ -237,7 +270,10 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
           headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay,listMonth" }}
           buttonText={{ today: "Today", month: "Month", week: "Week", day: "Day", list: "Agenda" }}
           height="auto"
-          dayMaxEvents={5}
+          dayMaxEvents={maxEvents}
+          moreLinkContent={calMoreLink(narrow)}
+          dayHeaderContent={calDayHeader(narrow)}
+          allDayText={narrow ? "all day" : "all-day"}
           eventDisplay="block"
           eventContent={CalendarEventBox}
           nowIndicator
