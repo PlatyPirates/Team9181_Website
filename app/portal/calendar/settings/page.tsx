@@ -6,9 +6,6 @@ import { getCalendarContext } from "@/lib/calendar/server";
 import { decrypt } from "@/lib/calendar/crypto";
 import CalendarNav from "../CalendarNav";
 import CopyField from "./CopyField";
-import CronSchedule, { type CronScheduleRow } from "./CronSchedule";
-import PublicCache from "./PublicCache";
-import CpuBudget from "./CpuBudget";
 import {
   disconnectGoogle, resetFeedToken, saveAlertsForm, saveMyEventStyleForm, saveRemindersForm, saveTeamEventStyleForm, syncGoogleNow,
 } from "../actions";
@@ -68,11 +65,6 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
     google = null;
   }
   const canManage = ctx.perms.includes("manage_permissions");
-  let cron: CronScheduleRow | null = null;
-  if (member.role === "lead") {
-    const { data } = await sb.from("cron_schedule").select("every_minutes, start_hour, end_hour, last_call_at, last_manual_at").maybeSingle();
-    cron = (data as CronScheduleRow | null) ?? null;
-  }
 
   let feedUrl: string | null = null;
   try {
@@ -246,15 +238,18 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
                 <div>
                   <button className={btnGhost}>Save team default</button>
                 </div>
-                <p className={`text-xs ${muted}`}>The public page switches within the Public calendar refresh time below.</p>
+                <p className={`text-xs ${muted}`}>The public page switches within the Public calendar refresh time (Admin → Site &amp; server usage).</p>
               </form>
             )}
           </div>
         </section>
 
-        {member.role === "lead" && <CronSchedule row={cron} />}
-        {member.role === "lead" && <PublicCache />}
-        {member.role === "lead" && <CpuBudget />}
+        {member.role === "lead" && (
+          <p className={`${hintBox} lg:col-span-2`}>
+            The background schedule, public calendar refresh and daily server-time budget are under{" "}
+            <a href="/portal/admin/site" className="underline">Admin → Site &amp; server usage</a>.
+          </p>
+        )}
 
         <section id="google" className={`${card} p-5 lg:col-span-2`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Google Calendar sync</h2>

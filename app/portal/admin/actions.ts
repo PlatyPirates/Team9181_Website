@@ -2,6 +2,7 @@
 import { requestOrigin } from "@/lib/site-origin";
 import { after } from "next/server";
 import { notifyAccountCreated } from "@/lib/recruiting-server";
+import { notifyApproved } from "@/lib/portal-emails";
 import { refresh, revalidatePath, updateTag } from "next/cache";
 import { TEAM_STATS_TAG } from "@/lib/team-stats";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
@@ -23,7 +24,15 @@ export async function approveMember(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   const sb = await createClient();
-  await sb.from("profiles").update({ status: "active", declined_at: null, declined_by: null }).eq("id", id);
+  // Only a pending account counts as newly approved (and gets the email).
+  const { data: approved } = await sb
+    .from("profiles")
+    .update({ status: "active", declined_at: null, declined_by: null })
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("full_name, username, email");
+  const who = approved?.[0];
+  if (who) after(() => notifyApproved(who));
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
   refresh();
@@ -138,7 +147,10 @@ export async function setStatus(formData: FormData) {
   const status = String(formData.get("status") ?? "") as Status;
   if (!id || !["pending","active","disabled"].includes(status)) return;
   const sb = await createClient();
-  await sb.from("profiles").update({ status, declined_at: null, declined_by: null }).eq("id", id);
+  const { data: before } = await sb.from("profiles").select("status, full_name, username, email").eq("id", id).maybeSingle();
+  const { error } = await sb.from("profiles").update({ status, declined_at: null, declined_by: null }).eq("id", id);
+  // Pending → Active is an approval: let them know they can sign in.
+  if (!error && before?.status === "pending" && status === "active") after(() => notifyApproved(before));
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
   refresh();
@@ -254,4 +266,19 @@ export async function unlinkGuardian(formData: FormData) {
   revalidatePath("/portal/admin");
   refresh();
   queueGoogleSync();
+}
+
+/** Manually re-send the "you're approved" email to an active account (Admin → More). */
+export async function sendApprovedEmail(_prev: ResetState, formData: FormData): Promise<ResetState> {
+  await assertLead();
+  const id = String(formData.get("id") ?? "");
+  if (!id) return { error: "No account picked.", at: Date.now() };
+  const sb = await createClient();
+  const { data: p } = await sb.from("profiles").select("status, full_name, username, email").eq("id", id).maybeSingle();
+  if (!p) return { error: "Couldn't find that account.", at: Date.now() };
+  if (p.status !== "active") return { error: "Only active accounts can get the approved email.", at: Date.now() };
+  if (!p.email) return { error: "This account has no email address.", at: Date.now() };
+  if (!process.env.RESEND_API_KEY) return { error: "Email isn't set up (RESEND_API_KEY is missing).", at: Date.now() };
+  await notifyApproved(p);
+  return { ok: `"You're approved" email sent to ${p.email}.`, at: Date.now() };
 }

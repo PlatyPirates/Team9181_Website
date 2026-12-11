@@ -7,12 +7,16 @@ import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuard
 import { createAdminClient } from "@/utils/supabase/admin";
 import ConfirmSubmit from "./ConfirmSubmit";
 import ResetLinkButton from "./ResetLinkButton";
+import ApprovedEmailButton from "./ApprovedEmailButton";
 import Toaster from "./Toaster";
 import { SUBTEAMS } from "@/lib/profile";
 import CreateAccountForm from "./CreateAccountForm";
 import RoleEditor from "./RoleEditor";
 import { AccessGrants, LinkRequests, PhotoApprovals } from "./ProfileAdmin";
 import UsernameApprovals from "@/components/profile/UsernameApprovals";
+import WhosOnline from "./WhosOnline";
+import LastActive from "./LastActive";
+import ActiveSummary from "./ActiveSummary";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -55,6 +59,26 @@ export default async function AdminPage() {
         and send password resets. To delete an approved account, set its status to Disabled first, and a Delete
         account button appears next to it.
       </p>
+      <p className="mt-3">
+        <Link href="/portal/admin/site" className={btnGhost + " inline-block no-underline"}>Site &amp; server usage →</Link>
+        <span className="ml-3 text-sm text-[color:var(--p-text-muted)]">Daily server-time budget, background schedule, public calendar refresh.</span>
+      </p>
+
+      <section className="mt-10">
+        <h2 className="mb-2 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Who&apos;s online</h2>
+        <Suspense fallback={<p className="mb-4 text-sm text-[color:var(--p-text-muted)]">Loading…</p>}>
+          <ActiveSummary />
+        </Suspense>
+        <WhosOnline viewerId={me.id} />
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-[color:var(--p-accent)]">Last active (all members)</summary>
+          <div className="mt-3">
+            <Suspense fallback={<p className="text-sm text-[color:var(--p-text-muted)]">Loading…</p>}>
+              <LastActive />
+            </Suspense>
+          </div>
+        </details>
+      </section>
 
       <section className="mt-10">
         <h2 className="mb-4 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Pending approvals</h2>
@@ -330,6 +354,9 @@ async function AllMembers({ meId }: { meId: string }) {
               <td className="px-4 py-3 text-right align-top">
                 <div className="flex flex-col items-end gap-2">
                   <ResetLinkButton email={m.email} className={btnSmall} />
+                  {m.status === "active" && m.email ? (
+                    <ApprovedEmailButton id={m.id} name={m.full_name || m.username} email={m.email} className={btnSmall} />
+                  ) : null}
                   {m.status === "disabled" && m.id !== meId ? (
                     <form action={deleteDisabled}>
                       <input type="hidden" name="id" value={m.id} />

@@ -58,7 +58,7 @@ async function warnLeads(totalMs: number, capMs: number) {
       subject: `Website server time: ${min(totalMs)} of ${min(capMs)} minutes used today`,
       html: `<p>The website has used about <b>${min(totalMs)} of its ${min(capMs)}-minute</b> daily server-time budget.</p>
         <p>At the cap it switches to low-power mode until midnight Central: background runs pause, Training autosave and time tracking pause. Browsing and saving keep working.</p>
-        <p><a href="${site}/portal/calendar/settings#budget">Daily CPU budget settings</a></p>`,
+        <p><a href="${site}/portal/admin/site">Site &amp; server usage settings</a></p>`,
     }),
   }).catch(() => undefined);
 }
