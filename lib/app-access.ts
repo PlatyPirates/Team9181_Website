@@ -9,7 +9,7 @@ import { visibleApps, type PortalApp } from "@/lib/portal-apps";
  * tables). Students don't have it unless someone granted it; everyone else does
  * by default. See supabase/migrations/0024_app_access.sql.
  */
-const GATED: Record<string, string> = { finances: "fin_can", purchases: "pur_can" };
+const GATED: Record<string, string> = { finances: "fin_can", purchases: "pur_can", inventory: "inv_can" };
 
 /** visibleApps, minus gated apps this member can't open. */
 export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {

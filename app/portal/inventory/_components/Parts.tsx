@@ -1,0 +1,365 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { categoryPath, partHref, qty, treeOrder, type Category, type MoveReply, type PartRow, type SpecField } from "@/lib/inventory";
+import { downloadCsv, errMsg, rpc, sb } from "@/lib/inventory-client";
+import { InvPage, useInv } from "./shell";
+import {
+  Empty, ErrorLine, LocChip, LowBadge, Loading, PartLine, QuickPlusMinus, Sheet, StockNum, Toaster, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, th,
+} from "./ui";
+
+interface Filters {
+  specs: Record<string, string[]>;
+  ranges: Record<string, [string, string]>;
+  bools: Record<string, boolean>;
+  in_stock?: boolean; low?: boolean; consumable?: boolean; location?: string; vendor?: string; q?: string;
+}
+
+/** Filters live in the URL (shareable), but the browser reads them and asks Supabase for rows. */
+function readUrl(sp: URLSearchParams): { cat: string | null; f: Filters; sort: string; desc: boolean } {
+  const f: Filters = { specs: {}, ranges: {}, bools: {} };
+  sp.forEach((v, k) => {
+    if (k.startsWith("s.")) f.specs[k.slice(2)] = v.split("|").filter(Boolean);
+    else if (k.startsWith("r.")) { const [a = "", b = ""] = v.split("~"); f.ranges[k.slice(2)] = [a, b]; }
+    else if (k.startsWith("b.")) f.bools[k.slice(2)] = v === "1";
+  });
+  if (sp.get("stock") === "1") f.in_stock = true;
+  if (sp.get("low") === "1") f.low = true;
+  if (sp.get("cons") === "1") f.consumable = true;
+  if (sp.get("loc")) f.location = sp.get("loc")!;
+  if (sp.get("vendor")) f.vendor = sp.get("vendor")!;
+  if (sp.get("q")) f.q = sp.get("q")!;
+  return { cat: sp.get("cat"), f, sort: sp.get("sort") ?? "name", desc: sp.get("desc") === "1" };
+}
+
+function writeUrl(cat: string | null, f: Filters, sort: string, desc: boolean) {
+  const sp = new URLSearchParams();
+  if (cat) sp.set("cat", cat);
+  for (const [k, v] of Object.entries(f.specs)) if (v.length) sp.set(`s.${k}`, v.join("|"));
+  for (const [k, [a, b]] of Object.entries(f.ranges)) if (a || b) sp.set(`r.${k}`, `${a}~${b}`);
+  for (const [k, v] of Object.entries(f.bools)) sp.set(`b.${k}`, v ? "1" : "0");
+  if (f.in_stock) sp.set("stock", "1");
+  if (f.low) sp.set("low", "1");
+  if (f.consumable) sp.set("cons", "1");
+  if (f.location) sp.set("loc", f.location);
+  if (f.vendor) sp.set("vendor", f.vendor);
+  if (f.q) sp.set("q", f.q);
+  if (sort !== "name") sp.set("sort", sort);
+  if (desc) sp.set("desc", "1");
+  // replaceState: no server round trip, and useSearchParams stays in sync.
+  window.history.replaceState(null, "", `/portal/inventory/parts${sp.size ? `?${sp}` : ""}`);
+}
+
+export default function Parts() {
+  const { catalog, can, ready } = useInv();
+  const sp = useSearchParams();
+  const { cat, f, sort, desc } = useMemo(() => readUrl(new URLSearchParams(sp.toString())), [sp]);
+  const cats = useMemo(() => catalog?.categories ?? [], [catalog]);
+  const current = cats.find((c) => c.id === cat) ?? null;
+  const children = cats.filter((c) => c.parent_id === (cat ?? null)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+  const path = categoryPath(cats, cat);
+  const [counts, setCounts] = useState<Record<string, { parts: number; low: number }>>({});
+  const [favs, setFavs] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!ready) return;
+    rpc<Record<string, { parts: number; low: number }>>("inv_category_counts").then(setCounts).catch(() => {});
+    sb().from("inv_favorites").select("category_id").not("category_id", "is", null)
+      .then(({ data }) => setFavs(new Set((data ?? []).map((d) => d.category_id as string))));
+  }, [ready]);
+
+  const star = async (id: string) => {
+    const on = !favs.has(id);
+    setFavs((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+    const client = sb();
+    const { data: u } = await client.auth.getUser();
+    if (on) await client.from("inv_favorites").insert({ member_id: u.user!.id, category_id: id });
+    else await client.from("inv_favorites").delete().eq("member_id", u.user!.id).eq("category_id", id);
+  };
+
+  // Show the table for any chosen category (its whole subtree) or for a top-level filter like Low stock.
+  const showTable = !!cat || f.low || !!f.location || !!f.vendor || !!f.q;
+  return (
+    <InvPage eyebrow="Parts" title={current?.name ?? (f.low ? "Low stock" : "Parts")} wide
+      sub={<nav aria-label="Category path" className="flex flex-wrap gap-1 text-sm">
+        <Link href="/portal/inventory/parts" className="text-[color:var(--p-accent)] underline">All categories</Link>
+        {path.map((c) => <span key={c.id}> › <Link href={`/portal/inventory/parts?cat=${c.id}`} className="text-[color:var(--p-accent)] underline">{c.name}</Link></span>)}
+      </nav>}
+      actions={can("add_parts") ? <Link href={`/portal/inventory/new${cat ? `?cat=${cat}` : ""}`} className={`${btnCta} hidden md:inline-block`}>+ New part</Link> : undefined}>
+      {children.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {children.map((c) => (
+            <div key={c.id} className={`${card} relative p-3`}>
+              <Link href={`/portal/inventory/parts?cat=${c.id}`} className="block no-underline">
+                <div className="text-2xl" aria-hidden>{c.icon ?? "▦"}</div>
+                <div className="mt-1 font-semibold leading-tight text-[color:var(--p-text)]">{c.name}</div>
+                <div className="mt-0.5 text-xs text-[color:var(--p-text-muted)]">
+                  {counts[c.id]?.parts ?? "–"} parts{counts[c.id]?.low ? <b className="text-[#b45309]"> · {counts[c.id]!.low} low</b> : ""}
+                </div>
+              </Link>
+              <button type="button" onClick={() => star(c.id)} aria-pressed={favs.has(c.id)} aria-label={favs.has(c.id) ? "Unstar category" : "Star category"}
+                className="absolute right-2 top-2 text-lg text-[#c9a24b]">{favs.has(c.id) ? "★" : "☆"}</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {showTable && <PartsTable key={cat ?? "all"} cat={current} f={f} sort={sort} desc={desc} />}
+      {!showTable && !children.length && ready && <Empty>No categories yet. A Lead adds them in Settings.</Empty>}
+      {can("add_parts") && (
+        <Link href={`/portal/inventory/new${cat ? `?cat=${cat}` : ""}`} aria-label="New part"
+          className="fixed bottom-24 right-4 z-30 grid size-14 place-items-center rounded-full bg-[color:var(--p-cta-bg)] text-3xl font-bold text-[color:var(--p-cta-text)] no-underline shadow-lg md:hidden">+</Link>
+      )}
+    </InvPage>
+  );
+}
+
+function PartsTable({ cat, f, sort, desc }: { cat: Category | null; f: Filters; sort: string; desc: boolean }) {
+  const { catalog, can } = useInv();
+  const [rows, setRows] = useState<PartRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState<Record<string, Record<string, number>>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [view, setView] = useState<"cards" | "table">("cards");
+  const fields: SpecField[] = useMemo(() => cat?.fields ?? [], [cat]);
+  const hideKey = `inv-cols-${cat?.id ?? "all"}`;
+  // Rows load in the browser, so the columns never render on the server: reading localStorage here is safe.
+  const [hidden, setHidden] = useState<Set<string>>(() => {
+    try { return new Set(typeof window === "undefined" ? [] : JSON.parse(localStorage.getItem(hideKey) ?? "[]") as string[]); } catch { return new Set(); }
+  });
+  const cols = fields.filter((x) => x.in_table !== false && !hidden.has(x.key));
+  const fJson = JSON.stringify(f);
+
+  const fetchPage = useCallback(async (offset: number) => {
+    const filters = JSON.parse(fJson) as Filters;
+    return rpc<{ rows: PartRow[]; total: number }>("inv_parts_page", {
+      p_category: cat?.id ?? null, p_filters: filters, p_sort: sort, p_desc: desc, p_offset: offset, p_limit: 50,
+    });
+  }, [cat?.id, fJson, sort, desc]);
+
+  useEffect(() => {
+    let live = true;
+    fetchPage(0).then((r) => { if (live) { setRows(r.rows); setTotal(r.total); setErr(null); } }).catch((e) => live && setErr(errMsg(e)));
+    if (cat) rpc<Record<string, Record<string, number>>>("inv_filter_counts", { p_category: cat.id, p_filters: JSON.parse(fJson) })
+      .then((c) => live && setCounts(c)).catch(() => {});
+    return () => { live = false; };
+  }, [fetchPage, cat, fJson]);
+
+  const set = (next: Partial<Filters>, s = sort, d = desc) => writeUrl(cat?.id ?? null, { ...f, ...next }, s, d);
+  const sortBy = (key: string) => (sort === key ? set({}, key, !desc) : set({}, key, false));
+  const more = async () => {
+    try { const r = await fetchPage(rows?.length ?? 0); setRows((x) => [...(x ?? []), ...r.rows]); } catch (e) { setErr(errMsg(e)); }
+  };
+  const patch = (id: string, r: MoveReply) => setRows((x) => x?.map((p) => (p.id === id ? { ...p, ...r } : p)) ?? null);
+  const exportCsv = async () => {
+    const all: PartRow[] = [];
+    for (let off = 0; off < total && off < 5000; off += 200) {
+      const r = await rpc<{ rows: PartRow[] }>("inv_parts_page", { p_category: cat?.id ?? null, p_filters: f, p_sort: sort, p_desc: desc, p_offset: off, p_limit: 200 });
+      all.push(...r.rows);
+    }
+    const vendor = new Map((catalog?.vendors ?? []).map((v) => [v.id, v.name]));
+    downloadCsv(`${cat?.name ?? "parts"}.csv`, [
+      ["Code", "Name", "Size", "Available", "On hand", "Allocated", "Minimum", "Location", ...fields.map((x) => x.label), "Vendor", "Price"],
+      ...all.map((p) => [p.code, p.name, p.size_line, p.available, p.on_hand, p.allocated, p.min_qty, p.loc?.code,
+        ...fields.map((x) => p.specs[x.key] ?? p.size[x.key] ?? ""), p.vendor_id ? vendor.get(p.vendor_id) : "", p.price]),
+    ]);
+  };
+  const activeCount = Object.values(f.specs).filter((v) => v.length).length + Object.values(f.ranges).filter(([a, b]) => a || b).length
+    + Object.keys(f.bools).length + [f.in_stock, f.low, f.consumable, f.location, f.vendor].filter(Boolean).length;
+
+  const panel = <FilterPanel fields={fields} f={f} counts={counts} set={set} hidden={hidden} setHidden={(h) => { setHidden(h); localStorage.setItem(hideKey, JSON.stringify([...h])); }} />;
+  return (
+    <div className="mt-6 grid gap-5 md:grid-cols-[260px_1fr]">
+      <Toaster onUndone={() => fetchPage(0).then((r) => setRows(r.rows))} />
+      <aside className={`${card} hidden self-start p-4 md:block`}>{panel}</aside>
+      <div className="min-w-0">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-bold">{rows ? `${total} part${total === 1 ? "" : "s"}` : "Parts"}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={`${btnGhost} md:hidden`} onClick={() => setSheet(true)}>Filter{activeCount ? ` (${activeCount})` : ""}</button>
+            <select aria-label="Sort" value={`${sort}${desc ? ":d" : ""}`} className={`${inputCls} w-auto md:hidden`}
+              onChange={(e) => { const [s, d] = e.target.value.split(":d"); set({}, s!, d !== undefined); }}>
+              <option value="name">Sort: Name</option><option value="available">Sort: Stock (low first)</option><option value="available:d">Sort: Stock (high first)</option>
+              <option value="location">Sort: Location</option>
+              {fields.map((x) => <option key={x.key} value={`spec:${x.key}`}>Sort: {x.label}</option>)}
+            </select>
+            <span className="inline-flex overflow-hidden rounded border border-[color:var(--p-border-strong)] md:hidden" role="group" aria-label="View">
+              {(["cards", "table"] as const).map((v) => (
+                <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                  className={`px-3 py-1.5 text-xs ${view === v ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : ""}`}>{v === "cards" ? "Cards" : "Table"}</button>
+              ))}
+            </span>
+            {can("export") && rows && rows.length > 0 && <button type="button" className={btnSmall} onClick={exportCsv}>Export CSV</button>}
+          </div>
+        </div>
+        <ErrorLine>{err}</ErrorLine>
+        {!rows ? <Loading /> : rows.length === 0 ? <Empty>No parts match. Try removing a filter.</Empty> : (
+          <>
+            <div className={`${view === "cards" ? "" : "hidden"} ${card} divide-y divide-[color:var(--p-border)] px-3 md:hidden`}>
+              {rows.map((p) => <PartLine key={p.id} p={p} />)}
+            </div>
+            <div className={`${view === "table" ? "" : "hidden"} ${card} overflow-x-auto md:block`}>
+              <table className="w-full min-w-[640px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-[color:var(--p-border-strong)]">
+                    <SortTh label="Name" k="name" sort={sort} desc={desc} onSort={sortBy} sticky />
+                    <SortTh label="Available" k="available" sort={sort} desc={desc} onSort={sortBy} />
+                    <SortTh label="Location" k="location" sort={sort} desc={desc} onSort={sortBy} />
+                    {cols.map((x) => <SortTh key={x.key} label={x.label} k={`spec:${x.key}`} sort={sort} desc={desc} onSort={sortBy} />)}
+                    <th className={th}><span className="sr-only">Stock</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((p) => (
+                    <tr key={p.id} className="border-b border-[color:var(--p-border)] hover:bg-[color:var(--p-hint-bg)]">
+                      <td className="sticky left-0 bg-[color:var(--p-surface)] px-3 py-2">
+                        <Link href={partHref(p.code)} className="font-semibold text-[color:var(--p-text)]">{p.name}</Link>
+                        <span className="block text-xs text-[color:var(--p-text-muted)]">{p.size_line || p.code}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2"><StockNum p={p} /> <LowBadge level={p.low_level} /></td>
+                      <td className="px-3 py-2"><LocChip loc={p.loc} extra={p.more_locs} /></td>
+                      {cols.map((x) => <td key={x.key} className="whitespace-nowrap px-3 py-2">{fmtSpec(x, p.specs[x.key] ?? p.size[x.key])}</td>)}
+                      <td className="px-3 py-2"><QuickPlusMinus p={p} onDone={(r) => patch(p.id, r)} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {rows.length < total && (
+              <div className="mt-3 text-center text-sm">
+                <span className={muted}>Showing {rows.length} of {total} · </span>
+                <button type="button" onClick={more} className="font-semibold text-[color:var(--p-accent)] underline">Load more</button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      {sheet && <Sheet title="Filter" onClose={() => setSheet(false)}>{panel}<button type="button" className={`${btnCta} mt-4 w-full`} onClick={() => setSheet(false)}>Show {total} parts</button></Sheet>}
+    </div>
+  );
+}
+
+const fmtSpec = (x: SpecField, v: unknown) => {
+  if (v == null || v === "") return <span className="text-[color:var(--p-text-faint)]">–</span>;
+  if (x.type === "bool") return String(v) === "true" ? "Yes" : "No";
+  if (x.type === "number") return <span className="font-mono">{qty(Number(v))}{x.unit ? ` ${x.unit}` : ""}</span>;
+  return String(v);
+};
+
+function SortTh({ label, k, sort, desc, onSort, sticky }: { label: string; k: string; sort: string; desc: boolean; onSort: (k: string) => void; sticky?: boolean }) {
+  const on = sort === k;
+  return (
+    <th className={`${th} ${sticky ? "sticky left-0 z-10 bg-[color:var(--p-surface)]" : ""}`} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+      <button type="button" onClick={() => onSort(k)} className="font-mono uppercase tracking-[0.14em]">
+        {label}{on ? (desc ? " ↓" : " ↑") : ""}
+      </button>
+    </th>
+  );
+}
+
+function FilterPanel({ fields, f, counts, set, hidden, setHidden }: {
+  fields: SpecField[]; f: Filters; counts: Record<string, Record<string, number>>; set: (n: Partial<Filters>) => void;
+  hidden: Set<string>; setHidden: (h: Set<string>) => void;
+}) {
+  const { catalog } = useInv();
+  const [q, setQ] = useState(f.q ?? "");
+  useEffect(() => {
+    const t = setTimeout(() => { if ((f.q ?? "") !== q) set({ q: q || undefined }); }, 400);
+    return () => clearTimeout(t);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (key: string, v: string) => {
+    const cur = f.specs[key] ?? [];
+    set({ specs: { ...f.specs, [key]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] } });
+  };
+  const locs = treeOrder(catalog?.locations ?? []);
+  const vendorName = new Map((catalog?.vendors ?? []).map((v) => [v.id, v.name]));
+  const group = "border-t border-[color:var(--p-border)] py-3";
+  return (
+    <div className="text-sm">
+      <h3 className="font-display text-lg font-bold">Filter</h3>
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Words in name or tags" className={`${inputCls} mt-2`} aria-label="Filter by words" />
+      {fields.map((x) => {
+        const c = counts[x.key] ?? {};
+        if (x.type === "number") {
+          const [a, b] = f.ranges[x.key] ?? ["", ""];
+          return (
+            <div key={x.key} className={group}>
+              <div className={monoLabel}>{x.label}{x.unit ? ` (${x.unit})` : ""}</div>
+              <div className="mt-1 flex gap-2">
+                <input inputMode="decimal" defaultValue={a} placeholder="Min" aria-label={`${x.label} min`} className={inputCls}
+                  onBlur={(e) => set({ ranges: { ...f.ranges, [x.key]: [e.target.value.trim(), b] } })} />
+                <input inputMode="decimal" defaultValue={b} placeholder="Max" aria-label={`${x.label} max`} className={inputCls}
+                  onBlur={(e) => set({ ranges: { ...f.ranges, [x.key]: [a, e.target.value.trim()] } })} />
+              </div>
+            </div>
+          );
+        }
+        if (x.type === "bool") {
+          const v = f.bools[x.key];
+          return (
+            <div key={x.key} className={group}>
+              <div className={monoLabel}>{x.label}</div>
+              <div className="mt-1 flex gap-1">
+                {[["Any", undefined], ["Yes", true], ["No", false]].map(([l, val]) => (
+                  <button key={String(l)} type="button" aria-pressed={v === val}
+                    onClick={() => { const b = { ...f.bools }; if (val === undefined) delete b[x.key]; else b[x.key] = val as boolean; set({ bools: b }); }}
+                    className={`rounded px-2 py-1 text-xs ${v === val ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "border border-[color:var(--p-border)]"}`}>{String(l)}</button>
+                ))}
+              </div>
+            </div>
+          );
+        }
+        const choices = Array.from(new Set([...(x.choices ?? []), ...Object.keys(c)]));
+        if (!choices.length) return null;
+        return (
+          <fieldset key={x.key} className={group}>
+            <legend className={monoLabel}>{x.label}</legend>
+            {choices.map((v) => {
+              const n = c[v] ?? 0;
+              const on = (f.specs[x.key] ?? []).includes(v);
+              return (
+                <label key={v} className={`flex items-center gap-2 py-0.5 ${!n && !on ? "opacity-45" : ""}`}>
+                  <input type="checkbox" checked={on} disabled={!n && !on} onChange={() => toggle(x.key, v)} />
+                  <span className="flex-1">{v}</span><span className="font-mono text-xs text-[color:var(--p-text-faint)]">{n}</span>
+                </label>
+              );
+            })}
+          </fieldset>
+        );
+      })}
+      <div className={group}>
+        <div className={monoLabel}>Stock</div>
+        <label className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={!!f.in_stock} onChange={(e) => set({ in_stock: e.target.checked || undefined })} /> In stock only</label>
+        <label className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={!!f.low} onChange={(e) => set({ low: e.target.checked || undefined })} /> Low stock</label>
+        <label className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={!!f.consumable} onChange={(e) => set({ consumable: e.target.checked || undefined })} /> Consumable</label>
+      </div>
+      <div className={group}>
+        <label className="grid gap-1"><span className={monoLabel}>Location</span>
+          <select value={f.location ?? ""} onChange={(e) => set({ location: e.target.value || undefined })} className={inputCls}>
+            <option value="">Any location</option>
+            {locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.code} · {l.name}{counts._location?.[l.id] ? ` (${counts._location[l.id]})` : ""}</option>)}
+          </select>
+        </label>
+        <label className="mt-2 grid gap-1"><span className={monoLabel}>Vendor</span>
+          <select value={f.vendor ?? ""} onChange={(e) => set({ vendor: e.target.value || undefined })} className={inputCls}>
+            <option value="">Any vendor</option>
+            {Object.entries(counts._vendor ?? {}).map(([id, n]) => <option key={id} value={id}>{vendorName.get(id) ?? "Vendor"} ({n})</option>)}
+            {f.vendor && !counts._vendor?.[f.vendor] && <option value={f.vendor}>{vendorName.get(f.vendor) ?? "Vendor"}</option>}
+          </select>
+        </label>
+      </div>
+      {fields.length > 0 && (
+        <details className={group}>
+          <summary className={`${monoLabel} cursor-pointer`}>Columns</summary>
+          {fields.filter((x) => x.in_table !== false).map((x) => (
+            <label key={x.key} className="flex items-center gap-2 py-0.5">
+              <input type="checkbox" checked={!hidden.has(x.key)} onChange={(e) => { const h = new Set(hidden); if (e.target.checked) h.delete(x.key); else h.add(x.key); setHidden(h); }} /> {x.label}
+            </label>
+          ))}
+        </details>
+      )}
+      <button type="button" className={`${btnSmall} mt-2`} onClick={() => set({ specs: {}, ranges: {}, bools: {}, in_stock: undefined, low: undefined, consumable: undefined, location: undefined, vendor: undefined, q: undefined })}>Clear filters</button>
+    </div>
+  );
+}

@@ -1,0 +1,299 @@
+"use client";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { PIECE_SHAPES, SHAPES, cleanSize, partHref, sizeLine, treeOrder, type Part, type PartView, type Shape } from "@/lib/inventory";
+import { errMsg, rpc, signedUrls, uploadPhoto } from "@/lib/inventory-client";
+import { InvPage, useInv } from "./shell";
+import { ErrorLine, Loading, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
+
+type Draft = Omit<Part, "id" | "code" | "on_hand" | "allocated" | "available" | "low_level" | "uncut_left" | "archived_at" | "archive_reason" | "updated_at"
+  | "size" | "specs" | "min_qty" | "pack_qty" | "price"> & {
+  size: Record<string, string>; specs: Record<string, string>; min_qty: string; pack_qty: string; price: string; tagText: string;
+};
+
+const BLANK: Draft = {
+  name: "", description: null, category_id: "", shape: "none", size: {}, specs: {}, part_no: null, vendor_id: null, vendor2_id: null, url: null,
+  unit: "each", pack_qty: "", price: "", price_on: null, links: [], default_location_id: null, min_qty: "", track_pieces: false, keep_uncut: false,
+  is_component: true, is_assembly: false, is_virtual: false, purchasable: true, made_in_house: false, consumable: false, locked: false,
+  subteam: null, tags: [], tagText: "", notes: null, photos: [],
+};
+
+const toDraft = (p: Part): Draft => ({
+  ...BLANK, ...p,
+  size: Object.fromEntries(Object.entries(p.size ?? {}).map(([k, v]) => [k, String(v)])),
+  specs: { ...(p.specs ?? {}) },
+  min_qty: p.min_qty == null ? "" : String(p.min_qty), pack_qty: p.pack_qty == null ? "" : String(p.pack_qty),
+  price: p.price == null ? "" : String(p.price), tagText: (p.tags ?? []).join(", "),
+});
+
+const n = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
+const t = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
+
+/** The draft as the database stores it, so it compares cleanly with inv_part_snapshot(). */
+function toRecord(d: Draft) {
+  return {
+    name: d.name.trim(), description: t(d.description), category_id: d.category_id, shape: d.shape, size: cleanSize(d.shape, d.size),
+    specs: Object.fromEntries(Object.entries(d.specs).filter(([, v]) => v !== "" && v != null)),
+    part_no: t(d.part_no), vendor_id: d.vendor_id || null, vendor2_id: d.vendor2_id || null, url: t(d.url), unit: t(d.unit) ?? "each",
+    pack_qty: n(d.pack_qty), price: n(d.price), links: d.links.filter((l) => l.url.trim()), default_location_id: d.default_location_id || null,
+    min_qty: n(d.min_qty), track_pieces: d.track_pieces, keep_uncut: d.keep_uncut, is_component: d.is_component, is_assembly: d.is_assembly,
+    is_virtual: d.is_virtual, purchasable: d.purchasable, made_in_house: d.made_in_house, consumable: d.consumable, locked: d.locked,
+    subteam: t(d.subteam), tags: d.tagText.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean), notes: t(d.notes), photos: d.photos,
+  };
+}
+
+export default function PartForm() {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const { catalog, can, ready } = useInv();
+  const editCode = sp.get("edit");
+  const dupCode = sp.get("dup");
+  const [base, setBase] = useState<PartView | null>(null);
+  const [d, setD] = useState<Draft | null>(editCode || dupCode ? null : { ...BLANK, name: sp.get("name") ?? "", category_id: sp.get("cat") ?? "" });
+  const [startQty, setStartQty] = useState("");
+  const [startLoc, setStartLoc] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!ready || !(editCode || dupCode)) return;
+    rpc<PartView | null>("inv_part_view", { p_code: editCode ?? dupCode }).then((v) => {
+      if (!v) { setErr("Part not found."); return; }
+      if (editCode) setBase(v);
+      const dr = toDraft(v.part);
+      setD(dupCode ? { ...dr, name: `${dr.name} (copy)`, photos: [], locked: false } : dr);
+    }).catch((e) => setErr(errMsg(e)));
+  }, [ready, editCode, dupCode]);
+
+  // Picking a category the first time sets its usual shape.
+  const cats = useMemo(() => treeOrder(catalog?.categories ?? []), [catalog]);
+  const cat = catalog?.categories.find((c) => c.id === d?.category_id);
+  useEffect(() => {
+    if (d?.photos.length) signedUrls(d.photos).then(setThumbs).catch(() => {});
+  }, [d?.photos]);
+
+  if (!d) return <InvPage eyebrow="Part" title="Edit part">{err ? <ErrorLine>{err}</ErrorLine> : <Loading />}</InvPage>;
+
+  const editing = !!base;
+  const direct = editing ? can("edit_parts") && (!base.part.locked || can("manage_categories")) : can("add_parts");
+  const asking = !direct && (can("request_edits") || can("edit_parts"));
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => x && { ...x, [k]: v });
+  const shapeDef = SHAPES.find((s) => s.key === d.shape)!;
+  const preview = sizeLine(d.shape, cleanSize(d.shape, d.size));
+  const locs = treeOrder(catalog?.locations ?? []);
+
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const rec = toRecord(d);
+      if (!rec.name) throw new Error("Give the part a name.");
+      if (!rec.category_id) throw new Error("Pick a category.");
+      if (direct) {
+        const code = await rpc<string>("inv_save_part", { p_id: base?.part.id ?? null, p: rec });
+        if (!editing && n(startQty)) {
+          const v = await rpc<PartView>("inv_part_view", { p_code: code });
+          if (v.part.track_pieces) await rpc("inv_add_pieces", { p_part: v.part.id, p_location: startLoc || null, p_count: n(startQty) });
+          else await rpc("inv_move", { p_part: v.part.id, p_location: startLoc || rec.default_location_id, p_qty: n(startQty), p_kind: "add", p_reason: "Starting count" });
+        }
+        router.push(partHref(code));
+      } else {
+        await rpc("inv_request_edit", { p_part: base?.part.id ?? null, p_changes: rec, p_note: note });
+        setSent(true);
+      }
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+
+  if (sent) {
+    return (
+      <InvPage eyebrow="Part" title="Sent for approval">
+        <div className={`${card} p-4`}>
+          <p>Thanks! A student leader or mentor will review it. You&apos;ll see it on the Requests page.</p>
+          <div className="mt-3 flex gap-2">
+            {base && <Link href={partHref(base.part.code)} className={btnGhost}>Back to the part</Link>}
+            <Link href="/portal/inventory/requests" className={btnCta}>My requests</Link>
+          </div>
+        </div>
+      </InvPage>
+    );
+  }
+
+  const title = editing ? (direct ? `Edit ${base.part.name}` : `Suggest an edit · ${base.part.name}`) : direct ? "New part" : "Suggest a part";
+  return (
+    <InvPage eyebrow="Part" title={title} sub={asking ? "Your changes go to an approver before they show up." : undefined}>
+      <form className="grid max-w-3xl gap-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Section title="Identity">
+          <L label="Name"><input value={d.name} onChange={(e) => set("name", e.target.value)} required className={inputCls} placeholder="Socket head cap screw" /></L>
+          <L label="Category">
+            <select value={d.category_id} required className={inputCls} onChange={(e) => {
+              const c = catalog?.categories.find((x) => x.id === e.target.value);
+              setD((x) => x && { ...x, category_id: e.target.value, shape: x.shape === "none" && c ? c.default_shape : x.shape,
+                track_pieces: x.shape === "none" && c && PIECE_SHAPES.includes(c.default_shape) && c.default_shape !== "round" ? true : x.track_pieces,
+                subteam: x.subteam ?? c?.subteam ?? null });
+            }}>
+              <option value="">Pick a category</option>
+              {cats.map((c) => <option key={c.id} value={c.id}>{"  ".repeat(c.depth)}{c.icon ? `${c.icon} ` : ""}{c.name}</option>)}
+            </select>
+          </L>
+          <L label="Description" wide><textarea value={d.description ?? ""} onChange={(e) => set("description", e.target.value)} rows={2} className={inputCls} /></L>
+          <L label="Tags (comma separated: also searched)" wide><input value={d.tagText} onChange={(e) => set("tagText", e.target.value)} className={inputCls} placeholder="shcs, 10-32, drivetrain" /></L>
+        </Section>
+
+        <Section title="Size and specs">
+          <L label="Shape" wide>
+            <select value={d.shape} onChange={(e) => set("shape", e.target.value as Shape)} className={inputCls}>
+              {SHAPES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+          </L>
+          {shapeDef.fields.map((f) => (
+            <L key={f.key} label={`${f.label}${f.unit ? ` (${f.unit})` : ""}`}>
+              <input value={d.size[f.key] ?? ""} onChange={(e) => set("size", { ...d.size, [f.key]: e.target.value })} className={inputCls}
+                inputMode={f.text ? "text" : "decimal"} placeholder={f.text ? "" : "1/2 or 0.5"} />
+            </L>
+          ))}
+          {preview && <p className={`sm:col-span-2 text-sm ${muted}`}>Shows as: <b>{preview}</b></p>}
+          {(cat?.fields ?? []).map((f) => (
+            <L key={f.key} label={`${f.label}${f.unit ? ` (${f.unit})` : ""}`}>
+              {f.type === "choice" ? (
+                <select value={d.specs[f.key] ?? ""} onChange={(e) => set("specs", { ...d.specs, [f.key]: e.target.value })} className={inputCls}>
+                  <option value="">–</option>{(f.choices ?? []).map((c) => <option key={c}>{c}</option>)}
+                </select>
+              ) : f.type === "bool" ? (
+                <select value={d.specs[f.key] ?? ""} onChange={(e) => set("specs", { ...d.specs, [f.key]: e.target.value })} className={inputCls}>
+                  <option value="">–</option><option value="true">Yes</option><option value="false">No</option>
+                </select>
+              ) : (
+                <input value={d.specs[f.key] ?? ""} onChange={(e) => set("specs", { ...d.specs, [f.key]: e.target.value })} className={inputCls}
+                  inputMode={f.type === "number" ? "decimal" : "text"} />
+              )}
+            </L>
+          ))}
+        </Section>
+
+        <Section title="Stock">
+          <L label="Unit"><input value={d.unit} onChange={(e) => set("unit", e.target.value)} className={inputCls} placeholder="each, ft, box" /></L>
+          <L label="Minimum (low-stock alert)"><input value={d.min_qty} onChange={(e) => set("min_qty", e.target.value)} inputMode="decimal" className={inputCls} /></L>
+          <L label="Default location" wide>
+            <select value={d.default_location_id ?? ""} onChange={(e) => set("default_location_id", e.target.value || null)} className={inputCls}>
+              <option value="">None</option>
+              {locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.code} · {l.name}</option>)}
+            </select>
+          </L>
+          {PIECE_SHAPES.includes(d.shape) && (
+            <>
+              <Check label="Track as measured pieces (sheets, extrusions)" v={d.track_pieces} on={(v) => set("track_pieces", v)} />
+              {d.track_pieces && <Check label="Keep one full piece uncut (warn when the last one is cut)" v={d.keep_uncut} on={(v) => set("keep_uncut", v)} />}
+            </>
+          )}
+          {!editing && direct && !d.is_virtual && (
+            <>
+              <L label={d.track_pieces ? "Full pieces on hand now" : "Count on hand now"}><input value={startQty} onChange={(e) => setStartQty(e.target.value)} inputMode="decimal" className={inputCls} /></L>
+              <L label="Put them in">
+                <select value={startLoc} onChange={(e) => setStartLoc(e.target.value)} className={inputCls}>
+                  <option value="">Default location</option>
+                  {locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.code} · {l.name}</option>)}
+                </select>
+              </L>
+            </>
+          )}
+        </Section>
+
+        <Section title="Sourcing">
+          <L label="Vendor">
+            <select value={d.vendor_id ?? ""} onChange={(e) => set("vendor_id", e.target.value || null)} className={inputCls}>
+              <option value="">–</option>{(catalog?.vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </L>
+          <L label="Second vendor">
+            <select value={d.vendor2_id ?? ""} onChange={(e) => set("vendor2_id", e.target.value || null)} className={inputCls}>
+              <option value="">–</option>{(catalog?.vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </L>
+          <L label="Vendor part number"><input value={d.part_no ?? ""} onChange={(e) => set("part_no", e.target.value)} className={inputCls} /></L>
+          <L label="Supplier link"><input type="url" value={d.url ?? ""} onChange={(e) => set("url", e.target.value)} className={inputCls} placeholder="https://" /></L>
+          <L label="Price each ($)"><input value={d.price} onChange={(e) => set("price", e.target.value)} inputMode="decimal" className={inputCls} /></L>
+          <L label="Pack size (units per order)"><input value={d.pack_qty} onChange={(e) => set("pack_qty", e.target.value)} inputMode="numeric" className={inputCls} /></L>
+          <div className="grid gap-2 sm:col-span-2">
+            <span className={monoLabel}>Other links (CAD, datasheet)</span>
+            {d.links.map((l, i) => (
+              <div key={i} className="flex gap-2">
+                <input value={l.label} onChange={(e) => set("links", d.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} placeholder="Label" className={`${inputCls} w-32`} />
+                <input value={l.url} onChange={(e) => set("links", d.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} placeholder="https://" className={inputCls} />
+                <button type="button" className={btnSmall} onClick={() => set("links", d.links.filter((_, j) => j !== i))} aria-label="Remove link">×</button>
+              </div>
+            ))}
+            <button type="button" className={`${btnSmall} justify-self-start`} onClick={() => set("links", [...d.links, { label: "", url: "" }])}>+ Link</button>
+          </div>
+        </Section>
+
+        <Section title="Flags">
+          <Check label="Component (can be used in builds)" v={d.is_component} on={(v) => set("is_component", v)} />
+          <Check label="Assembly (has a parts list)" v={d.is_assembly} on={(v) => set("is_assembly", v)} />
+          <Check label="Virtual (no physical stock, e.g. a service)" v={d.is_virtual} on={(v) => set("is_virtual", v)} />
+          <Check label="Purchasable" v={d.purchasable} on={(v) => set("purchasable", v)} />
+          <Check label="Made by the team" v={d.made_in_house} on={(v) => set("made_in_house", v)} />
+          <Check label="Consumable (zip ties, tape)" v={d.consumable} on={(v) => set("consumable", v)} />
+          {can("manage_categories") && <Check label="Locked (only Leads can edit)" v={d.locked} on={(v) => set("locked", v)} />}
+          <L label="Subteam">
+            <select value={d.subteam ?? ""} onChange={(e) => set("subteam", e.target.value || null)} className={inputCls}>
+              <option value="">–</option>{(catalog?.subteams ?? []).map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </L>
+          <L label="Notes" wide><textarea value={d.notes ?? ""} onChange={(e) => set("notes", e.target.value)} rows={2} className={inputCls} /></L>
+        </Section>
+
+        <Section title="Photos">
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            {d.photos.map((p) => (
+              <span key={p} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {thumbs[p] ? <img src={thumbs[p]} alt="" className="size-20 rounded border border-[color:var(--p-border)] object-cover" /> : <span className="block size-20 rounded bg-[color:var(--p-hint-bg)]" />}
+                <button type="button" onClick={() => set("photos", d.photos.filter((x) => x !== p))} aria-label="Remove photo"
+                  className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-black/70 text-white">×</button>
+              </span>
+            ))}
+            {d.photos.length < 6 && (
+              <label className={`${btnGhost} grid size-20 cursor-pointer place-items-center text-center text-xs`}>
+                + Photo
+                <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  try { const path = await uploadPhoto(base?.part.id ?? null, f); set("photos", [...d.photos, path]); } catch (x) { setErr(errMsg(x)); }
+                }} />
+              </label>
+            )}
+          </div>
+        </Section>
+
+        {asking && <L label="Note for the approver" wide><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} /></L>}
+        <ErrorLine>{err}</ErrorLine>
+        {!direct && !asking ? <p className={muted}>You can&apos;t change parts.</p> : (
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className={btnCta}>{busy ? "Saving…" : direct ? (editing ? "Save changes" : "Create part") : "Send for approval"}</button>
+            <button type="button" className={btnGhost} onClick={() => router.back()}>Cancel</button>
+          </div>
+        )}
+      </form>
+    </InvPage>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className={`${card} grid gap-3 p-4 sm:grid-cols-2`}>
+      <legend className="sr-only">{title}</legend>
+      <h2 className="font-display text-lg font-bold sm:col-span-2">{title}</h2>
+      {children}
+    </fieldset>
+  );
+}
+const L = ({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) => (
+  <label className={`grid content-start gap-1 ${wide ? "sm:col-span-2" : ""}`}><span className={monoLabel}>{label}</span>{children}</label>
+);
+const Check = ({ label, v, on }: { label: string; v: boolean; on: (v: boolean) => void }) => (
+  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v} onChange={(e) => on(e.target.checked)} /> {label}</label>
+);
