@@ -1,4 +1,5 @@
 // Shared look for the Purchases pages: same tokens and pieces as Finances and Grants & Sponsors.
+import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import Link from "next/link";
 import { Fragment } from "react";
 import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
@@ -25,9 +26,12 @@ export function PurNav({ active, can, waiting }: { active: PurTab; can: (p: PurP
     { key: "permissions", href: "/portal/purchases/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/purchases/admin/settings", label: "Settings", show: can("settings"), admin: true },
   ];
+  const shown = links.filter((l) => l.show);
   return (
-    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Purchases">
-      {links.filter((l) => l.show).map((l, i, shown) => (
+    <>
+    <MobileTabMenu items={shown} active={active} label="Purchases" />
+    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Purchases">
+      {shown.map((l, i) => (
         <Fragment key={l.key}>
           {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
           <Link
@@ -45,6 +49,7 @@ export function PurNav({ active, can, waiting }: { active: PurTab; can: (p: PurP
         </Fragment>
       ))}
     </nav>
+    </>
   );
 }
 

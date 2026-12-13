@@ -1,4 +1,5 @@
 // Training tabs (server component: counts waiting sign-offs for the badge).
+import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import Link from "next/link";
 import { Fragment } from "react";
 import { createClient } from "@/utils/supabase/server";
@@ -27,9 +28,12 @@ export async function TrnNav({ active, ctx, review }: { active: TrnTab; ctx: Trn
     { key: "permissions", href: "/portal/training/admin", label: "Permissions", show: ctx.can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/training/admin/settings", label: "Settings", show: ctx.can("settings"), admin: true },
   ];
+  const shown = links.filter((l) => l.show);
   return (
-    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Training">
-      {links.filter((l) => l.show).map((l, i, shown) => (
+    <>
+    <MobileTabMenu items={shown} active={active} label="Training" />
+    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Training">
+      {shown.map((l, i) => (
         <Fragment key={l.key}>
           {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
           <Link
@@ -47,6 +51,7 @@ export async function TrnNav({ active, ctx, review }: { active: TrnTab; ctx: Trn
         </Fragment>
       ))}
     </nav>
+    </>
   );
 }
 

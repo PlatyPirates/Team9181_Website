@@ -1,15 +1,7 @@
-import { Suspense } from "react";
 import SiteHeaderShell from "./SiteHeaderShell";
-import HeaderAccount, { HeaderAccountFallback } from "./HeaderAccount";
+import HeaderAccount from "./HeaderAccount";
 
+// Fully static: the account button is filled in by the browser (see HeaderAccount).
 export default function SiteHeader() {
-  return (
-    <SiteHeaderShell
-      account={
-        <Suspense fallback={<HeaderAccountFallback />}>
-          <HeaderAccount />
-        </Suspense>
-      }
-    />
-  );
+  return <SiteHeaderShell account={<HeaderAccount />} />;
 }

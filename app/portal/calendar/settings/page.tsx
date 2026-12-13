@@ -238,16 +238,23 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
                 <div>
                   <button className={btnGhost}>Save team default</button>
                 </div>
-                <p className={`text-xs ${muted}`}>The public page can take up to 5 minutes to switch.</p>
+                <p className={`text-xs ${muted}`}>The public page switches within the Public calendar refresh time (Admin → Site &amp; server usage).</p>
               </form>
             )}
           </div>
         </section>
 
+        {member.role === "lead" && (
+          <p className={`${hintBox} lg:col-span-2`}>
+            The background schedule, public calendar refresh and daily server-time budget are under{" "}
+            <a href="/portal/admin/site" className="underline">Admin → Site &amp; server usage</a>.
+          </p>
+        )}
+
         <section id="google" className={`${card} p-5 lg:col-span-2`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Google Calendar sync</h2>
           <p className={`mt-2 max-w-3xl text-sm ${muted}`}>
-            Connect your Google account to get a separate &ldquo;PlatyPirates&rdquo; calendar that updates within seconds of any change,
+            Connect your Google account to get a separate &ldquo;PlatyPirates&rdquo; calendar that picks up changes on the site&apos;s background schedule (usually within 30 minutes),
             with Google&apos;s own reminders (30 minutes before, popup; change it in Google under the calendar&apos;s settings).
             The portal only touches that one calendar, never your others. Edits you make to it in Google are overwritten by the portal for now;
             two-way editing is coming next.

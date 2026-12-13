@@ -3,7 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
 
 // Inventory low-stock alerts. Postgres queues a part when it drops to Low / Below / Out
-// (inv_alerts); the 10-minute cron sends what's queued as ONE digest per person, by email
+// (inv_alerts); the background job (on the Lead's cron schedule) sends what's queued as ONE digest per person, by email
 // (Resend) and phone push (ntfy). Default is once a day; Inventory > Settings can make it every run.
 // Members switch them off with notification_prefs.inv_email / inv_push (Inventory home > My alerts).
 
@@ -16,7 +16,7 @@ interface Row { code: string; name: string; level: string; available: number; mi
 export async function runInventoryAlerts(): Promise<number | "skipped"> {
   const admin = createAdminClient();
   const { data: st, error: stErr } = await admin.from("inv_settings").select("alerts_frequent").maybeSingle();
-  if (stErr) return "skipped"; // migration 0030 not run yet
+  if (stErr) return "skipped"; // migration 0038 not run yet
   if (!st?.alerts_frequent) {
     const { data, error } = await admin.rpc("claim_daily_job", { p_job: "inv_low_stock", p_hour: DAILY_HOUR });
     if (error || data !== true) return "skipped";

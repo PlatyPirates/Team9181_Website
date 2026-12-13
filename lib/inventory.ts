@@ -1,5 +1,5 @@
 // Inventory app: shared types and display helpers (browser and server).
-// Data comes from the inv_* functions in supabase/migrations/0030_inventory.sql.
+// Data comes from the inv_* functions in supabase/migrations/0038_inventory.sql.
 
 export const INV_PERMS = [
   "open_app", "move_stock", "allocate", "request_edits", "edit_parts", "add_parts", "delete_parts", "approve_edits",

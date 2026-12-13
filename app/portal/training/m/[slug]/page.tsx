@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { blockStates, cachedPublishedContent, requireTrn, signPaths } from "@/lib/training-server";
 import { MODULE_COLS, levelLabel, shortDate, uploadPaths, type ModuleRow, type ProgressRow } from "@/lib/training";
 import Player from "./Player";
+import { siteIsLean } from "@/lib/cpu-meter";
 import { AreaChip, DueChip, ProgressChip, btnGhost, faint, hintBox, muted } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Training" };
@@ -30,7 +31,7 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
     .filter((a) => a.module_id === m.id && a.status !== "completed")
     .sort((a, b) => (a.priority === "required" ? 0 : 1) - (b.priority === "required" ? 0 : 1) || (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"))[0];
   const p = prog as ProgressRow | null;
-  const urls = await signPaths(sb, uploadPaths(content.sections));
+  const [urls, lean] = await Promise.all([signPaths(sb, uploadPaths(content.sections)), siteIsLean()]);
 
   const { data: preProg } = m.prereqs.length
     ? await sb.from("trn_progress").select("module_id, status").eq("member_id", ctx.me.id).in("module_id", m.prereqs)
@@ -78,7 +79,7 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
       ) : (
         <Player moduleId={m.id} title={m.title} sections={content.sections} urls={urls}
           startAt={p?.last_section} viewed={p?.sections_viewed} completed={p?.status === "completed"} status={p?.status} track={track}
-          meId={ctx.me.id} uploadMb={ctx.uploadMb} states={states} />
+          meId={ctx.me.id} uploadMb={ctx.uploadMb} states={states} timeTracking={!lean} />
       )}
     </main>
   );

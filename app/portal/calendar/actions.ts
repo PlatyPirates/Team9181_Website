@@ -1,6 +1,7 @@
 "use server";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
+import { syncMeetings } from "@/lib/attendance-server";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import { buildRRule, endSeriesBefore, seriesEnd } from "@/lib/calendar/recurrence";
@@ -97,10 +98,12 @@ async function setGroups(sb: Awaited<ReturnType<typeof createClient>>, eventId: 
   return null;
 }
 
-function revalidate() {
+function revalidate(meetings = false) {
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/calendar/requests");
   queueGoogleSync();
+  // Attendance keeps its own copy of meeting times for check-in windows.
+  if (meetings) after(() => syncMeetings().catch((e) => console.error("[attendance] meeting sync", e)));
 }
 
 function alertApprovers(title: string, when: string, who: string) {
@@ -177,7 +180,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     const gErr = await setGroups(sb, id, groupIds);
     if (gErr) return { error: `Saved, but the groups didn't: ${gErr}`, id };
     if (status === "pending") alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
-    revalidate();
+    revalidate(true);
     return {
       ok: true,
       id,
@@ -208,7 +211,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
       { onConflict: "event_id,original_start" },
     );
     if (error) return { error: error.message };
-    revalidate();
+    revalidate(true);
     return { ok: true, id: ev.id, message: "Updated this date only." };
   }
 
@@ -251,7 +254,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
       .single();
     if (error || !data) return { error: error?.message ?? "Couldn't split the series." };
     await setGroups(sb, data.id as string, groupsToSet);
-    revalidate();
+    revalidate(true);
     return { ok: true, id: data.id as string, message: "Updated this and following dates." };
   }
 
@@ -263,7 +266,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
   if (status === "pending" && ev.status !== "pending") {
     alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
   }
-  revalidate();
+  revalidate(true);
   return { ok: true, id: ev.id, message };
 }
 
@@ -280,7 +283,7 @@ export async function deleteEvent(id: string, scope: EditScope, occurrence: stri
       .from("calendar_event_exceptions")
       .upsert({ event_id: id, original_start: occurrence, kind: "cancelled" }, { onConflict: "event_id,original_start" });
     if (error) return { error: error.message };
-    revalidate();
+    revalidate(true);
     return { ok: true, message: "Removed that date. The rest of the series is unchanged." };
   }
   if (current.rrule && scope === "following" && occurrence && Date.parse(occurrence) > Date.parse(current.starts_at as string)) {
@@ -290,13 +293,13 @@ export async function deleteEvent(id: string, scope: EditScope, occurrence: stri
       .update({ rrule: cut, rrule_until: seriesEnd(cut, current.starts_at as string, current.ends_at as string) })
       .eq("id", id);
     if (error) return { error: error.message };
-    revalidate();
+    revalidate(true);
     return { ok: true, message: "Removed this and following dates." };
   }
   const { error, count } = await sb.from("calendar_events").delete({ count: "exact" }).eq("id", id);
   if (error) return { error: error.message };
   if (!count) return { error: "You don't have permission to delete this event." };
-  revalidate();
+  revalidate(true);
   return { ok: true, message: "Event deleted." };
 }
 
@@ -382,7 +385,7 @@ export async function decideRequest(formData: FormData): Promise<void> {
       path: "/portal/calendar",
     });
   });
-  revalidate();
+  revalidate(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -512,4 +515,86 @@ export async function saveTeamEventStyleForm(formData: FormData): Promise<void> 
   if (error) throw new Error(error.message);
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/calendar/settings");
+}
+
+/** Lead: how often (and between which hours) Supabase calls the background job. */
+export async function saveCronScheduleForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/admin/site");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change the schedule.");
+  const every = Number(formData.get("every"));
+  const start = Number(formData.get("start"));
+  const end = Number(formData.get("end"));
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_cron_schedule", { p_every: every, p_start: start, p_end: end });
+  if (error) throw new Error(error.message);
+  revalidatePath("/portal/admin/site");
+}
+
+export type ManualRunState = { ok?: boolean; error?: string; summary?: string };
+
+/** Lead: run the background job now (rate-limited to once per 5 minutes in the database). */
+export async function runBackgroundNow(_: ManualRunState, formData: FormData): Promise<ManualRunState> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") return { error: "Only coaches and team admins can run it." };
+  if (formData.get("understand") !== "on") return { error: "Tick the box to confirm first." };
+  const sb = await createClient();
+  const { data: wait, error } = await sb.rpc("claim_manual_run");
+  if (error) return { error: error.message };
+  if (typeof wait === "number" && wait > 0) {
+    return { error: `It ran less than 5 minutes ago. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? "s" : ""}.` };
+  }
+  const { runBackgroundJobs } = await import("@/lib/background-jobs");
+  const r = await runBackgroundJobs(30);
+  const reminders = (r.reminders as { sent?: number } | undefined)?.sent ?? 0;
+  const google = r.google as { users?: number; errors?: number } | undefined;
+  const problems = Object.keys(r).filter((k) => k.endsWith("Error"));
+  revalidatePath("/portal/admin/site");
+  return {
+    ok: problems.length === 0,
+    error: problems.length ? `Finished with problems: ${problems.map((k) => `${k.replace(/Error$/, "")}: ${String(r[k])}`).join("; ")}` : undefined,
+    summary: `Done in ${Math.round(Number(r.ms ?? 0) / 100) / 10}s: ${reminders} reminder${reminders === 1 ? "" : "s"} sent, ${google?.users ?? 0} Google calendar${google?.users === 1 ? "" : "s"} updated${google?.errors ? ` (${google.errors} failed)` : ""}.`,
+  };
+}
+
+/** Lead: how long the public calendar data is cached (seconds). */
+export async function savePublicCacheForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change this.");
+  const secs = Number(formData.get("seconds"));
+  if (!Number.isFinite(secs) || secs < 30 || secs > 3600) return;
+  const sb = await createClient();
+  const { error } = await sb
+    .from("calendar_settings")
+    .update({ public_cache_seconds: Math.round(secs), updated_by: me.id, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) throw new Error(error.message);
+  const { updateTag } = await import("next/cache");
+  updateTag("cal-public-cache");
+  revalidatePath("/portal/admin/site");
+}
+
+/** Lead: daily CPU budget (cap, warning level, on/off). Migration 0035. */
+export async function saveCpuBudgetForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change the budget.");
+  const minutes = Number(formData.get("cap_minutes"));
+  const warn = Number(formData.get("warn_pct"));
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_cpu_budget", {
+    p_cap_seconds: Math.round(minutes * 60),
+    p_warn_pct: Math.round(warn),
+    p_enabled: formData.get("enabled") === "on",
+    p_report_minutes: Math.round(Number(formData.get("report_minutes")) || 360),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/portal/admin/site");
+}
+
+/** Lead: report this server's CPU now and refresh the budget card. */
+export async function measureCpuNowForm(): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can do that.");
+  const { measureNow } = await import("@/lib/cpu-meter");
+  await measureNow();
+  revalidatePath("/portal/admin/site");
 }

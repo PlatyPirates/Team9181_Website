@@ -406,7 +406,7 @@ The site is billed for Vercel Active CPU (the Hobby plan has about 4 hours a mon
 
 ## Data model
 
-v1 is one migration, `0030_inventory.sql` (0029 is reserved for Attendance). All tables are prefixed `inv_`, RLS is on every table through `inv_can()`, and stock only changes through security-definer functions that write the ledger.
+v1 is one migration, `0038_inventory.sql`. All tables are prefixed `inv_`, RLS is on every table through `inv_can()`, and stock only changes through security-definer functions that write the ledger.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
@@ -452,7 +452,7 @@ Functions:
 
 | Phase | Contents |
 | --- | --- |
-| v1 | Categories with spec fields, parts with size shapes, cut stock tracked as pieces, assemblies with Build one, locations and colors, search with typo tolerance, QR scanner, part detail with Add / Take / Set count / Move, build allocations, custom dashboard (all cards), low-stock rule and alerts, edit requests and approval queue, stock history page, PO page reading Purchases, New PO / Reorder prefill, receiving adds stock, label printing, permissions and settings. Migration 0030. |
+| v1 | Categories with spec fields, parts with size shapes, cut stock tracked as pieces, assemblies with Build one, locations and colors, search with typo tolerance, QR scanner, part detail with Add / Take / Set count / Move, build allocations, custom dashboard (all cards), low-stock rule and alerts, edit requests and approval queue, stock history page, PO page reading Purchases, New PO / Reorder prefill, receiving adds stock, label printing, permissions and settings. Migration 0038. |
 | v1.1 | Bulk import from CSV (or a Google Sheet export), bulk edit in the parts table, "Not touched in 6 months" cleanup report. |
 | v2 | Cycle counts (count one location at a time with a guided list), reorder suggestions grouped by vendor, nesting several cuts on one sheet, offline-tolerant Take (queued when Wi-Fi drops). |
 | Later | Serial-number tracking for motors and controllers (hours, condition), Onshape BOM import into a build, competition pit kit checklists, tool checkout. |

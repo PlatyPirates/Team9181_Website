@@ -1,4 +1,5 @@
 // Shared look for the Finances pages: same tokens and pieces as Grants & Sponsors.
+import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
@@ -22,9 +23,12 @@ export function FinNav({ active, can, pending }: {
     { key: "permissions", href: "/portal/finances/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/finances/admin/settings", admin: true, label: "Settings", show: can("settings") || can("manage_budget") },
   ];
+  const shown = links.filter((l) => l.show);
   return (
-    <nav className="mt-6 flex flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3" aria-label="Finances">
-      {links.filter((l) => l.show).map((l, i, shown) => (
+    <>
+    <MobileTabMenu items={shown} active={active} label="Finances" />
+    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Finances">
+      {shown.map((l, i) => (
         <Fragment key={l.key}>
         {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
         <Link
@@ -42,6 +46,7 @@ export function FinNav({ active, can, pending }: {
         </Fragment>
       ))}
     </nav>
+    </>
   );
 }
 

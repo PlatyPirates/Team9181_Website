@@ -1,3 +1,4 @@
+import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -43,7 +44,8 @@ export default async function RecruitingPage({ searchParams }: { searchParams: P
         </div>
       </div>
 
-      <nav className="mt-8 flex flex-wrap gap-2 border-b border-[color:var(--p-border)] pb-3" aria-label="Audience">
+      <MobileTabMenu items={TABS.map((t) => ({ key: t, href: href(t, filter), label: t === "all" ? "All" : KIND_LABEL[t] }))} active={tab} label="Audience" />
+      <nav className="mt-8 hidden flex-wrap gap-2 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Audience">
         {TABS.map((t) => (
           <Link
             key={t}

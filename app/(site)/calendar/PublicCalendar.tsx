@@ -8,7 +8,8 @@ import type { EventClickArg, EventInput, EventSourceFuncArg } from "@fullcalenda
 import { DateTime } from "luxon";
 import { CAL_TZ } from "@/lib/calendar/types";
 import { formatRange } from "@/lib/calendar/time";
-import CalendarEventBox from "@/components/CalendarEventBox";
+import CalendarEventBox, { calMoreLink } from "@/components/CalendarEventBox";
+import useNarrowScreen from "@/components/useNarrowScreen";
 import { DEFAULT_EVENT_STYLE, asEventStyle, type EventStyle } from "@/lib/calendar/types";
 import PublicEventsList from "./PublicEventsList";
 
@@ -29,16 +30,8 @@ const wallDate = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).setZone
 
 export default function PublicCalendar() {
   const [open, setOpen] = useState<PublicEvent | null>(null);
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useNarrowScreen();
   const [style, setStyle] = useState<EventStyle>(DEFAULT_EVENT_STYLE);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 640px)");
-    const set = () => setNarrow(mq.matches);
-    set();
-    mq.addEventListener("change", set);
-    return () => mq.removeEventListener("change", set);
-  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
@@ -72,16 +65,16 @@ export default function PublicCalendar() {
 
   return (
     <>
-      <div className={`cal-theme cal-site cal-ev-${style} relative left-1/2 w-[min(1652px,calc(100vw-48px))] -translate-x-1/2 rounded border border-maroon-deep/12 bg-cream p-3 shadow-card sm:p-4`}>
+      <div className={`cal-theme cal-site cal-ev-${style} relative left-1/2 w-[calc(100vw-12px)] -translate-x-1/2 rounded border border-maroon-deep/12 bg-cream p-1.5 shadow-card sm:w-[min(1652px,calc(100vw-48px))] sm:p-4`}>
         <FullCalendar
-          key={narrow ? "narrow" : "wide"}
           plugins={[dayGridPlugin, listPlugin, luxonPlugin]}
-          initialView={narrow ? "listMonth" : "dayGridMonth"}
+          initialView="dayGridMonth"
           timeZone={CAL_TZ}
           headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,listMonth" }}
           buttonText={{ today: "Today", month: "Month", list: "List" }}
           height="auto"
           dayMaxEvents={3}
+          moreLinkContent={calMoreLink(narrow)}
           eventDisplay="block"
           eventContent={CalendarEventBox}
           events={events}

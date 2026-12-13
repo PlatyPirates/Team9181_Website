@@ -76,3 +76,63 @@ export function welcomeEmail(x: { full_name: string; username: string; email: st
     ),
   };
 }
+
+/** "Your account has been approved" email for a member a Lead just approved. */
+export function approvedEmail(x: { full_name: string; username: string; email: string; loginUrl: string }) {
+  const first = x.full_name.trim().split(/\s+/)[0] || x.username;
+  const body = `
+    <div style="font-family:'Courier New',Courier,monospace;font-size:11px;letter-spacing:2px;color:#6b1e2a;text-transform:uppercase;">Member Portal</div>
+    <h1 style="margin:8px 0 16px 0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.2;color:#221d1b;">You're approved, ${esc(first)}!</h1>
+    <p style="margin:0 0 16px 0;font-family:${FONT};font-size:16px;line-height:1.6;color:#221d1b;">
+      A team Lead approved your Platy Pirates Member Portal account. You can sign in now.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px 0;"><tr>
+      <td style="padding:10px 16px;border:1px solid #d9c9a8;border-radius:6px;background-color:#fbf6ea;font-family:${FONT};font-size:15px;line-height:1.5;color:#221d1b;">
+        Your username: <strong style="font-family:'Courier New',Courier,monospace;font-size:16px;">${esc(x.username)}</strong><br>
+        <span style="font-size:13px;color:#6e625a;">Sign in with this or ${esc(x.email)}.</span>
+      </td></tr></table>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0;"><tr>
+      <td align="center" bgcolor="#6b1e2a" style="border-radius:6px;">
+        <a href="${esc(x.loginUrl)}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:${FONT};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Sign in</a>
+      </td></tr></table>
+    <p style="margin:0;font-family:${FONT};font-size:14px;line-height:1.6;color:#221d1b;">
+      Forgot your password? Use <a href="${esc(x.loginUrl.replace(/\/login$/, "/forgot-password"))}" style="color:#6b1e2a;">Forgot password</a> on the sign-in page.
+    </p>`;
+  return {
+    subject: "Your Platy Pirates portal account is approved",
+    html: frame("Your Member Portal account is approved. You can sign in now.", body, "You're getting this because you signed up for the Platy Pirates Member Portal."),
+  };
+}
+
+/** Send one portal email through Resend. Never throws. */
+export async function sendPortalEmail(to: string, subject: string, html: string) {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || !to) {
+    if (!key) console.error("[portal-email] RESEND_API_KEY is not set, so no email was sent");
+    return;
+  }
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: process.env.PORTAL_FROM_EMAIL || "PlatyPirates Team 9181 <noreply@team9181.org>",
+        to: [to],
+        reply_to: TEAM_EMAIL,
+        subject,
+        html,
+      }),
+    });
+    if (!r.ok) console.error("[portal-email] Resend failed for", to, r.status, await r.text());
+  } catch (e) {
+    console.error("[portal-email] send failed", e);
+  }
+}
+
+/** Email a member that their account was approved. Never throws. */
+export async function notifyApproved(p: { full_name: string | null; username: string; email: string | null }) {
+  if (!p.email) return;
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.team9181.org").replace(/\/$/, "");
+  const m = approvedEmail({ full_name: p.full_name ?? "", username: p.username, email: p.email, loginUrl: `${site}/portal/login` });
+  await sendPortalEmail(p.email, m.subject, m.html);
+}

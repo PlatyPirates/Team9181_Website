@@ -1,3 +1,4 @@
+import { publicCacheHeader, publicCacheSeconds } from "@/lib/calendar/public-cache";
 import { NextResponse } from "next/server";
 import { loadPublicEvents, teamEventStyle } from "@/lib/calendar/server";
 
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
           linkUrl: o.linkUrl,
         })),
       },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } },
+      { headers: { "Cache-Control": publicCacheHeader(await publicCacheSeconds()) } },
     );
   } catch (err) {
     console.error("[calendar] public events failed", err);

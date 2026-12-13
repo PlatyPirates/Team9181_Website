@@ -181,6 +181,17 @@ export default function EventPanel({
                 </div>
               )}
               <EventTraining eventId={eventId} />
+              {!ev.all_day && occEnd && (
+                <div>
+                  <dt className={labelCls}>Attendance</dt>
+                  <dd>
+                    <a href={`/portal/attendance/away?event=${eventId}&occ=${encodeURIComponent(occurrence || occStart)}`}
+                      className="text-sm text-[color:var(--p-accent)] underline-offset-2 hover:underline">
+                      Can&apos;t make it, coming late or joining online? Let mentors know
+                    </a>
+                  </dd>
+                </div>
+              )}
               {notes && (
                 <div>
                   <dt className={labelCls}>Notes</dt>

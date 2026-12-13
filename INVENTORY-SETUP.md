@@ -11,8 +11,8 @@ through against real data.
 Design: `design_Docs/Inventory App Design.md`.
 
 ## 1. Database
-Run `supabase/migrations/0030_inventory.sql` in the Supabase SQL editor **after** 0014 (Purchases)
-and 0028 (job schedule). 0029 is left for Attendance. It is safe to run more than once.
+Run `supabase/migrations/0038_inventory.sql` in the Supabase SQL editor **after** 0014 (Purchases)
+and 0028 (job schedule). It is safe to run more than once.
 
 It creates the `inv_*` tables, permissions and role defaults, settings, the private `inventory`
 storage bucket (photos, 5 MB, JPEG / PNG / WebP), and the search and stock functions the browser calls.
@@ -40,7 +40,7 @@ camera opens the part or bin. Avery 5160 (small) or 5163 (large); print at 100% 
 
 ## 5. Optional
 - `INVENTORY_FROM_EMAIL` env var on Vercel (falls back to `TRAINING_FROM_EMAIL`, then `RECRUITING_FROM_EMAIL`).
-- Low-stock alerts ride on the existing 10-minute cron (`/api/calendar/cron`); nothing new to schedule.
+- Low-stock alerts ride on the existing background job (`/api/calendar/cron`, on the Lead's schedule); nothing new to schedule.
 - Each person turns their low-stock email / phone alerts on or off under My alerts on the Inventory home page.
 
 ## Not in v1
