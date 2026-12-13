@@ -67,7 +67,7 @@ export interface FixRow {
   id: string;
   member_id: string;
   session_id: string | null;
-  kind: "in" | "out" | "missing";
+  kind: "in" | "out" | "missing" | "delete";
   want_started_at: string | null;
   want_ended_at: string | null;
   reason: string;
@@ -76,6 +76,10 @@ export interface FixRow {
   decided_at: string | null;
   decision_note: string | null;
   created_at: string;
+  /** From 0040 (select "*" to get them): linked meeting and who asked (a mentor, for delete requests). */
+  meeting_event_id?: string | null;
+  meeting_start?: string | null;
+  requested_by?: string | null;
 }
 export const FIX_COLS = "id, member_id, session_id, kind, want_started_at, want_ended_at, reason, status, decided_by, decided_at, decision_note, created_at";
 

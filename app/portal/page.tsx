@@ -79,14 +79,18 @@ async function attendanceTile(memberId: string, role: string): Promise<{ note: s
 }
 
 /** Attendance requests waiting on this person: time fixes (approve) + tracked hours in their scope (approve_hours). */
-async function attendanceWaiting(memberId: string): Promise<number> {
+async function attendanceWaiting(memberId: string, role: string): Promise<number> {
   try {
     const sb = await createClient();
     const [{ data: perms }, { data: hrs }] = await Promise.all([sb.rpc("att_my_perms"), sb.rpc("att_track_pending_count")]);
     const canFix = ((perms as string[] | null) ?? []).includes("approve");
-    const fixes = canFix
-      ? (await sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending").neq("member_id", memberId)).count ?? 0
-      : 0;
+    // Deletions of a student's entry go to any other mentor or Lead.
+    const adult = role === "mentor" || role === "lead";
+    let fq = sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending").neq("member_id", memberId)
+      .or(`requested_by.is.null,requested_by.neq.${memberId}`);
+    if (!adult) fq = fq.neq("kind", "delete");
+    if (!canFix) fq = fq.eq("kind", "delete");
+    const fixes = canFix || adult ? (await fq).count ?? 0 : 0;
     return fixes + Number(hrs ?? 0);
   } catch {
     return 0;
@@ -113,7 +117,7 @@ async function safe(f: () => Promise<number>): Promise<number> {
 async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, number>> {
   const has = (k: string) => keys.has(k);
   const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting] = await Promise.all([
-    has("attendance") ? attendanceWaiting(m.id) : 0,
+    has("attendance") ? attendanceWaiting(m.id, m.role) : 0,
     has("admin") ? pendingAccounts() : 0,
     has("calendar") ? safe(async () => {
       const ctx = await getCalendarContext(m);

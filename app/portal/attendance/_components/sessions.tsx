@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { REVIEW_LABEL, SOURCE_LABEL, clock, counts, dayLabel, duration, type HoursFormat, type SessionRow } from "@/lib/attendance";
 import { Pill, table, td, th, muted } from "./ui";
+import { DeleteEntry } from "./entry";
 
-export function SessionTable({ rows, fixLinks, editHref, fmt = "d2" }: { rows: SessionRow[]; fixLinks?: boolean; editHref?: (s: SessionRow) => string; fmt?: HoursFormat }) {
+/** `deletable`: "own" = the member deletes their entries; "ask" = a mentor or Lead asks to delete a student's entry. */
+export function SessionTable({ rows, fixLinks, editHref, fmt = "d2", deletable }: { rows: SessionRow[]; fixLinks?: boolean; editHref?: (s: SessionRow) => string; fmt?: HoursFormat; deletable?: "own" | "ask" }) {
   if (!rows.length) return <p className={`text-sm ${muted}`}>No sessions in this stretch.</p>;
   return (
     <div className="overflow-x-auto">
@@ -33,6 +35,7 @@ export function SessionTable({ rows, fixLinks, editHref, fmt = "d2" }: { rows: S
               <td className={`${td} whitespace-nowrap text-right text-xs`}>
                 {fixLinks && <Link className="text-[color:var(--p-accent)] hover:underline" href={`/portal/attendance/fix?session=${s.id}&kind=${s.ended_at ? "out" : "in"}`}>Fix time</Link>}
                 {editHref && <Link className="text-[color:var(--p-accent)] hover:underline" href={editHref(s)}>Edit</Link>}
+                {deletable && <span className={fixLinks || editHref ? "ml-3" : ""}><DeleteEntry id={s.id} mode={deletable} /></span>}
               </td>
             </tr>
           ))}

@@ -1,17 +1,20 @@
 "use client";
 import { useState } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import { clock, dayLabel, duration, toLocalInput, type HoursFormat, type SessionRow } from "@/lib/attendance";
+import { clock, dayLabel, duration, fromLocalInput, toLocalInput, type HoursFormat, type SessionRow } from "@/lib/attendance";
 import { requestFix, type ActionState } from "../actions";
 import { Field, btnCta, inputCls, muted, panel } from "../_components/ui";
 
 const KINDS = [
   { key: "in", label: "I got there earlier", hint: "Change when you checked in." },
   { key: "out", label: "I forgot to check out / left at another time", hint: "Change when you checked out." },
-  { key: "missing", label: "I forgot to check in at all", hint: "Add a whole session." },
+  { key: "missing", label: "Add a time entry", hint: "Forgot to check in, or worked somewhere else." },
 ] as const;
 
-export function FixForm({ sessions, kind: k0, session: s0, meeting, fmt = "d2" }: {
+type Mtg = { eventId: string; key: string; title: string; start: string; end: string };
+
+export function FixForm({ sessions, kind: k0, session: s0, meeting, meetings = [], fmt = "d2" }: {
+  meetings?: Mtg[];
   fmt?: HoursFormat;
   sessions: SessionRow[];
   kind: "in" | "out" | "missing";
@@ -22,6 +25,14 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting, fmt = "d2" }
   const [session, setSession] = useState(s0 ?? sessions[0]?.id ?? "");
   const [state, submit, pending] = useKeptActionState<ActionState>(requestFix, {});
   const s = sessions.find((x) => x.id === session);
+  // New entry: the times are controlled so we can offer the meetings they overlap.
+  const [nStart, setNStart] = useState(toLocalInput(meeting?.start));
+  const [nEnd, setNEnd] = useState(toLocalInput(meeting?.end));
+  const a = Date.parse(fromLocalInput(nStart) ?? "");
+  const b = Date.parse(fromLocalInput(nEnd) ?? "");
+  const overlap = kind === "missing" && a < b ? meetings.filter((m) => Date.parse(m.start) < b && Date.parse(m.end) > a) : [];
+  const [link, setLink] = useState("");
+  const linkVal = link === "none" ? "" : overlap.some((m) => `${m.eventId}|${m.key}` === link) ? link : overlap[0] ? `${overlap[0].eventId}|${overlap[0].key}` : "";
   if (state.ok) {
     return (
       <section className={panel}>
@@ -57,7 +68,7 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting, fmt = "d2" }
               ))}
             </select>
           ) : (
-            <p className={`text-sm ${muted}`}>No sessions in the time you can fix. Pick &quot;I forgot to check in at all&quot;.</p>
+            <p className={`text-sm ${muted}`}>No sessions in the time you can fix. Pick &quot;Add a time entry&quot;.</p>
           )}
         </Field>
       )}
@@ -65,17 +76,38 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting, fmt = "d2" }
       <div className="grid gap-4 sm:grid-cols-2">
         {(kind === "in" || kind === "missing") && (
           <Field label="I got there at" hint={kind === "in" && s ? `Now: ${clock(s.started_at)}` : meeting ? `${meeting.title} started ${clock(meeting.start)}` : undefined}>
-            <input key={`in-${session}-${kind}`} type="datetime-local" name="start" required className={inputCls}
-              defaultValue={kind === "in" ? toLocalInput(meeting && s && Date.parse(meeting.start) < Date.parse(s.started_at) ? meeting.start : s?.started_at) : toLocalInput(meeting?.start)} />
+            {kind === "missing" ? (
+              <input type="datetime-local" name="start" required className={inputCls} value={nStart} onChange={(e) => setNStart(e.target.value)} />
+            ) : (
+              <input key={`in-${session}-${kind}`} type="datetime-local" name="start" required className={inputCls}
+                defaultValue={toLocalInput(meeting && s && Date.parse(meeting.start) < Date.parse(s.started_at) ? meeting.start : s?.started_at)} />
+            )}
           </Field>
         )}
         {(kind === "out" || kind === "missing") && (
           <Field label="I left at" hint={kind === "out" && s?.ended_at ? `Now: ${clock(s.ended_at)}` : meeting ? `${meeting.title} ended ${clock(meeting.end)}` : undefined}>
-            <input key={`out-${session}-${kind}`} type="datetime-local" name="end" required className={inputCls}
-              defaultValue={toLocalInput(kind === "out" ? s?.ended_at ?? meeting?.end : meeting?.end)} />
+            {kind === "missing" ? (
+              <input type="datetime-local" name="end" required className={inputCls} value={nEnd} onChange={(e) => setNEnd(e.target.value)} />
+            ) : (
+              <input key={`out-${session}-${kind}`} type="datetime-local" name="end" required className={inputCls}
+                defaultValue={toLocalInput(s?.ended_at ?? meeting?.end)} />
+            )}
           </Field>
         )}
       </div>
+
+      {kind === "missing" && (
+        <Field label="Link to a meeting" hint={overlap.length ? "Linked time counts as meeting attendance. Pick None for work outside a meeting." : "No meeting overlaps these times, so this counts as tracked hours."}>
+          <select name="meeting" value={overlap.length ? linkVal : ""} onChange={(e) => setLink(e.target.value || "none")} disabled={!overlap.length} className={inputCls}>
+            <option value="">None</option>
+            {overlap.map((m) => (
+              <option key={`${m.eventId}|${m.key}`} value={`${m.eventId}|${m.key}`}>
+                {m.title} · {dayLabel(m.start)} {clock(m.start)} – {clock(m.end)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
 
       <Field label="Why?" hint='A few words is plenty, for example "phone died" or "forgot to scan".'>
         <input name="reason" required minLength={2} maxLength={500} className={inputCls} />

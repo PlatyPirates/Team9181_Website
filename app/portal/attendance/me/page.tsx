@@ -4,7 +4,8 @@ import { currentSeason, dayStartIso, getSeasons, getSettings, requireAtt, sumHou
 import { SESSION_COLS, addDays, counts, hours, todayYmd, type SessionRow } from "@/lib/attendance";
 import { AttNav } from "../_components/nav";
 import { SessionTable } from "../_components/sessions";
-import { Choices, PageHead, Stat, muted, sectionTitle } from "../_components/ui";
+import Link from "next/link";
+import { Choices, PageHead, Stat, btnCta, muted, sectionTitle } from "../_components/ui";
 import { PinCard, PrefsCard } from "./Prefs";
 
 export const metadata: Metadata = { title: "My hours · Attendance" };
@@ -37,7 +38,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Hours" title={self ? "My hours" : `${student?.name}'s hours`}>
-        {self ? "Every check-in you've made. Spot a wrong time? Use Fix time on that row." : "Your student's check-ins. Only they can ask to fix a time."}
+        {self ? "Every check-in you've made. Spot a wrong time? Use Fix time on that row. Forgot one? Add a time entry." : "Your student's check-ins. Only they can ask to fix a time."}
       </PageHead>
       <AttNav active="me" ctx={ctx} />
       {ctx.students.length > 0 && (
@@ -65,9 +66,10 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
                 { key: "all", label: "All", href: `${base}all` },
               ]} />
               {self && <a href={`/portal/attendance/export?me=1&from=${from}`} className="text-sm text-[color:var(--p-accent)] hover:underline">CSV</a>}
+              {self && ctx.can("use") && <Link href="/portal/attendance/fix?kind=missing" className={btnCta}>+ Add a time entry</Link>}
             </div>
           </div>
-          <SessionTable rows={rows} fixLinks={self && ctx.can("use")} fmt={settings.hours_format} />
+          <SessionTable rows={rows} fixLinks={self && ctx.can("use")} fmt={settings.hours_format} deletable={self ? "own" : undefined} />
         </section>
         {self && ctx.can("use") && (
           <aside className="space-y-4">

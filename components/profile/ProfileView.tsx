@@ -273,7 +273,12 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
             const fields: CardField[] = s.fields
               .filter((f) => canSeeField(f, viewer, subjectCtx))
               .filter((f) => f.type !== "birthday" || values.birthday || canEditAny)
-              .map((f) => ({ ...f, editable: canEditField(f, viewer) }));
+              .map((f) => ({
+                ...f,
+                // Only mark a field required (*) for roles that must fill it, e.g. shirt size is optional for mentors.
+                required: f.required && appliesTo(f.required, role) ? f.required : undefined,
+                editable: canEditField(f, viewer),
+              }));
             if (fields.length === 0) return null;
             const note = s.key === "team" && fields.some((f) => f.key === "skills")
               ? "Skills are visible only to this member, their parents and Leads."

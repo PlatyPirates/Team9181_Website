@@ -5,7 +5,7 @@ import { toLocalInput } from "@/lib/attendance";
 import { cancelFix, decideFix, reviewHours, type ActionState } from "../actions";
 import { btnCta, btnGhost, inputCls, muted } from "../_components/ui";
 
-export function Decide({ id, start, end }: { id: string; start: string | null; end: string | null }) {
+export function Decide({ id, start, end, times = true }: { id: string; start: string | null; end: string | null; times?: boolean }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(decideFix, {});
   const [edit, setEdit] = useState(false);
   if (state.ok) return <p className="text-sm font-semibold text-[color:var(--p-text)]">{state.message}</p>;
@@ -22,7 +22,7 @@ export function Decide({ id, start, end }: { id: string; start: string | null; e
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" name="decision" value="approve" disabled={pending} className={btnCta}>{edit ? "Approve with these times" : "Approve"}</button>
         <button type="submit" name="decision" value="decline" disabled={pending} className={btnGhost}>Decline</button>
-        {!edit && <button type="button" onClick={() => setEdit(true)} className={`text-xs underline ${muted}`}>Change the times</button>}
+        {!edit && times && <button type="button" onClick={() => setEdit(true)} className={`text-xs underline ${muted}`}>Change the times</button>}
       </div>
       {state.error && <p className="text-sm text-[color:var(--p-error-text)]">{state.error}</p>}
     </form>

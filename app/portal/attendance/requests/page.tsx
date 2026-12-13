@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { getSettings, peopleNames, requireAtt, signTrackPhotos } from "@/lib/attendance-server";
-import { FIX_COLS, REVIEW_LABEL, SESSION_COLS, clock, dayLabel, duration, type FixRow, type HoursFormat, type SessionRow } from "@/lib/attendance";
+import { REVIEW_LABEL, SESSION_COLS, clock, dayLabel, duration, type FixRow, type HoursFormat, type SessionRow } from "@/lib/attendance";
 import { AttNav } from "../_components/nav";
-import { Empty, PageHead, Pill, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Empty, PageHead, Pill, btnCta, linkCls, muted, panel, sectionTitle } from "../_components/ui";
 import { CancelFix, Decide, ReviewHours } from "./Decide";
 
 export const metadata: Metadata = { title: "Requests · Attendance" };
 
-const KIND: Record<string, string> = { in: "Earlier check-in", out: "Check-out time", missing: "Missed session" };
+const KIND: Record<string, string> = { in: "Earlier check-in", out: "Check-out time", missing: "Added time entry", delete: "Delete entry" };
 const TONE = { pending: "warn", approved: "ok", declined: "bad", cancelled: "info" } as const;
 
 function span(a: string | null, b: string | null, fmt: HoursFormat) {
@@ -22,10 +22,13 @@ export default async function RequestsPage() {
   const sb = await createClient();
   const canApprove = ctx.can("approve");
   const canHours = ctx.can("approve_hours");
+  // Mentors and Leads approve each other's requests to delete a student's entry.
+  const adult = ["mentor", "lead"].includes(ctx.me.role);
+  const seeQueue = canApprove || adult;
   const fmt = (await getSettings(sb)).hours_format;
   const [{ data: queue }, { data: mine }, { data: hq }, { data: myTracked }] = await Promise.all([
-    canApprove ? sb.from("att_fix_requests").select(FIX_COLS).eq("status", "pending").order("created_at") : Promise.resolve({ data: [] }),
-    sb.from("att_fix_requests").select(FIX_COLS).eq("member_id", ctx.me.id).order("created_at", { ascending: false }).limit(20),
+    seeQueue ? sb.from("att_fix_requests").select("*").eq("status", "pending").order("created_at") : Promise.resolve({ data: [] }),
+    sb.from("att_fix_requests").select("*").eq("member_id", ctx.me.id).order("created_at", { ascending: false }).limit(20),
     canHours ? sb.rpc("att_track_queue") : Promise.resolve({ data: [] }),
     sb.from("att_sessions").select(SESSION_COLS).eq("member_id", ctx.me.id).eq("kind", "tracked").not("ended_at", "is", null)
       .order("started_at", { ascending: false }).limit(15),
@@ -33,19 +36,32 @@ export default async function RequestsPage() {
   const hours = (hq ?? []) as { id: string; member_id: string; name: string; subteams: string[] | null; started_at: string; ended_at: string; online: boolean; note: string | null; photo_path: string | null }[];
   const photos = await signTrackPhotos(hours.map((h) => h.photo_path));
   const tracked = (myTracked ?? []) as SessionRow[];
-  const q = (queue ?? []) as FixRow[];
-  const my = (mine ?? []) as FixRow[];
-  const sessIds = [...q, ...my].map((f) => f.session_id).filter(Boolean) as string[];
+  const q = ((queue ?? []) as FixRow[]).filter((f) =>
+    f.member_id !== ctx.me.id && f.requested_by !== ctx.me.id && (f.kind === "delete" ? adult : canApprove));
+  const my = ((mine ?? []) as FixRow[]).filter((f) => f.kind !== "delete" || !f.requested_by || f.requested_by === ctx.me.id);
+  const { data: askedDel } = adult
+    ? await sb.from("att_fix_requests").select("*").eq("kind", "delete").eq("requested_by", ctx.me.id).neq("member_id", ctx.me.id).order("created_at", { ascending: false }).limit(10)
+    : { data: [] };
+  const myDel = (askedDel ?? []) as FixRow[];
+  const evIds = [...new Set([...q, ...my].map((f) => f.meeting_event_id).filter(Boolean))] as string[];
+  const { data: mt } = evIds.length ? await sb.from("att_meetings").select("event_id, occ_start, title").in("event_id", evIds) : { data: [] };
+  const meetingTitle = (f: FixRow) => f.meeting_event_id
+    ? ((mt ?? []) as { event_id: string; occ_start: string; title: string }[]).find((m) => m.event_id === f.meeting_event_id && Date.parse(m.occ_start) === Date.parse(f.meeting_start ?? ""))?.title ?? "a meeting"
+    : null;
+  const sessIds = [...q, ...my, ...myDel].map((f) => f.session_id).filter(Boolean) as string[];
   const { data: sess } = sessIds.length ? await sb.from("att_sessions").select(SESSION_COLS).in("id", sessIds) : { data: [] };
   const byId = new Map(((sess ?? []) as SessionRow[]).map((s) => [s.id, s]));
-  const names = await peopleNames(sb, [...q.map((f) => f.member_id), ...my.map((f) => f.decided_by)]);
+  const names = await peopleNames(sb, [...q.flatMap((f) => [f.member_id, f.requested_by]), ...[...my, ...myDel].flatMap((f) => [f.decided_by, f.member_id])]);
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Requests" title={canApprove || canHours ? "Requests" : "My requests"}>
-        {canApprove || canHours ? "Approve hours people tracked outside meetings, and time fixes. You can't approve your own." : "Your tracked hours and time fixes, and what happened to them."}
+      <PageHead eyebrowText="ATT · Requests" title={seeQueue || canHours ? "Requests" : "My requests"}>
+        {seeQueue || canHours ? "Approve tracked hours, added time entries, time fixes and deletions. You can't approve your own." : "Your tracked hours, time entries and fixes, and what happened to them."}
       </PageHead>
       <AttNav active="requests" ctx={ctx} />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href="/portal/attendance/fix?kind=missing" className={btnCta}>+ Add a time entry</Link>
+      </div>
 
       {canHours && (
         <section className="mt-6">
@@ -77,9 +93,9 @@ export default async function RequestsPage() {
         </section>
       )}
 
-      {canApprove && (
+      {seeQueue && (
         <section className="mt-6">
-          <h2 className={sectionTitle}>Time fixes to approve ({q.length})</h2>
+          <h2 className={sectionTitle}>{canApprove ? "Time entries and fixes to approve" : "Deletions to approve"} ({q.length})</h2>
           {!q.length ? <div className="mt-2"><Empty>Nothing waiting. Nice.</Empty></div> : (
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               {q.map((f) => {
@@ -89,16 +105,17 @@ export default async function RequestsPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <Link href={`/portal/attendance/people/${f.member_id}`} className="font-semibold text-[color:var(--p-text)] hover:underline">{names[f.member_id] ?? "Someone"}</Link>
-                        <div className={`text-xs ${muted}`}>{KIND[f.kind]} · asked {dayLabel(f.created_at)}</div>
+                        <div className={`text-xs ${muted}`}>{KIND[f.kind]} · asked {dayLabel(f.created_at)}{f.requested_by && f.requested_by !== f.member_id ? ` by ${names[f.requested_by] ?? "someone"}` : ""}</div>
                       </div>
-                      {s?.auto_closed && <Pill tone="warn">auto-closed</Pill>}
+                      {f.kind === "delete" ? <Pill tone="bad">delete</Pill> : s?.auto_closed && <Pill tone="warn">auto-closed</Pill>}
                     </div>
                     <dl className="mt-2 grid grid-cols-[70px_1fr] gap-y-1 text-sm">
-                      {s && <><dt className={muted}>Now</dt><dd className="text-[color:var(--p-text)]">{span(s.started_at, s.ended_at, fmt)}</dd></>}
-                      <dt className={muted}>Asked</dt><dd className="font-semibold text-[color:var(--p-text)]">{span(f.want_started_at, f.want_ended_at, fmt)}</dd>
+                      {s && <><dt className={muted}>{f.kind === "delete" ? "Entry" : "Now"}</dt><dd className={f.kind === "delete" ? "font-semibold text-[color:var(--p-text)]" : "text-[color:var(--p-text)]"}>{span(s.started_at, s.ended_at, fmt)}</dd></>}
+                      {f.kind !== "delete" && <><dt className={muted}>Asked</dt><dd className="font-semibold text-[color:var(--p-text)]">{span(f.want_started_at, f.want_ended_at, fmt)}</dd></>}
+                      {meetingTitle(f) && <><dt className={muted}>Meeting</dt><dd className="text-[color:var(--p-text)]">{meetingTitle(f)}</dd></>}
                       <dt className={muted}>Why</dt><dd className="text-[color:var(--p-text)]">{f.reason}</dd>
                     </dl>
-                    <div className="mt-3"><Decide id={f.id} start={f.want_started_at} end={f.want_ended_at} /></div>
+                    <div className="mt-3"><Decide id={f.id} start={f.want_started_at} end={f.want_ended_at} times={f.kind !== "delete"} /></div>
                   </article>
                 );
               })}
@@ -130,7 +147,7 @@ export default async function RequestsPage() {
       {ctx.can("use") && (
         <section className="mt-8">
           <div className="flex items-baseline justify-between">
-            <h2 className={sectionTitle}>My time fixes</h2>
+            <h2 className={sectionTitle}>My time entries and fixes</h2>
             <Link href="/portal/attendance/fix" className={`text-sm ${linkCls}`}>Fix a time →</Link>
           </div>
           {!my.length ? <div className="mt-2"><Empty>You haven&apos;t asked for any fixes.</Empty></div> : (
@@ -138,7 +155,7 @@ export default async function RequestsPage() {
               {my.map((f) => (
                 <li key={f.id} className={`${panel} flex flex-wrap items-center justify-between gap-3`}>
                   <div>
-                    <div className="text-sm font-semibold text-[color:var(--p-text)]">{KIND[f.kind]}: {span(f.want_started_at, f.want_ended_at, fmt)}</div>
+                    <div className="text-sm font-semibold text-[color:var(--p-text)]">{KIND[f.kind]}: {f.kind === "delete" ? span(byId.get(f.session_id ?? "")?.started_at ?? null, byId.get(f.session_id ?? "")?.ended_at ?? null, fmt) : span(f.want_started_at, f.want_ended_at, fmt)}{meetingTitle(f) ? ` · ${meetingTitle(f)}` : ""}</div>
                     <div className={`text-xs ${muted}`}>
                       “{f.reason}”{f.decided_by && names[f.decided_by] ? ` · ${f.status} by ${names[f.decided_by]}` : ""}{f.decision_note ? ` · ${f.decision_note}` : ""}
                     </div>
@@ -151,6 +168,29 @@ export default async function RequestsPage() {
               ))}
             </ul>
           )}
+        </section>
+      )}
+
+      {myDel.length > 0 && (
+        <section className="mt-8">
+          <h2 className={sectionTitle}>Deletions I asked for</h2>
+          <ul className="mt-3 space-y-2">
+            {myDel.map((f) => {
+              const s = f.session_id ? byId.get(f.session_id) : null;
+              return (
+                <li key={f.id} className={`${panel} flex flex-wrap items-center justify-between gap-3`}>
+                  <div>
+                    <div className="text-sm font-semibold text-[color:var(--p-text)]">{names[f.member_id] ?? "Someone"}: {s ? span(s.started_at, s.ended_at, fmt) : "entry already removed"}</div>
+                    <div className={`text-xs ${muted}`}>“{f.reason}”{f.decided_by && names[f.decided_by] ? ` · ${f.status} by ${names[f.decided_by]}` : ""}</div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Pill tone={TONE[f.status]}>{f.status}</Pill>
+                    {f.status === "pending" && <CancelFix id={f.id} />}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
     </main>

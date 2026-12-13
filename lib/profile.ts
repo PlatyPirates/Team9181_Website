@@ -312,7 +312,7 @@ export const SECTIONS: Section[] = [
     title: "Logistics",
     roles: NOT_PARENT,
     fields: [
-      { key: "shirt_size", table: "profile_logistics", label: "T-shirt size", type: "select", see: "logistics", required: NOT_PARENT, options: opts(SHIRT_SIZES) },
+      { key: "shirt_size", table: "profile_logistics", label: "T-shirt size", type: "select", see: "logistics", required: ["student", "lead"], options: opts(SHIRT_SIZES) },
       { key: "transportation", table: "profile_logistics", label: "Transportation", type: "select", see: "logistics", roles: ["student"], options: optsFrom(TRANSPORTATION) },
       { key: "other_commitments", table: "profile_logistics", label: "Other commitments", type: "textarea", see: "logistics", roles: ["student"], hint: "Sports, clubs or jobs that affect when you can come.", max: 600 },
     ],

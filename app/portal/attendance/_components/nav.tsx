@@ -6,13 +6,24 @@ import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
 import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import type { AttContext } from "@/lib/attendance";
 
+// Waiting fixes this person can decide. Deletions of a student's entry go to any other mentor or Lead.
+function fixCount(sb: Awaited<ReturnType<typeof createClient>>, ctx: AttContext) {
+  const adult = ["mentor", "lead"].includes(ctx.me.role);
+  if (!ctx.can("approve") && !adult) return null;
+  let q = sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending").neq("member_id", ctx.me.id)
+    .or(`requested_by.is.null,requested_by.neq.${ctx.me.id}`);
+  if (!adult) q = q.neq("kind", "delete");
+  if (!ctx.can("approve")) q = q.eq("kind", "delete");
+  return q;
+}
+
 export type AttTab = "home" | "board" | "requests" | "away" | "me" | "people" | "metrics" | "kiosks" | "permissions" | "settings";
 
 export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext }) {
   let waiting = 0;
   const sb = await createClient();
   const [fixes, hrs] = await Promise.all([
-    ctx.can("approve") ? sb.from("att_fix_requests").select("id", { count: "exact", head: true }).eq("status", "pending").neq("member_id", ctx.me.id) : null,
+    fixCount(sb, ctx),
     ctx.can("approve_hours") ? sb.rpc("att_track_pending_count") : null,
   ]);
   waiting = (fixes?.count ?? 0) + Number(hrs?.data ?? 0);

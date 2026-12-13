@@ -47,7 +47,8 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0">
           <h2 className={`${sectionTitle} mb-2`}>Sessions</h2>
-          <SessionTable rows={rows} editHref={canEdit ? (s) => `?range=${r.key}&edit=${s.id}` : undefined} fmt={settings.hours_format} />
+          <SessionTable rows={rows} editHref={canEdit ? (s) => `?range=${r.key}&edit=${s.id}` : undefined} fmt={settings.hours_format}
+            deletable={person.id === ctx.me.id ? "own" : person.role === "student" && ["mentor", "lead"].includes(ctx.me.role) ? "ask" : undefined} />
         </section>
         {canEdit && (
           <aside className="space-y-4">

@@ -19,7 +19,7 @@ export default function WhosOnline({ viewerId }: { viewerId: string }) {
       {online.length > 0 && (
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {online.map((o) => (
-            <li key={o.id} className="flex items-center gap-2 rounded border border-[color:var(--p-border)] bg-[color:var(--p-surface)] px-3 py-2 text-sm">
+            <li key={o.id} className="portal-surface flex items-center gap-2 rounded border border-[color:var(--p-border)] bg-[color:var(--p-surface)] px-3 py-2 text-sm">
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#16a34a]" />
               <span className="min-w-0 flex-1 truncate">
                 <b className="text-[color:var(--p-text)]">{o.name}</b>{" "}

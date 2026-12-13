@@ -46,8 +46,11 @@ export async function requestFix(_: ActionState, fd: FormData): Promise<ActionSt
     if (kind !== "missing" && !UUID.test(session)) return { error: "Pick the session to fix." };
     if ((kind === "in" || kind === "missing") && !start) return { error: "Pick the time you got there." };
     if ((kind === "out" || kind === "missing") && !end) return { error: "Pick the time you left." };
+    // Optional meeting link for a new entry: "<event id>|<occurrence start ISO>".
+    const [ev, occ] = str(fd, "meeting").split("|");
+    const link = kind === "missing" && UUID.test(ev ?? "") && occ ? { p_event: ev, p_occ: occ } : {};
     const { data, error } = await sb.rpc("att_request_fix", {
-      p_session: kind === "missing" ? null : session, p_kind: kind, p_start: start, p_end: end, p_reason: str(fd, "reason"),
+      p_session: kind === "missing" ? null : session, p_kind: kind, p_start: start, p_end: end, p_reason: str(fd, "reason"), ...link,
     });
     if (error) return fail(error);
     const auto = (data as { auto?: boolean } | null)?.auto;
@@ -61,7 +64,8 @@ export async function requestFix(_: ActionState, fd: FormData): Promise<ActionSt
 
 export async function decideFix(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const { sb } = await need("approve");
+    // Delete requests are decided by any mentor or Lead (checked in SQL), so only membership is needed here.
+    const { sb } = await need();
     const id = str(fd, "id");
     const decision = str(fd, "decision");
     if (!UUID.test(id) || !["approve", "decline"].includes(decision)) return { error: "Unknown request." };
@@ -71,10 +75,24 @@ export async function decideFix(_: ActionState, fd: FormData): Promise<ActionSta
       p_id: id, p_decision: decision, p_start: fromLocalInput(str(fd, "start")), p_end: fromLocalInput(str(fd, "end")), p_note: note,
     });
     if (error) return fail(error);
-    const member = (data as { member_id?: string } | null)?.member_id;
-    if (member) after(() => notifyFixDecided(member, decision === "approve", note));
+    const { member_id: member, kind } = (data as { member_id?: string; kind?: string } | null) ?? {};
+    if (member && kind !== "delete") after(() => notifyFixDecided(member, decision === "approve", note));
     refresh(decision === "approve");
     return { ok: true, message: decision === "approve" ? "Approved." : "Declined.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Delete a time entry: your own right away; a student's (mentors and Leads) after a second mentor or Lead approves. */
+export async function deleteEntry(id: string, reason: string | null): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    if (!UUID.test(id)) return { error: "Unknown entry." };
+    const { data, error } = await sb.rpc("att_delete_session", { p_id: id, p_reason: reason });
+    if (error) return fail(error);
+    refresh(true);
+    return { ok: true, message: data === "requested" ? "Sent. Another mentor or Lead has to approve it." : "Deleted." };
   } catch (e) {
     return fail(e);
   }
@@ -208,6 +226,12 @@ export async function editSession(_: ActionState, fd: FormData): Promise<ActionS
     const id = str(fd, "id");
     if (!UUID.test(id)) return { error: "Unknown session." };
     const del = fd.get("delete") != null;
+    if (del) {
+      const { data, error } = await sb.rpc("att_delete_session", { p_id: id, p_reason: str(fd, "reason") });
+      if (error) return fail(error);
+      refresh(true);
+      return { ok: true, message: data === "requested" ? "Sent. Another mentor or Lead has to approve deleting a student's entry." : "Deleted.", savedAt: Date.now() };
+    }
     const { error } = await sb.rpc("att_edit_session", {
       p_id: id, p_start: fromLocalInput(str(fd, "start")), p_end: fromLocalInput(str(fd, "end")),
       p_excluded: fd.get("excluded") != null, p_reason: str(fd, "reason"), p_delete: del,
