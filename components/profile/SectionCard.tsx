@@ -357,6 +357,27 @@ function FieldInput({ f, values, missing = false, guided = false }: { f: CardFie
         </fieldset>,
       );
     }
+    case "money":
+      return wrap(
+        <label className="block">
+          {label}
+          <span className="relative block">
+            <span aria-hidden="true" className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm ${muted}`}>$</span>
+            <input
+              name={f.key}
+              type="text"
+              inputMode="decimal"
+              pattern="\$?[0-9,]*(\.[0-9]{0,2})?"
+              title="A dollar amount, e.g. 150 or 150.50"
+              placeholder="0.00"
+              defaultValue={v === null || v === undefined ? "" : String(v)}
+              required={must}
+              className={`${inputCls} pl-7`}
+            />
+          </span>
+          {hint}
+        </label>,
+      );
     default:
       return wrap(
         <label className="block">

@@ -200,7 +200,7 @@ export type Visibility =
   | "lead";       // Leads only
 
 export type FieldType =
-  | "text" | "textarea" | "email" | "tel" | "number" | "date"
+  | "text" | "textarea" | "email" | "tel" | "number" | "money" | "date"
   | "select" | "multi" | "checkbox" | "consent" | "yesno" | "birthday";
 
 export type Table =
@@ -337,7 +337,7 @@ export const SECTIONS: Section[] = [
       { key: "first_consent_done", table: "profile_admin", label: "FIRST consent and release done", type: "checkbox", see: "lead", leadOnly: true, roles: NOT_PARENT },
       { key: "ypp_status", table: "profile_admin", label: "Youth Protection screening", type: "select", see: "lead", leadOnly: true, roles: ADULT, options: optsFrom(YPP_STATUS) },
       { key: "ypp_expires", table: "profile_admin", label: "Screening expires", type: "date", see: "lead", leadOnly: true, roles: ADULT },
-      { key: "dues_paid_season", table: "profile_admin", label: "Dues paid for season", type: "number", see: "lead", leadOnly: true, roles: NOT_PARENT, hint: "For example: 2026" },
+      { key: "dues_paid_season", table: "profile_admin", label: "Dues paid for season ($)", type: "money", see: "lead", leadOnly: true, roles: NOT_PARENT, hint: "Dollar amount paid this season, e.g. 150 or 150.50" },
       { key: "notes", table: "profile_admin", label: "Private notes", type: "textarea", see: "lead", leadOnly: true, max: 2000 },
     ],
   },
@@ -532,6 +532,12 @@ export function formatValue(f: Field, values: Record<string, unknown>, names: Re
     }
     case "date":
       return typeof v === "string" && v ? formatDate(`${v}T12:00:00Z`) : null;
+    case "money": {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 });
+    }
     default:
       return v === null || v === undefined || v === "" ? null : String(v);
   }

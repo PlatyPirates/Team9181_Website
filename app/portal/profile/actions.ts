@@ -63,6 +63,12 @@ function parseField(f: Field, fd: FormData): { value?: unknown; error?: string }
       if (!Number.isInteger(n) || n < 1990 || n > 2100) return { error: `${f.label} should be a year like 2026.` };
       return { value: n };
     }
+    case "money": {
+      if (!raw) return { value: null };
+      const n = Number(raw.replace(/[$,\s]/g, ""));
+      if (!Number.isFinite(n) || n < 0 || n > 100000) return { error: `${f.label} should be a dollar amount like 150 or 150.50.` };
+      return { value: Math.round(n * 100) / 100 };
+    }
     case "select": {
       if (!raw) return { value: null };
       if (!selectOptions(f).some((o) => o.value === raw)) return { error: `Pick a valid ${f.label.toLowerCase()}.` };
