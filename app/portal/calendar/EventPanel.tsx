@@ -212,7 +212,7 @@ export default function EventPanel({
               </p>
             </dl>
 
-            {(d.canEdit || d.canDelete) && (
+            {!ctx.viewOnly && (d.canEdit || d.canDelete) && (
               <div className="mt-4 border-t border-[color:var(--p-border)] pt-3">
                 {askScope ? (
                   <div className="grid gap-2 text-sm">
@@ -249,7 +249,7 @@ export default function EventPanel({
               </div>
             )}
 
-            {ctx.students.length > 0 && (
+            {!ctx.viewOnly && ctx.students.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
                 <label htmlFor="acting-for" className={muted}>RSVP and comment as</label>
                 <select id="acting-for" className={`${inputBase} w-auto`} value={actingFor} onChange={(e) => setActingFor(e.target.value)}>
@@ -258,7 +258,7 @@ export default function EventPanel({
               </div>
             )}
 
-            {canRsvp && (
+            {canRsvp && (d.rsvps.length > 0 || !ctx.viewOnly) && (
               <section className="mt-4 border-t border-[color:var(--p-border)] pt-3">
                 <h3 className={labelCls}>RSVP{recurring ? " for this date" : ""}</h3>
                 <div className="flex flex-wrap gap-2">
@@ -266,7 +266,7 @@ export default function EventPanel({
                     <button
                       key={r}
                       type="button"
-                      disabled={pending}
+                      disabled={pending || ctx.viewOnly}
                       aria-pressed={myAnswer === r}
                       onClick={() => run(() => setRsvp(eventId, occurrence, actingFor, myAnswer === r ? null : r))}
                       className={`rounded border px-3 py-1.5 text-sm ${myAnswer === r ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "border-[color:var(--p-border-strong)] text-[color:var(--p-text)] hover:bg-[color:var(--p-hint-bg)]"}`}
@@ -309,14 +309,14 @@ export default function EventPanel({
                       ) : (
                         <p className="whitespace-pre-line text-[color:var(--p-text)]">{c.body}</p>
                       )}
-                      {!c.deleted_at && (mine || moderator) && (
+                      {!ctx.viewOnly && !c.deleted_at && (mine || moderator) && (
                         <button type="button" className={`text-xs ${muted} underline`} disabled={pending} onClick={() => run(() => removeComment(c.id))}>Remove</button>
                       )}
                     </li>
                   );
                 })}
               </ul>
-              <form
+              {!ctx.viewOnly && <form
                 className="mt-3 grid gap-2"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -326,7 +326,7 @@ export default function EventPanel({
               >
                 <textarea className={`${inputCls} min-h-[60px]`} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment…" maxLength={4000} aria-label="Comment" />
                 <div><button className={btnSmall} disabled={pending || !comment.trim()}>Post comment</button></div>
-              </form>
+              </form>}
             </section>
 
             {d.activity.length > 0 && (

@@ -4,7 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { getCalendarContext } from "@/lib/calendar/server";
 import CalendarNav from "./CalendarNav";
 import CalendarClient from "./CalendarClient";
-import { eyebrow, h1, muted, errorBox } from "./styles";
+import { eyebrow, h1, muted, errorBox, hintBox } from "./styles";
 
 export const metadata: Metadata = { title: "Team Calendar" };
 
@@ -33,6 +33,13 @@ export default async function CalendarPage() {
       {ctx ? (
         <>
           <CalendarNav active="calendar" perms={ctx.perms} pendingCount={pending} />
+          {ctx.teamViewOnly && (
+            <p className={`mt-4 ${hintBox}`}>
+              {ctx.viewOnly
+                ? "The calendar is view-only for now. You can see events, RSVPs and comments, but changes are paused. Ask a Lead if something needs changing."
+                : "The calendar is view-only for members right now. Leads can still make changes. Turn it off under Admin > Site & server usage."}
+            </p>
+          )}
           <CalendarClient ctx={ctx} />
         </>
       ) : (

@@ -5,7 +5,7 @@ import { syncMeetings } from "@/lib/attendance-server";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import { buildRRule, endSeriesBefore, seriesEnd } from "@/lib/calendar/recurrence";
-import { myPermissions, myStudents, EVENT_COLS } from "@/lib/calendar/server";
+import { calendarViewOnly, myPermissions, myStudents, EVENT_COLS } from "@/lib/calendar/server";
 import { wallToUtc, formatRange } from "@/lib/calendar/time";
 import { membersWithPermission, notifyMembers, parentsOf } from "@/lib/calendar/notify";
 import { decrypt, encrypt, newFeedToken, sha256 } from "@/lib/calendar/crypto";
@@ -72,9 +72,11 @@ function timesFrom(input: EventInput): { starts_at: string; ends_at: string } | 
 async function context() {
   const me = await requireMember("/portal/calendar");
   const sb = await createClient();
-  const [perms, students] = await Promise.all([myPermissions(sb, me.id), myStudents(sb, me.id)]);
-  return { me, sb, perms: new Set(perms), students };
+  const [perms, students, viewOnly] = await Promise.all([myPermissions(sb, me.id), myStudents(sb, me.id), calendarViewOnly(sb)]);
+  return { me, sb, perms: new Set(perms), students, locked: viewOnly && me.role !== "lead" };
 }
+
+const VIEW_ONLY = "The calendar is view-only right now. Ask a Lead if something needs changing.";
 
 async function publicGroupId(sb: Awaited<ReturnType<typeof createClient>>) {
   const { data } = await sb.from("calendar_groups").select("id").eq("kind", "public").maybeSingle();
@@ -122,7 +124,8 @@ function alertApprovers(title: string, when: string, who: string) {
 // ---------------------------------------------------------------------------
 
 export async function saveEvent(input: EventInput): Promise<ActionResult> {
-  const { me, sb, perms, students } = await context();
+  const { me, sb, perms, students, locked } = await context();
+  if (locked) return { error: VIEW_ONLY };
   const title = clip(input.title, 200);
   if (!title) return { error: "Give the event a title." };
   const times = timesFrom(input);
@@ -275,7 +278,8 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
 // ---------------------------------------------------------------------------
 
 export async function deleteEvent(id: string, scope: EditScope, occurrence: string): Promise<ActionResult> {
-  const { sb } = await context();
+  const { sb, locked } = await context();
+  if (locked) return { error: VIEW_ONLY };
   const { data: current } = await sb.from("calendar_events").select("id, rrule, starts_at, ends_at").eq("id", id).maybeSingle();
   if (!current) return { error: "That event no longer exists." };
   if (current.rrule && scope === "this" && occurrence) {
@@ -308,7 +312,8 @@ export async function deleteEvent(id: string, scope: EditScope, occurrence: stri
 // ---------------------------------------------------------------------------
 
 export async function setRsvp(eventId: string, occurrence: string, forUser: string, response: RsvpResponse | null): Promise<ActionResult> {
-  const { me, sb, students } = await context();
+  const { me, sb, students, locked } = await context();
+  if (locked) return { error: VIEW_ONLY };
   const target = forUser || me.id;
   if (target !== me.id && !students.some((s) => s.id === target)) return { error: "You can only RSVP for yourself or your student." };
   if (response === null) {
@@ -326,7 +331,8 @@ export async function setRsvp(eventId: string, occurrence: string, forUser: stri
 }
 
 export async function addComment(eventId: string, forUser: string, body: string): Promise<ActionResult> {
-  const { me, sb, students } = await context();
+  const { me, sb, students, locked } = await context();
+  if (locked) return { error: VIEW_ONLY };
   const text = clip(body, 4000);
   if (!text) return { error: "Write something first." };
   const author = forUser || me.id;
@@ -337,7 +343,8 @@ export async function addComment(eventId: string, forUser: string, body: string)
 }
 
 export async function removeComment(commentId: string): Promise<ActionResult> {
-  const { sb } = await context();
+  const { sb, locked } = await context();
+  if (locked) return { error: VIEW_ONLY };
   const { error, count } = await sb
     .from("calendar_comments")
     .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
@@ -352,8 +359,8 @@ export async function removeComment(commentId: string): Promise<ActionResult> {
 // ---------------------------------------------------------------------------
 
 export async function decideRequest(formData: FormData): Promise<void> {
-  const { sb, perms } = await context();
-  if (!perms.has("approve_requests")) return;
+  const { sb, perms, locked } = await context();
+  if (locked || !perms.has("approve_requests")) return;
   const id = String(formData.get("id") ?? "");
   const decision = formData.get("decision") === "approve" ? "approved" : "rejected";
   const note = clip(String(formData.get("note") ?? ""), 1000);
@@ -570,6 +577,19 @@ export async function savePublicCacheForm(formData: FormData): Promise<void> {
   if (error) throw new Error(error.message);
   const { updateTag } = await import("next/cache");
   updateTag("cal-public-cache");
+  revalidatePath("/portal/admin/site");
+}
+
+/** Lead: make the calendar view-only for everyone except Leads (migration 0043). */
+export async function saveCalendarViewOnlyForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/admin/site");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change this.");
+  const sb = await createClient();
+  const { error } = await sb
+    .from("calendar_settings")
+    .update({ view_only: formData.get("view_only") === "on", updated_by: me.id, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) throw new Error(error.message.includes("view_only") ? "Run supabase/migrations/0043_calendar_view_only.sql first." : error.message);
   revalidatePath("/portal/admin/site");
 }
 

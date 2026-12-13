@@ -180,6 +180,10 @@ export interface CalendarContext {
   myEventStyle: "tint" | "solid" | null;
   teamEventStyle: "tint" | "solid";
   calSize: CalSize;
+  /** The calendar is view-only for me right now (a Lead switched it; Leads themselves are never locked). */
+  viewOnly: boolean;
+  /** The team-wide view-only switch is on (Leads see a reminder). */
+  teamViewOnly: boolean;
 }
 
 export const DEFAULT_COLOR = "#6b1e2a";

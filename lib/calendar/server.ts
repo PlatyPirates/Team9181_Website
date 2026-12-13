@@ -37,18 +37,22 @@ export async function myStudents(sb: SupabaseClient, uid: string): Promise<MiniM
 
 export async function getCalendarContext(member: Member): Promise<CalendarContext> {
   const sb = await createClient();
-  const [perms, students, groupsRes, catsRes, prefsRes, teamStyle] = await Promise.all([
+  const [allPerms, students, groupsRes, catsRes, prefsRes, teamStyle, viewOnly] = await Promise.all([
     myPermissions(sb, member.id),
     myStudents(sb, member.id),
     sb.from("calendar_groups").select("id, slug, name, kind, auto_rule, is_preset, sort").order("sort"),
     sb.from("calendar_categories").select("*").order("sort").order("name"), // * so this works before 0010 adds public_list
     sb.from("notification_prefs").select("*").eq("user_id", member.id).maybeSingle(),
     teamEventStyle(sb),
+    calendarViewOnly(sb),
   ]);
+  // View-only (Admin > Site & server usage): everyone but Leads loses every edit permission.
+  const locked = viewOnly && member.role !== "lead";
+  const perms = locked ? [] : allPerms;
   if (groupsRes.error) throw new Error(groupsRes.error.message);
   const groups = (groupsRes.data ?? []) as CalendarGroup[];
   const viewerIds = [member.id, ...students.map((s) => s.id)];
-  const seeAll = perms.includes("edit_any_event") || perms.includes("approve_requests");
+  const seeAll = allPerms.includes("edit_any_event") || allPerms.includes("approve_requests");
   const mine = await viewerGroupIds(sb, viewerIds, seeAll);
   return {
     me: { id: member.id, full_name: member.full_name, username: member.username, role: member.role },
@@ -63,7 +67,20 @@ export async function getCalendarContext(member: Member): Promise<CalendarContex
     myEventStyle: asStyle(prefsRes.data?.cal_event_style),
     teamEventStyle: teamStyle,
     calSize: asCalSize(prefsRes.data?.cal_size),
+    viewOnly: locked,
+    teamViewOnly: viewOnly,
   };
+}
+
+/** True while a Lead has set the calendar to view-only (calendar_settings.view_only, migration 0043). */
+export async function calendarViewOnly(sb?: SupabaseClient): Promise<boolean> {
+  try {
+    const client = sb ?? createAdminClient();
+    const { data } = await client.from("calendar_settings").select("*").eq("id", true).maybeSingle(); // * so this works before 0043
+    return Boolean(data?.view_only);
+  } catch {
+    return false;
+  }
 }
 
 const asStyle = (v: unknown): "tint" | "solid" | null => (v === "tint" || v === "solid" ? v : null);
