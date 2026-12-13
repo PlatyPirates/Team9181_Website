@@ -9,6 +9,7 @@ import {
 import { errMsg, rpc, sb, signedUrls } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import { CutSheet, AddPiecesSheet } from "./CutStock";
+import PartCodes from "./PartCodes";
 import {
   Empty, ErrorLine, LocChip, LowBadge, Loading, Sheet, StockNum, StockSheet, Toaster, bigBtn, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, toast,
 } from "./ui";
@@ -61,6 +62,7 @@ export default function PartPage() {
     <InvPage eyebrow={v.category_path || "Part"} title={p.name}
       sub={<span className="flex flex-wrap items-center gap-2">
         {v.size_line && <span>{v.size_line}</span>}
+        {p.ipn && <span className="rounded bg-[color:var(--p-hint-bg)] px-1.5 font-mono text-xs font-bold">{p.ipn}</span>}
         <span className="font-mono text-xs">{p.code}</span>
         {p.locked && <span className="rounded bg-[color:var(--p-hint-bg)] px-1.5 font-mono text-[0.6rem] uppercase">Locked</span>}
         {p.archived_at && <span className="rounded bg-[color:var(--p-error-bg)] px-1.5 font-mono text-[0.6rem] uppercase text-[color:var(--p-error-text)]">Archived</span>}
@@ -240,6 +242,8 @@ export default function PartPage() {
               </p>
             )}
           </section>
+
+          <PartCodes v={v} canEdit={canEdit && !p.archived_at} onCodes={(codes) => setV((x) => x && { ...x, codes })} />
 
           <section className={`${card} p-4`}>
             <div className="flex items-baseline justify-between">

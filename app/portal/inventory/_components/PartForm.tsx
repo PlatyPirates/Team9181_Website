@@ -2,12 +2,15 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { PIECE_SHAPES, SHAPES, cleanSize, partHref, sizeLine, treeOrder, type Part, type PartView, type Shape } from "@/lib/inventory";
+import {
+  IPN_SUFFIX_RE, PIECE_SHAPES, SHAPES, cleanIpnSuffix, cleanSize, ipnPrefix, partHref, sizeLine, treeOrder, type Part, type PartView, type Shape,
+} from "@/lib/inventory";
 import { errMsg, rpc, signedUrls, uploadPhoto } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
+import { AddCodeSheet, CodeRow, PartQr } from "./PartCodes";
 import { ErrorLine, Loading, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
 
-type Draft = Omit<Part, "id" | "code" | "on_hand" | "allocated" | "available" | "low_level" | "uncut_left" | "archived_at" | "archive_reason" | "updated_at"
+type Draft = Omit<Part, "id" | "code" | "ipn" | "on_hand" | "allocated" | "available" | "low_level" | "uncut_left" | "archived_at" | "archive_reason" | "updated_at"
   | "size" | "specs" | "min_qty" | "pack_qty" | "price"> & {
   size: Record<string, string>; specs: Record<string, string>; min_qty: string; pack_qty: string; price: string; tagText: string;
 };
@@ -16,7 +19,7 @@ const BLANK: Draft = {
   name: "", description: null, category_id: "", shape: "none", size: {}, specs: {}, part_no: null, vendor_id: null, vendor2_id: null, url: null,
   unit: "each", pack_qty: "", price: "", price_on: null, links: [], default_location_id: null, min_qty: "", track_pieces: false, keep_uncut: false,
   is_component: true, is_assembly: false, is_virtual: false, purchasable: true, made_in_house: false, consumable: false, locked: false,
-  subteam: null, tags: [], tagText: "", notes: null, photos: [],
+  subteam: null, tags: [], tagText: "", notes: null, photos: [], ipn_suffix: null,
 };
 
 const toDraft = (p: Part): Draft => ({
@@ -39,6 +42,7 @@ function toRecord(d: Draft) {
     pack_qty: n(d.pack_qty), price: n(d.price), links: d.links.filter((l) => l.url.trim()), default_location_id: d.default_location_id || null,
     min_qty: n(d.min_qty), track_pieces: d.track_pieces, keep_uncut: d.keep_uncut, is_component: d.is_component, is_assembly: d.is_assembly,
     is_virtual: d.is_virtual, purchasable: d.purchasable, made_in_house: d.made_in_house, consumable: d.consumable, locked: d.locked,
+    ipn_suffix: d.ipn_suffix ? cleanIpnSuffix(d.ipn_suffix) || null : null,
     subteam: t(d.subteam), tags: d.tagText.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean), notes: t(d.notes), photos: d.photos,
   };
 }
@@ -49,14 +53,23 @@ export default function PartForm() {
   const { catalog, can, ready } = useInv();
   const editCode = sp.get("edit");
   const dupCode = sp.get("dup");
+  // From the Scan page: a code nobody has linked yet, to attach to the new part.
+  const scanned = !editCode && !dupCode ? sp.get("code") : null;
+  const scannedFmt = sp.get("fmt");
   const [base, setBase] = useState<PartView | null>(null);
   const [d, setD] = useState<Draft | null>(editCode || dupCode ? null : { ...BLANK, name: sp.get("name") ?? "", category_id: sp.get("cat") ?? "" });
   const [startQty, setStartQty] = useState("");
   const [startLoc, setStartLoc] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(scanned ? `Scanned code: ${scanned}` : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // Codes linked when the part is saved: new ones (a code from the Scan page starts the list) and removals.
+  const [adds, setAdds] = useState<{ code: string; format: string; label: string | null }[]>(() =>
+    scanned ? [{ code: scanned, format: scannedFmt || "typed", label: null }] : []);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [addingCode, setAddingCode] = useState(false);
+  const [savedCode, setSavedCode] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -65,7 +78,7 @@ export default function PartForm() {
       if (!v) { setErr("Part not found."); return; }
       if (editCode) setBase(v);
       const dr = toDraft(v.part);
-      setD(dupCode ? { ...dr, name: `${dr.name} (copy)`, photos: [], locked: false } : dr);
+      setD(dupCode ? { ...dr, name: `${dr.name} (copy)`, photos: [], locked: false, ipn_suffix: null } : dr);
     }).catch((e) => setErr(errMsg(e)));
   }, [ready, editCode, dupCode]);
 
@@ -75,6 +88,22 @@ export default function PartForm() {
   useEffect(() => {
     if (d?.photos.length) signedUrls(d.photos).then(setThumbs).catch(() => {});
   }, [d?.photos]);
+
+  // IPN: category prefix + typed number, checked against the other parts as you type.
+  const prefix = catalog && d?.category_id ? ipnPrefix(catalog.categories, d.category_id) : null;
+  const suffix = cleanIpnSuffix(d?.ipn_suffix ?? "");
+  const ipn = prefix && suffix ? `${prefix}-${suffix}` : null;
+  const [taken, setTaken] = useState<{ ipn: string; by: { code: string; name: string; archived: boolean } | null } | null>(null);
+  const baseId = base?.part.id ?? null;
+  useEffect(() => {
+    if (!ipn || !IPN_SUFFIX_RE.test(suffix)) return;
+    const t = setTimeout(() => {
+      rpc<{ code: string; name: string; archived: boolean } | null>("inv_ipn_check", { p_ipn: ipn, p_except: baseId })
+        .then((by) => setTaken({ ipn, by })).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [ipn, suffix, baseId]);
+  const ipnUser = ipn && taken?.ipn === ipn ? taken.by : null;
 
   if (!d) return <InvPage eyebrow="Part" title="Edit part">{err ? <ErrorLine>{err}</ErrorLine> : <Loading />}</InvPage>;
 
@@ -92,14 +121,32 @@ export default function PartForm() {
       const rec = toRecord(d);
       if (!rec.name) throw new Error("Give the part a name.");
       if (!rec.category_id) throw new Error("Pick a category.");
+      if (rec.ipn_suffix && !IPN_SUFFIX_RE.test(rec.ipn_suffix)) throw new Error("The IPN number can use letters, numbers, dots and dashes (up to 20), like M3X10.");
+      if (rec.ipn_suffix && !prefix) throw new Error("This category has no IPN abbreviation yet. A Lead can add one in Inventory > Settings, or leave the IPN number blank.");
+      if (ipnUser) throw new Error(`IPN ${ipn} is already used by ${ipnUser.name} (${ipnUser.code}). Pick a different number.`);
       if (direct) {
         const code = await rpc<string>("inv_save_part", { p_id: base?.part.id ?? null, p: rec });
-        if (!editing && n(startQty)) {
-          const v = await rpc<PartView>("inv_part_view", { p_code: code });
+        const v = !editing && (n(startQty) || adds.length) ? await rpc<PartView>("inv_part_view", { p_code: code }) : null;
+        const partId = base?.part.id ?? v?.part.id;
+        const failed: string[] = [];
+        if (partId) {
+          for (const id of removed) await rpc("inv_remove_code", { p_id: id }).catch((e) => failed.push(errMsg(e)));
+          for (const a of adds) {
+            await rpc("inv_add_code", { p_part: partId, p_code: a.code, p_format: a.format, p_label: a.label }).catch((e) => failed.push(`${a.code}: ${errMsg(e)}`));
+          }
+        }
+        if (v && n(startQty)) {
           if (v.part.track_pieces) await rpc("inv_add_pieces", { p_part: v.part.id, p_location: startLoc || null, p_count: n(startQty) });
           else await rpc("inv_move", { p_part: v.part.id, p_location: startLoc || rec.default_location_id, p_qty: n(startQty), p_kind: "add", p_reason: "Starting count" });
         }
-        router.push(partHref(code));
+        if (failed.length) {
+          // The part is saved; stay here so the problem is seen, with a link to the part.
+          setErr(`Saved, but some codes weren't changed. ${failed.join(" ")}`);
+          setSavedCode(code);
+          return;
+        }
+        // replace, not push: Back from the part goes to where you were before the form.
+        router.replace(partHref(code));
       } else {
         await rpc("inv_request_edit", { p_part: base?.part.id ?? null, p_changes: rec, p_note: note });
         setSent(true);
@@ -138,9 +185,69 @@ export default function PartForm() {
               {cats.map((c) => <option key={c.id} value={c.id}>{"  ".repeat(c.depth)}{c.icon ? `${c.icon} ` : ""}{c.name}</option>)}
             </select>
           </L>
+          <div className="grid content-start gap-1 sm:col-span-2">
+            <span className={monoLabel}>IPN (internal part number)</span>
+            <div className="flex min-w-0 items-stretch">
+              <span className="flex shrink-0 items-center rounded-l border border-r-0 border-[color:var(--p-border-strong)] bg-[color:var(--p-hint-bg)] px-3 font-mono text-sm">
+                {prefix ? `${prefix}-` : "—"}
+              </span>
+              <input value={d.ipn_suffix ?? ""} onChange={(e) => set("ipn_suffix", e.target.value.toUpperCase())} maxLength={20}
+                placeholder={prefix ? "M3X10" : "Pick a category with a code"} aria-label="IPN number" autoCapitalize="characters" autoComplete="off"
+                className={`${inputCls} min-w-0 flex-1 rounded-l-none font-mono`} />
+            </div>
+            <span className={`text-xs ${ipnUser || (suffix && !IPN_SUFFIX_RE.test(suffix)) || (suffix && !prefix) ? "text-[color:var(--p-error-text)]" : muted}`}>
+              {!d.category_id ? "Pick a category first: its code starts the IPN."
+                : suffix && !prefix ? "This category has no IPN abbreviation yet (a Lead adds it in Settings)."
+                : suffix && !IPN_SUFFIX_RE.test(suffix) ? "Letters, numbers, dots and dashes only (up to 20)."
+                : ipnUser ? `${ipn} is already used by ${ipnUser.name} (${ipnUser.code})${ipnUser.archived ? ", archived" : ""}.`
+                : ipn ? <>IPN: <b className="font-mono">{ipn}</b>{taken?.ipn === ipn ? " · free" : ""}. The part&apos;s QR code is made from it.</>
+                : "Optional. Type a unique number for this part, like M3X10 or 10K."}
+            </span>
+          </div>
+          {scanned && !direct && (
+            <p className="rounded border border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] p-2 text-sm sm:col-span-2">
+              Scanned code <b className="break-all font-mono">{scanned}</b> is in the note for the approver.
+            </p>
+          )}
           <L label="Description" wide><textarea value={d.description ?? ""} onChange={(e) => set("description", e.target.value)} rows={2} className={inputCls} /></L>
           <L label="Tags (comma separated: also searched)" wide><input value={d.tagText} onChange={(e) => set("tagText", e.target.value)} className={inputCls} placeholder="shcs, 10-32, drivetrain" /></L>
         </Section>
+
+        <Section title="Codes">
+          <div className="grid gap-3 sm:col-span-2">
+            <PartQr part={{ code: base?.part.code ?? null, ipn: ipn && !ipnUser ? ipn : base?.part.ipn ?? null, name: d.name }} />
+            <div className="border-t border-[color:var(--p-border)] pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={monoLabel}>Linked barcodes and QR codes</span>
+                {direct && <button type="button" className={btnSmall} onClick={() => setAddingCode(true)}>+ Barcode / QR</button>}
+              </div>
+              {(base?.codes.length ?? 0) - removed.size + adds.length > 0 ? (
+                <ul className="mt-1 divide-y divide-[color:var(--p-border)] text-sm">
+                  {(base?.codes ?? []).filter((c) => !removed.has(c.id)).map((c) => (
+                    <CodeRow key={c.id} code={c.code} format={c.format} label={c.label} sub={c.who}
+                      onRemove={direct ? () => setRemoved((r) => new Set(r).add(c.id)) : undefined} />
+                  ))}
+                  {adds.map((a) => (
+                    <CodeRow key={`new:${a.code}`} code={a.code} format={a.format} label={a.label} sub="links when you save"
+                      onRemove={() => setAdds((x) => x.filter((y) => y !== a))} />
+                  ))}
+                </ul>
+              ) : (
+                <p className={`mt-1 text-sm ${muted}`}>
+                  {direct ? "None yet. Scan or type the barcode on the bag or box, so scanning it later opens this part." : "None yet. A student leader or mentor can link codes."}
+                </p>
+              )}
+              {removed.size > 0 && <p className={`mt-1 text-xs ${muted}`}>{removed.size} code{removed.size === 1 ? "" : "s"} will be removed when you save. <button type="button" className="underline" onClick={() => setRemoved(new Set())}>Undo</button></p>}
+            </div>
+          </div>
+        </Section>
+        {addingCode && (
+          <AddCodeSheet saveLabel="Add" onClose={() => setAddingCode(false)} onSubmit={(code, format, label) => {
+            if (adds.some((a) => a.code === code) || base?.codes.some((c) => c.code === code && !removed.has(c.id))) throw new Error("That code is already on the list.");
+            setAdds((x) => [...x, { code, format, label }]);
+            setAddingCode(false);
+          }} />
+        )}
 
         <Section title="Size and specs">
           <L label="Shape" wide>
@@ -271,9 +378,10 @@ export default function PartForm() {
 
         {asking && <L label="Note for the approver" wide><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} /></L>}
         <ErrorLine>{err}</ErrorLine>
+        {savedCode && <Link href={partHref(savedCode)} className={`${btnGhost} justify-self-start`}>Open the saved part</Link>}
         {!direct && !asking ? <p className={muted}>You can&apos;t change parts.</p> : (
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy} className={btnCta}>{busy ? "Saving…" : direct ? (editing ? "Save changes" : "Create part") : "Send for approval"}</button>
+            <button type="submit" disabled={busy || !!savedCode} className={btnCta}>{busy ? "Saving…" : direct ? (editing ? "Save changes" : "Create part") : "Send for approval"}</button>
             <button type="button" className={btnGhost} onClick={() => router.back()}>Cancel</button>
           </div>
         )}

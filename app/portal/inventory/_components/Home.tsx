@@ -41,7 +41,7 @@ export default function Home() {
       {!dash ? <div className="mt-6"><Loading /></div> : editing ? (
         <DashEditor cards={dash.cards} locations={treeOrder(catalog?.locations ?? [])} onSaved={() => { setEditing(false); load(); }} />
       ) : (
-        <div className="mt-6 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {dash.cards.map((c, i) => <DashCard key={`${cardKey(c)}-${i}`} c={c} data={dash.data[cardKey(c)]} onMove={patch} />)}
           {dash.cards.length === 0 && <Empty>Your dashboard is empty. Tap Edit dashboard to add cards.</Empty>}
         </div>
@@ -63,9 +63,9 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
   };
   const link = loc ? locHref(loc.code) : more[c.type];
   return (
-    <section className={`${card} p-4`}>
+    <section className={`${card} min-w-0 overflow-hidden p-4`}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">{title}</h2>
+        <h2 className="min-w-0 break-words font-display text-lg font-bold text-[color:var(--p-text)]">{title}</h2>
         {link && <Link href={link} className="text-xs text-[color:var(--p-accent)] underline">See all</Link>}
       </div>
       <div className="mt-1">
@@ -82,7 +82,7 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
         {c.type === "fav_categories" && (rows.length ? (
           <div className="grid grid-cols-2 gap-2 pt-1">
             {rows.map((x) => (
-              <Link key={String(x.id)} href={`/portal/inventory/parts?cat=${x.id}`} className="rounded-lg border border-[color:var(--p-border)] p-2 no-underline hover:border-[color:var(--p-border-strong)]">
+              <Link key={String(x.id)} href={`/portal/inventory/parts?cat=${x.id}`} className="min-w-0 rounded-lg border border-[color:var(--p-border)] p-2 no-underline hover:border-[color:var(--p-border-strong)]">
                 <div className="truncate font-semibold text-[color:var(--p-text)]">{x.icon ? `${x.icon} ` : ""}{String(x.name)}</div>
                 <div className="text-xs text-[color:var(--p-text-muted)]">{String(x.parts)} parts{Number(x.low) ? <b className="text-[#b45309]"> · {String(x.low)} low</b> : ""}</div>
               </Link>
@@ -95,7 +95,7 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
               <li key={String(r.id)} className="py-2">
                 <Link href={`/portal/purchases/${r.id}`} className="block no-underline">
                   <div className="flex items-baseline justify-between gap-2">
-                    <b className="truncate text-[color:var(--p-text)]">{String(r.vendor ?? r.title)}</b>
+                    <b className="min-w-0 truncate text-[color:var(--p-text)]">{String(r.vendor ?? r.title)}</b>
                     <span className="font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">{String(r.status)}</span>
                   </div>
                   <div className="text-xs text-[color:var(--p-text-muted)]">
@@ -111,8 +111,8 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
           <ul className="divide-y divide-[color:var(--p-border)]">
             {rows.map((r, i) => (
               <li key={i} className="flex justify-between gap-2 py-2 text-sm">
-                <Link href={partHref(String(r.code))} className="truncate text-[color:var(--p-text)]">{String(r.name)}</Link>
-                <span className="whitespace-nowrap text-[color:var(--p-text-muted)]">{qty(Number(r.qty))} · {r.expected_on ? shortDate(String(r.expected_on)) : String(r.status)}</span>
+                <Link href={partHref(String(r.code))} className="min-w-0 truncate text-[color:var(--p-text)]">{String(r.name)}</Link>
+                <span className="shrink-0 whitespace-nowrap text-[color:var(--p-text-muted)]">{qty(Number(r.qty))} · {r.expected_on ? shortDate(String(r.expected_on)) : String(r.status)}</span>
               </li>
             ))}
           </ul>
@@ -122,8 +122,8 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
             {rows.map((r) => (
               <li key={String(r.id)} className="py-2 text-sm">
                 <div className="flex justify-between gap-2">
-                  <Link href={partHref(String(r.code))} className="truncate font-semibold text-[color:var(--p-text)]">{String(r.name)}</Link>
-                  <span className="font-mono">{qty(Number(r.left))}</span>
+                  <Link href={partHref(String(r.code))} className="min-w-0 truncate font-semibold text-[color:var(--p-text)]">{String(r.name)}</Link>
+                  <span className="shrink-0 font-mono">{qty(Number(r.left))}</span>
                 </div>
                 <div className="text-xs text-[color:var(--p-text-muted)]">{String(r.build)}{r.due_on ? ` · ${shortDate(String(r.due_on))}` : ""}
                   {Number(r.short) > 0 && <b className="text-[color:var(--p-error-text)]"> · short {qty(Number(r.short))}</b>}</div>
@@ -161,7 +161,7 @@ function PendingEdits({ data }: { data?: { to_approve: number; mine: Record<stri
         <ul className="divide-y divide-[color:var(--p-border)]">
           {data.mine.map((r) => (
             <li key={String(r.id)} className="flex justify-between gap-2 py-2">
-              <span className="truncate">{String(r.name)}</span>
+              <span className="min-w-0 truncate">{String(r.name)}</span>
               <span className="font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">{String(r.status)}</span>
             </li>
           ))}

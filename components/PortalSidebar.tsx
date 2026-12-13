@@ -58,6 +58,20 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
 
   const list = (rail: boolean) => (
     <ul className="space-y-1">
+      {/* Back to the portal home (the grid of app tiles). */}
+      <li className="mb-2 border-b border-[color:var(--p-border)] pb-2">
+        <Link
+          href="/portal"
+          title={rail ? "All apps" : undefined}
+          aria-label={rail ? "All apps (portal home)" : undefined}
+          className={`flex items-center gap-3 rounded-lg p-1.5 text-[color:var(--p-text-muted)]! no-underline transition-colors hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]! ${rail ? "justify-center" : ""}`}
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]">
+            <AppsGlyph className="size-4" />
+          </span>
+          {!rail && <span className="min-w-0 flex-1 truncate text-sm font-medium">All apps</span>}
+        </Link>
+      </li>
       {apps.map((a) => {
         const on = a.key === current;
         return (
@@ -130,12 +144,7 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
         aria-expanded={drawer}
         className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-[color:var(--p-accent-strong)] bg-[color:var(--p-cta-bg)] px-4 py-2.5 font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-cta-text)] shadow-[0_6px_18px_rgba(0,0,0,0.3)] md:hidden"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="currentColor">
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          <rect x="14" y="14" width="7" height="7" rx="1.5" />
-        </svg>
+        <AppsGlyph className="size-4" />
         Apps
       </button>
       <div className={`fixed inset-0 z-50 md:hidden ${drawer ? "" : "pointer-events-none"}`} aria-hidden={!drawer}>
@@ -165,5 +174,17 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
         </aside>
       </div>
     </>
+  );
+}
+
+/** 2×2 grid: the "Apps" symbol, used for the portal-home link and the phone button. */
+function AppsGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </svg>
   );
 }

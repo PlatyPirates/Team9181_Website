@@ -143,17 +143,48 @@ function MoreMenu() {
 }
 
 function BottomNav() {
+  const { can } = useInv();
   const active = activeTab(usePathname());
+  const admin = [
+    ...(can("manage_permissions") ? [{ key: "permissions" as InvTab, href: "/portal/inventory/admin/access", label: "Permissions" }] : []),
+    ...(can("settings") ? [{ key: "settings" as InvTab, href: "/portal/inventory/admin/settings", label: "Settings" }] : []),
+  ];
   return (
-    <nav aria-label="Inventory" className="portal-surface fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Inventory" className={`portal-surface fixed inset-x-0 bottom-0 z-40 grid ${admin.length ? "grid-cols-6" : "grid-cols-5"} border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] pb-[env(safe-area-inset-bottom)] md:hidden`}>
       {PHONE_TABS.map((t) => (
         <Link key={t.key} href={t.href} aria-current={t.key === active ? "page" : undefined}
-          className="flex flex-col items-center gap-0.5 py-2 text-[color:var(--p-accent)] no-underline">
+          className="flex min-w-0 flex-col items-center gap-0.5 py-2 text-[color:var(--p-accent)] no-underline">
           <span aria-hidden className="text-lg leading-none">{t.icon}</span>
-          <span className={`rounded px-2 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] ${t.key === active ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : ""}`}>{t.label}</span>
+          <span className={`max-w-full truncate rounded px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] ${t.key === active ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : ""}`}>{t.label}</span>
         </Link>
       ))}
+      {admin.length > 0 && <AdminButton items={admin} active={active} />}
     </nav>
+  );
+}
+
+/** Lead-only Admin slot in the phone bottom bar: opens a small menu of the Admin tabs. */
+function AdminButton({ items, active }: { items: { key: InvTab; href: string; label: string }[]; active: InvTab }) {
+  const [open, setOpen] = useState(false);
+  const on = items.some((i) => i.key === active);
+  return (
+    <div className="relative min-w-0">
+      {open && <button type="button" aria-label="Close admin menu" onClick={() => setOpen(false)} className="fixed inset-0 z-0 cursor-default" />}
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
+        className="relative z-10 flex w-full flex-col items-center gap-0.5 py-2 text-[color:var(--p-accent)]">
+        <span aria-hidden className="text-lg leading-none">⚙</span>
+        <span className={`max-w-full truncate rounded px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] ${on ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : ""}`}>Admin</span>
+      </button>
+      {open && (
+        <div role="menu" className="portal-surface absolute bottom-full right-1 z-10 mb-2 w-44 rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] py-1 shadow-xl">
+          <div className="px-4 pb-1 pt-2 font-mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--p-text-faint)]">Admin</div>
+          {items.map((i) => (
+            <Link key={i.key} role="menuitem" href={i.href} onClick={() => setOpen(false)} aria-current={i.key === active ? "page" : undefined}
+              className={`block px-4 py-3 text-sm no-underline hover:bg-[color:var(--p-hint-bg)] ${i.key === active ? "font-bold text-[color:var(--p-text)]" : "text-[color:var(--p-text)]"}`}>{i.label}</Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

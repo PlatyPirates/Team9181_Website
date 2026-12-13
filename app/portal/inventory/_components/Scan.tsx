@@ -1,81 +1,127 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { codeFromScan, locHref, partHref } from "@/lib/inventory";
-import { rpc } from "@/lib/inventory-client";
-import { InvPage } from "./shell";
-import { btnCta, card, inputCls, muted } from "./ui";
+import { useEffect, useState } from "react";
+import { CODE_FORMATS, codeFromScan, locHref, partHref, type PartRow } from "@/lib/inventory";
+import { errMsg, rpc } from "@/lib/inventory-client";
+import { InvPage, useInv } from "./shell";
+import { ErrorLine, btnCta, btnGhost, card, inputCls, monoLabel, muted } from "./ui";
 
-const noop = () => () => {};
+// The camera code (and ZXing on iPhone) loads only when this page opens.
+const CameraScanner = dynamic(() => import("./Scanner"), { ssr: false });
 
-interface Detector { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
-declare global { interface Window { BarcodeDetector?: new (o: { formats: string[] }) => Detector } }
+type Unknown = { value: string; format: string };
 
 /**
- * Scans a label with the browser's own BarcodeDetector (Chrome / Android). Where that's missing (iPhone Safari),
- * the phone's Camera app opens the label link directly, so this page only needs the typed-code fallback.
+ * Scan a label, a manufacturer barcode or a QR code. A known part code, IPN, linked code, piece or bin opens it.
+ * Anything else offers "Create a part from this code" and "Link to an existing part".
  */
 export default function Scan() {
   const router = useRouter();
-  const video = useRef<HTMLVideoElement>(null);
-  const supported = useSyncExternalStore(noop, () => !!(window.BarcodeDetector && navigator.mediaDevices?.getUserMedia), () => true);
-  const [state, setStatus] = useState<"start" | "on" | "denied">("start");
-  const status = supported ? state : "none";
-  const [code, setCode] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
+  const { can } = useInv();
+  const [round, setRound] = useState(0);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [unknown, setUnknown] = useState<Unknown | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
-  const go = async (raw: string) => {
+  const go = async (raw: string, format: string) => {
+    setErr(null); setUnknown(null);
     const c = codeFromScan(raw);
-    if (!c) { setMsg("That isn't an Inventory label."); return false; }
-    if (c.kind === "p") { router.push(partHref(c.code)); return true; }
-    if (c.kind === "l") { router.push(locHref(c.code)); return true; }
-    const hit = await rpc<{ kind: string; code: string } | null>("inv_lookup", { p_code: c.code }).catch(() => null);
-    if (!hit) { setMsg(`No part, piece or location with code ${c.code}.`); return false; }
-    router.push(hit.kind === "location" ? locHref(hit.code) : partHref(hit.code));
-    return true;
+    if (!c) { setErr("That code is empty or too long."); return; }
+    if (c.kind === "p") { router.push(partHref(c.code)); return; }
+    if (c.kind === "l") { router.push(locHref(c.code)); return; }
+    setBusy(true);
+    try {
+      const hit = await rpc<{ kind: string; code: string } | null>("inv_lookup", { p_code: c.code });
+      if (hit) { router.push(hit.kind === "location" ? locHref(hit.code) : partHref(hit.code)); return; }
+      setUnknown({ value: c.code, format });
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
 
-  useEffect(() => {
-    if (!supported) return;
-    let stream: MediaStream | null = null;
-    let stop = false;
-    (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        if (stop || !video.current) return;
-        video.current.srcObject = stream;
-        await video.current.play();
-        setStatus("on");
-        const det = new window.BarcodeDetector!({ formats: ["qr_code"] });
-        while (!stop) {
-          const found = await det.detect(video.current).catch(() => []);
-          if (found[0] && (await go(found[0].rawValue))) return;
-          await new Promise((r) => setTimeout(r, 250));
-        }
-      } catch { setStatus("denied"); }
-    })();
-    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
-  }, [supported]); // eslint-disable-line react-hooks/exhaustive-deps
+  const again = () => { setUnknown(null); setErr(null); setTyped(""); setRound((r) => r + 1); };
+  const canCreate = can("add_parts") || can("request_edits");
+  const canLink = can("edit_parts");
 
   return (
-    <InvPage eyebrow="Scan" title="Scan a label">
+    <InvPage eyebrow="Scan" title="Scan a code" sub="Inventory labels, IPN QR codes, or the barcode / QR code already on a part's package.">
       <div className="grid max-w-md gap-4">
-        <div className={`${card} overflow-hidden`}>
-          <video ref={video} playsInline muted className={`aspect-square w-full bg-black object-cover ${status === "on" ? "" : "hidden"}`} />
-          {status !== "on" && (
-            <p className={`p-4 text-sm ${muted}`}>
-              {status === "start" ? "Starting the camera…"
-                : status === "denied" ? "Camera blocked. Allow the camera for this site, or type the code below."
-                : "This browser can't read QR codes here. On an iPhone, point the Camera app at the label: it opens the part page. Or type the code below."}
-            </p>
-          )}
-        </div>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); go(code); }}>
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="P-7K3D, C-41 or B3" aria-label="Label code" autoCapitalize="characters" className={`${inputCls} min-h-12 font-mono`} />
-          <button type="submit" className={btnCta}>Go</button>
+        {!unknown && <CameraScanner key={round} onScan={go} />}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) go(typed, "typed"); }}>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type a code, or use a USB scanner here"
+            aria-label="Code" autoCapitalize="characters" autoComplete="off" className={`${inputCls} min-h-12 min-w-0 flex-1 font-mono`} />
+          <button type="submit" disabled={busy} className={btnCta}>{busy ? "…" : "Go"}</button>
         </form>
-        {msg && <p role="alert" className="text-sm text-[color:var(--p-error-text)]">{msg}</p>}
+        <ErrorLine>{err}</ErrorLine>
+
+        {unknown && (
+          <section className={`${card} grid gap-3 p-4`} aria-live="polite">
+            <div>
+              <div className={monoLabel}>Not linked to any part{unknown.format && unknown.format !== "typed" ? ` · ${CODE_FORMATS[unknown.format] ?? unknown.format}` : ""}</div>
+              <p className="mt-1 break-all font-mono text-lg font-bold">{unknown.value}</p>
+            </div>
+            {canCreate || canLink ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {canCreate && (
+                  <button type="button" className={btnCta}
+                    onClick={() => {
+                      // A two-line QR ("ABC-123\nPart name") fills in the name too.
+                      const lines = unknown.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+                      const name = lines.length > 1 ? lines.slice(1).join(" ") : "";
+                      router.push(`/portal/inventory/new?code=${encodeURIComponent(unknown.value)}&fmt=${encodeURIComponent(unknown.format)}${name ? `&name=${encodeURIComponent(name)}` : ""}`);
+                    }}>
+                    + Create new part
+                  </button>
+                )}
+                {canLink && <LinkPicker code={unknown} onLinked={(partCode) => router.push(partHref(partCode))} />}
+              </div>
+            ) : <p className={`text-sm ${muted}`}>Ask a student leader or mentor to link this code to a part.</p>}
+            <button type="button" className={`${btnGhost} justify-self-start`} onClick={again}>Scan another</button>
+          </section>
+        )}
       </div>
     </InvPage>
+  );
+}
+
+/** "Link to existing part": search, pick, attach the scanned code. */
+function LinkPicker({ code, onLinked }: { code: Unknown; onLinked: (partCode: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<PartRow[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (q.trim().length < 2) return;
+    const t = setTimeout(() => rpc<PartRow[]>("inv_search", { q, lim: 10 }).then(setHits).catch((e) => setErr(errMsg(e))), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  if (!open) return <button type="button" className={btnGhost} onClick={() => setOpen(true)}>Link to existing part</button>;
+  const link = async (p: PartRow) => {
+    setBusy(p.id); setErr(null);
+    try {
+      await rpc("inv_add_code", { p_part: p.id, p_code: code.value, p_format: code.format, p_label: null });
+      onLinked(p.code);
+    } catch (e) { setErr(errMsg(e)); setBusy(null); }
+  };
+  return (
+    <div className="grid gap-2 sm:col-span-2">
+      <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Search the part to link" aria-label="Search parts" className={inputCls} />
+      <ul className="grid gap-1">
+        {(q.trim().length < 2 ? [] : hits).map((h) => (
+          <li key={h.id}>
+            <button type="button" disabled={!!busy} onClick={() => link(h)}
+              className="flex w-full min-w-0 items-baseline gap-2 rounded px-2 py-2 text-left text-sm hover:bg-[color:var(--p-hint-bg)] disabled:opacity-50">
+              <span className="min-w-0 flex-1 truncate"><b>{h.name}</b> <span className={muted}>{h.size_line}</span></span>
+              <span className="shrink-0 font-mono text-xs">{busy === h.id ? "Linking…" : h.ipn ?? h.code}</span>
+            </button>
+          </li>
+        ))}
+        {q.trim().length >= 2 && hits.length === 0 && <li className={`px-2 text-sm ${muted}`}>No matches yet.</li>}
+      </ul>
+      <ErrorLine>{err}</ErrorLine>
+    </div>
   );
 }

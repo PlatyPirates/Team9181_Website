@@ -1,15 +1,14 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { labelUrl, locHex, sizeLine, treeOrder, type PartRow, type Shape } from "@/lib/inventory";
+import { useEffect, useState } from "react";
+import { SITE_ORIGIN, labelUrl, locHex, partQrText, partQrUrl, sizeLine, treeOrder, type PartRow, type Shape } from "@/lib/inventory";
 import { rpc, sb } from "@/lib/inventory-client";
 import { qrSvgPath } from "@/lib/qr";
 import { InvPage, useInv } from "./shell";
 import { btnCta, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
 
-const noop = () => () => {};
 
-interface Label { kind: "p" | "l"; code: string; title: string; sub: string; color?: string }
+interface Label { kind: "p" | "l"; code: string; title: string; sub: string; color?: string; ipn?: string | null }
 
 const SIZES = {
   small: { label: "Small 1 × 2.625 in. (Avery 5160, 30 per sheet)", w: "2.625in", h: "1in", qr: "0.8in", cols: 3 },
@@ -22,9 +21,10 @@ export default function Labels() {
   const { catalog, ready } = useInv();
   const [list, setList] = useState<Label[]>([]);
   const [size, setSize] = useState<keyof typeof SIZES>("small");
+  // What a part's QR holds: a portal link carrying the IPN and name (any phone camera opens it), or plain text.
+  const [content, setContent] = useState<"link" | "text">("link");
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PartRow[]>([]);
-  const origin = useSyncExternalStore(noop, () => window.location.origin, () => "");
 
   // ?l=CODE (from a bin page) starts the sheet with that label: set once, while rendering.
   const [seeded, setSeeded] = useState(false);
@@ -38,8 +38,8 @@ export default function Labels() {
     if (!ready) return;
     const p = sp.get("p");
     if (p) {
-      sb().from("inv_parts").select("code, name, shape, size").eq("code", p).maybeSingle().then(({ data }) => {
-        if (data) setList((x) => (x.some((y) => y.code === data.code) ? x : [...x, { kind: "p", code: data.code, title: data.name, sub: sizeLine(data.shape as Shape, data.size ?? {}) || data.code }]));
+      sb().from("inv_parts").select("code, ipn, name, shape, size").eq("code", p).maybeSingle().then(({ data }) => {
+        if (data) setList((x) => (x.some((y) => y.code === data.code) ? x : [...x, { kind: "p", code: data.code, ipn: data.ipn, title: data.name, sub: sizeLine(data.shape as Shape, data.size ?? {}) || data.code }]));
       });
     }
   }, [ready, sp]);
@@ -60,7 +60,7 @@ export default function Labels() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search parts to add" className={`${inputCls} mt-2`} />
           {(q.trim().length < 2 ? [] : hits).map((h) => (
             <button key={h.id} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-[color:var(--p-hint-bg)]"
-              onClick={() => { add({ kind: "p", code: h.code, title: h.name, sub: h.size_line || h.code }); setQ(""); }}>+ {h.name} <span className={muted}>{h.size_line}</span></button>
+              onClick={() => { add({ kind: "p", code: h.code, ipn: h.ipn, title: h.name, sub: h.size_line || h.code }); setQ(""); }}>+ {h.name} <span className={muted}>{h.size_line}</span></button>
           ))}
         </section>
         <section className={`${card} p-4`}>
@@ -81,6 +81,11 @@ export default function Labels() {
             <select value={size} onChange={(e) => setSize(e.target.value as keyof typeof SIZES)} className={inputCls}>
               {Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select></label>
+          <label className="grid gap-1"><span className={monoLabel}>Part QR holds</span>
+            <select value={content} onChange={(e) => setContent(e.target.value as "link" | "text")} className={inputCls}>
+              <option value="link">Portal link with IPN and name (any phone camera opens it)</option>
+              <option value="text">Plain text: IPN and name (Scan page or other scanner apps)</option>
+            </select></label>
           <button type="button" className={btnCta} disabled={!list.length} onClick={() => window.print()}>Print {list.length} label{list.length === 1 ? "" : "s"}</button>
           {list.length > 0 && <button type="button" className={btnSmall} onClick={() => setList([])}>Clear</button>}
         </div>
@@ -88,7 +93,9 @@ export default function Labels() {
 
       <div className="mt-6 grid justify-start gap-0 bg-white text-black print:mt-0" style={{ gridTemplateColumns: `repeat(${s.cols}, ${s.w})` }}>
         {list.map((x) => {
-          const { path, size: n } = qrSvgPath(labelUrl(origin, x.kind, x.code));
+          const text = x.kind === "l" ? labelUrl(SITE_ORIGIN, "l", x.code)
+            : content === "text" ? partQrText({ ipn: x.ipn, name: x.title }) : partQrUrl({ code: x.code, ipn: x.ipn, name: x.title });
+          const { path, size: n } = qrSvgPath(text);
           return (
             <div key={`${x.kind}${x.code}`} className="group relative flex items-center gap-2 overflow-hidden border border-dashed border-gray-300 px-2 print:border-0"
               style={{ width: s.w, height: s.h, borderLeft: x.color ? `8px solid ${x.color}` : undefined, breakInside: "avoid" }}>
@@ -98,7 +105,7 @@ export default function Labels() {
               <div className="min-w-0 leading-tight">
                 <div className={`${size === "large" ? "text-lg" : "text-[11px]"} line-clamp-2 font-bold`}>{x.title}</div>
                 <div className={`${size === "large" ? "text-sm" : "text-[9px]"} line-clamp-2`}>{x.sub}</div>
-                <div className={`${size === "large" ? "text-sm" : "text-[9px]"} font-mono font-bold`}>{x.code}</div>
+                <div className={`${size === "large" ? "text-sm" : "text-[9px]"} font-mono font-bold`}>{x.ipn ?? x.code}</div>
               </div>
               <button type="button" onClick={() => setList((l) => l.filter((y) => y !== x))} aria-label={`Remove ${x.code}`}
                 className="absolute right-1 top-0 text-gray-400 print:hidden">×</button>

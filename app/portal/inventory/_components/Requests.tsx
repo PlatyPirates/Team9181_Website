@@ -17,7 +17,7 @@ const LABELS: Record<string, string> = {
   vendor_id: "Vendor", vendor2_id: "Second vendor", url: "Supplier link", unit: "Unit", pack_qty: "Pack size", price: "Price", links: "Links",
   default_location_id: "Default location", min_qty: "Minimum", track_pieces: "Tracked as pieces", keep_uncut: "Keep 1 uncut",
   is_component: "Component", is_assembly: "Assembly", is_virtual: "Virtual", purchasable: "Purchasable", made_in_house: "Made by team",
-  consumable: "Consumable", locked: "Locked", subteam: "Subteam", tags: "Tags", notes: "Notes", photos: "Photos",
+  consumable: "Consumable", locked: "Locked", subteam: "Subteam", tags: "Tags", notes: "Notes", photos: "Photos", ipn_suffix: "IPN number",
 };
 
 export default function Requests() {

@@ -48,4 +48,28 @@ camera opens the part or bin. Avery 5160 (small) or 5163 (large); print at 100% 
 - "Approve with changes" from the Requests page (the database function accepts changes; there's no UI yet).
 - Reorder from a part straight into a pre-filled Purchases request (the link opens a blank request).
 - Builds on the Calendar, and a low-stock count on the portal tile.
-- QR scanning inside the page on iPhone (Safari has no BarcodeDetector): use the Camera app, or type the code.
+- (Fixed in v1.1) QR scanning inside the page on iPhone.
+
+## v1.1: IPN, barcodes and the scanner (2026-12-13)
+1. Run `npm install` (adds `@zxing/browser` and `@zxing/library`, the camera reader for iPhone and Firefox; it only downloads when the camera opens).
+2. Run `supabase/migrations/0042_inventory_codes.sql` in the Supabase SQL editor (after 0038). Safe to run again.
+   It also fixes Inventory search on databases where pg_trgm lives in the `extensions` schema.
+3. Check the abbreviations in Inventory > Settings > Categories. The migration gives every category the first
+   3 letters of its name (Fasteners FAS, Wheels WHE, ...), or a close variant when two would clash (Motors MOT, Motion MOI).
+   Change any of them in the box on each category row (Enter saves) or in the category's Edit sheet.
+   New categories get their default the same way.
+
+**IPN** = the category abbreviation (3 letters) - the number typed on the part: `FAS-M3X10`. Abbreviations are unique.
+A category with no abbreviation uses the nearest category above it that has one.
+Full IPNs must be unique (the form checks as you type). Changing an abbreviation renames the IPNs under it.
+
+**Part page > Codes** (also in the create / edit form): the part's QR code (SVG / PNG / Print / label sheet).
+By default it's a link to the part on www.team9181.org with the IPN and name in it, so any phone camera opens the
+part (after signing in) and the Scan page reads it too. The link uses the permanent part code (P-XXXX), so printed
+labels keep working if an IPN changes. "Plain text instead" holds just the IPN and name, for other scanner apps.
+**+ Barcode / QR** links the codes already on the packaging (scan with the camera, type, or use a USB scanner).
+Linking needs Edit parts.
+
+**Scan** (bottom bar on phones, tab on desktop): reads QR and barcodes (UPC/EAN, Code 128/39/93, ITF, Data Matrix, PDF417)
+on every phone. A part code, IPN, linked code, piece or bin opens it; an unknown code offers **Create new part**
+(the code is linked to it) or **Link to existing part**. Labels: "Part QR holds" picks the portal link (default) or plain text.

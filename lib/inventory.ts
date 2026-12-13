@@ -28,6 +28,8 @@ export interface Category {
   default_shape: Shape;
   fields: SpecField[];
   subteam: string | null;
+  /** IPN abbreviation, 3 letters, unique (default: first 3 letters of the name). Starts its parts' IPNs: FAS-M3X10. */
+  ipn_code?: string | null;
 }
 
 export interface Location {
@@ -56,6 +58,7 @@ export interface LocRef { id: string; code: string; name: string; color: LocColo
 export interface PartRow {
   id: string;
   code: string;
+  ipn?: string | null;
   name: string;
   size_line: string | null;
   category_id: string;
@@ -81,6 +84,9 @@ export interface PartRow {
 export interface Part {
   id: string;
   code: string;
+  /** Typed part of the IPN (M3X10); the full IPN (FAS-M3X10) is built by the database. */
+  ipn_suffix: string | null;
+  ipn: string | null;
   name: string;
   description: string | null;
   category_id: string;
@@ -173,7 +179,13 @@ export interface PartView {
   my_request: { id: string; changes: Record<string, unknown>; note: string | null } | null;
   pending_requests: number;
   incoming: { request_id: string; num: number; status: string; qty: number; received: number; expected_on: string | null }[];
+  /** "FAS" (or the top-level code when no subcategory has one), or null when there's no code yet. */
+  ipn_prefix: string | null;
+  codes: PartCode[];
 }
+
+/** A barcode or QR code (manufacturer, vendor) linked to a part. Scanning it opens the part. */
+export interface PartCode { id: string; code: string; format: string | null; label: string | null; added_at: string; who: string | null }
 
 /** What a stock-changing function returns, so the screen updates without a reload. */
 export interface MoveReply {
@@ -427,11 +439,55 @@ export const locHref = (code: string) => `/portal/inventory/l/${encodeURICompone
 /** Labels encode a normal portal link, so a phone camera opens it too. */
 export const labelUrl = (origin: string, kind: "p" | "l", code: string) => `${origin}/portal/inventory/${kind}/${encodeURIComponent(code)}`;
 
-/** Pull a part / location / piece code out of a scanned value (a portal link or a bare code). */
+/**
+ * What a scanned value points at: a portal label link (part or location), or anything else
+ * (part code, IPN, piece, location code, or a manufacturer barcode / QR) to look up.
+ */
 export function codeFromScan(raw: string): { kind: "p" | "l" | "any"; code: string } | null {
   const s = raw.trim();
+  if (!s || s.length > 500) return null;
   const m = s.match(/\/portal\/inventory\/(p|l)\/([^/?#\s]+)/i);
   if (m) return { kind: m[1]!.toLowerCase() as "p" | "l", code: decodeURIComponent(m[2]!) };
-  if (/^[A-Za-z0-9-]{1,20}$/.test(s)) return { kind: "any", code: s };
-  return null;
+  return { kind: "any", code: s };
 }
+
+// ---------------------------------------------------------------- IPN (internal part number)
+// FAS-M3X10: the part's category abbreviation (or the nearest one above it that has one), then the typed number.
+// Same rules as SQL inv_ipn_prefix() / inv_part_ipn() in 0042_inventory_codes.sql.
+export const IPN_SUFFIX_RE = /^[A-Z0-9][A-Z0-9.-]{0,19}$/;
+export const cleanIpnSuffix = (s: string) => s.trim().toUpperCase().replace(/\s+/g, "");
+
+export function ipnPrefix(cats: Category[], id: string | null | undefined): string | null {
+  const path = categoryPath(cats, id);
+  return [...path].reverse().find((c) => c.ipn_code)?.ipn_code ?? null;
+}
+
+/** Default abbreviation for a category: the first 3 letters of its name (the database picks another if taken). */
+export const defaultIpnCode = (name: string) => name.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
+
+/** Printed codes always point at the live site, even when made on a preview or local copy. */
+export const SITE_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.team9181.org").replace(/\/$/, "");
+
+/**
+ * What a part's QR code holds by default: a portal link, so a phone camera opens the part (after signing in)
+ * and the Scan page reads it too. The path uses the permanent part code (P-XXXX), so the label keeps working
+ * if the IPN changes; the IPN and name ride along in the query for anyone reading the raw text.
+ */
+export function partQrUrl(p: { code: string; ipn?: string | null; name: string }) {
+  const q = new URLSearchParams();
+  if (p.ipn) q.set("ipn", p.ipn);
+  q.set("n", p.name);
+  return `${SITE_ORIGIN}/portal/inventory/p/${encodeURIComponent(p.code)}?${q.toString()}`;
+}
+
+/**
+ * Plain-text option: the IPN and the part name on two lines, or just the name when there's no IPN yet.
+ * inv_lookup reads it back (whole value, then the first line, then an exact, unique part name).
+ */
+export const partQrText = (p: { ipn?: string | null; name: string }) => (p.ipn ? `${p.ipn}\n${p.name}` : p.name);
+
+/** Readable names for what the camera reported. */
+export const CODE_FORMATS: Record<string, string> = {
+  qr_code: "QR", data_matrix: "Data Matrix", aztec: "Aztec", pdf417: "PDF417", ean_13: "EAN-13", ean_8: "EAN-8",
+  upc_a: "UPC-A", upc_e: "UPC-E", code_128: "Code 128", code_39: "Code 39", code_93: "Code 93", codabar: "Codabar", itf: "ITF", typed: "Typed",
+};

@@ -6,7 +6,7 @@ import { categoryPath, partHref, qty, treeOrder, type Category, type MoveReply, 
 import { downloadCsv, errMsg, rpc, sb } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import {
-  Empty, ErrorLine, LocChip, LowBadge, Loading, PartLine, QuickPlusMinus, Sheet, StockNum, Toaster, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, th,
+  Empty, ErrorLine, LocChip, LowBadge, Loading, PartLine, QuickPlusMinus, Sheet, StockNum, Thumb, Toaster, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, th,
 } from "./ui";
 
 interface Filters {
@@ -106,10 +106,7 @@ export default function Parts() {
       )}
       {showTable && <PartsTable key={cat ?? "all"} cat={current} f={f} sort={sort} desc={desc} />}
       {!showTable && !children.length && ready && <Empty>No categories yet. A Lead adds them in Settings.</Empty>}
-      {can("add_parts") && (
-        <Link href={`/portal/inventory/new${cat ? `?cat=${cat}` : ""}`} aria-label="New part"
-          className="fixed bottom-24 right-4 z-30 grid size-14 place-items-center rounded-full bg-[color:var(--p-cta-bg)] text-3xl font-bold text-[color:var(--p-cta-text)] no-underline shadow-lg md:hidden">+</Link>
-      )}
+      {can("add_parts") && <NewPartFab href={`/portal/inventory/new${cat ? `?cat=${cat}` : ""}`} />}
     </InvPage>
   );
 }
@@ -170,7 +167,7 @@ function PartsTable({ cat, f, sort, desc }: { cat: Category | null; f: Filters; 
 
   const panel = <FilterPanel fields={fields} f={f} counts={counts} set={set} hidden={hidden} setHidden={(h) => { setHidden(h); localStorage.setItem(hideKey, JSON.stringify([...h])); }} />;
   return (
-    <div className="mt-6 grid gap-5 md:grid-cols-[260px_1fr]">
+    <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-[260px_1fr]">
       <Toaster onUndone={() => fetchPage(0).then((r) => setRows(r.rows))} />
       <aside className={`${card} hidden self-start p-4 md:block`}>{panel}</aside>
       <div className="min-w-0">
@@ -199,8 +196,8 @@ function PartsTable({ cat, f, sort, desc }: { cat: Category | null; f: Filters; 
             <div className={`${view === "cards" ? "" : "hidden"} ${card} divide-y divide-[color:var(--p-border)] px-3 md:hidden`}>
               {rows.map((p) => <PartLine key={p.id} p={p} />)}
             </div>
-            <div className={`${view === "table" ? "" : "hidden"} ${card} overflow-x-auto md:block`}>
-              <table className="w-full min-w-[640px] border-collapse text-sm">
+            <div className={`${view === "table" ? "" : "hidden"} ${card} min-w-0 overflow-x-auto md:block`}>
+              <table className="w-full sm:min-w-[640px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-[color:var(--p-border-strong)]">
                     <SortTh label="Name" k="name" sort={sort} desc={desc} onSort={sortBy} sticky />
@@ -213,9 +210,14 @@ function PartsTable({ cat, f, sort, desc }: { cat: Category | null; f: Filters; 
                 <tbody>
                   {rows.map((p) => (
                     <tr key={p.id} className="border-b border-[color:var(--p-border)] hover:bg-[color:var(--p-hint-bg)]">
-                      <td className="sticky left-0 bg-[color:var(--p-surface)] px-3 py-2">
-                        <Link href={partHref(p.code)} className="font-semibold text-[color:var(--p-text)]">{p.name}</Link>
-                        <span className="block text-xs text-[color:var(--p-text-muted)]">{p.size_line || p.code}</span>
+                      <td className="sticky left-0 z-[1] w-32 max-w-32 bg-[color:var(--p-surface)] px-2 py-2 shadow-[1px_0_0_var(--p-border)] sm:w-auto sm:max-w-none sm:px-3">
+                        <div className="flex items-center gap-2">
+                          {p.photo && <span className="shrink-0"><Thumb path={p.photo} size={32} /></span>}
+                          <div className="min-w-0">
+                            <Link href={partHref(p.code)} className="line-clamp-2 break-words text-xs font-semibold leading-tight text-[color:var(--p-text)] sm:line-clamp-none sm:text-sm">{p.name}</Link>
+                            <span className="block truncate text-[0.68rem] text-[color:var(--p-text-muted)] sm:text-xs">{p.ipn || p.size_line || p.code}</span>
+                          </div>
+                        </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2"><StockNum p={p} /> <LowBadge level={p.low_level} /></td>
                       <td className="px-3 py-2"><LocChip loc={p.loc} extra={p.more_locs} /></td>
@@ -361,5 +363,30 @@ function FilterPanel({ fields, f, counts, set, hidden, setHidden }: {
       )}
       <button type="button" className={`${btnSmall} mt-2`} onClick={() => set({ specs: {}, ranges: {}, bools: {}, in_stock: undefined, low: undefined, consumable: undefined, location: undefined, vendor: undefined, q: undefined })}>Clear filters</button>
     </div>
+  );
+}
+
+/** Phone "+ New part" button. Tucks into the right edge while scrolling down (a small tab stays
+ *  visible and still works), comes back on scrolling up. A spacer lets the last rows scroll above it. */
+function NewPartFab({ href }: { href: string }) {
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 8) return;
+      setTucked(y > last && y > 80);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return (
+    <>
+      <div aria-hidden className="h-20 md:hidden" />
+      <Link href={href} aria-label="New part" onFocus={() => setTucked(false)}
+        className={`fixed bottom-24 right-4 z-30 grid size-14 place-items-center rounded-full bg-[color:var(--p-cta-bg)] text-3xl font-bold text-[color:var(--p-cta-text)] no-underline shadow-lg transition-transform duration-200 motion-reduce:transition-none md:hidden ${
+          tucked ? "translate-x-[calc(100%-0.25rem)] opacity-80" : ""}`}>+</Link>
+    </>
   );
 }

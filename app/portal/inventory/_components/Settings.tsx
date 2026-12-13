@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { LOC_COLORS, SHAPES, partHref, shortDate, treeOrder, type Category, type Location, type Shape, type SpecField } from "@/lib/inventory";
+import { LOC_COLORS, SHAPES, defaultIpnCode, partHref, shortDate, treeOrder, type Category, type Location, type Shape, type SpecField } from "@/lib/inventory";
 import { dropCatalog, errMsg, rpc, sb } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import { Empty, ErrorLine, Loading, Sheet, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
@@ -83,17 +83,50 @@ function Categories() {
         <h2 className="font-display text-xl font-bold">Categories</h2>
         <button type="button" className={btnSmall} onClick={() => setEdit({ name: "", parent_id: null, fields: [], default_shape: "none", sort: 0 })}>+ Category</button>
       </div>
-      <p className={`text-sm ${muted}`}>Each category has its own spec columns, used for the table, filters and the part form.</p>
+      <p className={`text-sm ${muted}`}>Each category has its own spec columns, used for the table, filters and the part form.
+        IPN abbreviation: 3 letters, unique, by default the first 3 letters of the name (Fasteners → FAS). A part&apos;s IPN is FAS-number.
+        Type the abbreviation in the box on each row; it saves when you press Enter or leave the box.</p>
       <ul className="mt-2 divide-y divide-[color:var(--p-border)] text-sm">
         {tree.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-2 py-1.5" style={{ paddingLeft: `${c.depth * 1.25}rem` }}>
-            <span>{c.icon ? `${c.icon} ` : ""}<b>{c.name}</b> <span className={muted}>{c.fields.length ? `· ${c.fields.map((f) => f.label).join(", ")}` : ""}</span></span>
-            <button type="button" className={btnSmall} onClick={() => setEdit(c)}>Edit</button>
+            <span className="min-w-0">{c.icon ? `${c.icon} ` : ""}<b>{c.name}</b> <span className={muted}>{c.fields.length ? `· ${c.fields.map((f) => f.label).join(", ")}` : ""}</span></span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <IpnCodeCell key={`${c.id}:${c.ipn_code ?? ""}`} c={c} onSaved={saved} />
+              <button type="button" className={btnSmall} onClick={() => setEdit(c)}>Edit</button>
+            </span>
           </li>
         ))}
       </ul>
       {edit && <CategorySheet c={edit} all={tree} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); saved(); }} />}
     </section>
+  );
+}
+
+/** Quick IPN abbreviation box on each category row: type it, press Enter or leave the box to save. */
+function IpnCodeCell({ c, onSaved }: { c: Category; onSaved: () => void }) {
+  const [v, setV] = useState(c.ipn_code ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const len = 3;
+  const save = async () => {
+    const code = v.trim().toUpperCase() || null;
+    if (code === (c.ipn_code ?? null)) { setErr(null); return; }
+    if (code && code.length !== len) { setErr(`${len} letters`); return; }
+    setBusy(true); setErr(null);
+    const { error } = await sb().from("inv_categories").update({ ipn_code: code }).eq("id", c.id);
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    onSaved();
+  };
+  return (
+    <span className="relative">
+      <input value={v} onChange={(e) => setV(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, len))} onBlur={save}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+        disabled={busy} maxLength={len} autoCapitalize="characters" placeholder={defaultIpnCode(c.name) || "ABC"}
+        aria-label={`IPN abbreviation for ${c.name}`} title={err ?? `IPN abbreviation (${len} letters)`}
+        className={`w-16 rounded border bg-transparent px-1.5 py-1 text-center font-mono text-xs uppercase ${err ? "border-[color:var(--p-error-border)] text-[color:var(--p-error-text)]" : "border-[color:var(--p-border-strong)]"}`} />
+      {err && <span role="alert" className="absolute right-0 top-full z-10 mt-0.5 w-48 rounded bg-[color:var(--p-error-bg)] p-1 text-right text-[0.65rem] text-[color:var(--p-error-text)]">{err}</span>}
+    </span>
   );
 }
 
@@ -114,7 +147,8 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
       choices: f.type === "choice" ? (f.choices ?? []).map((s) => s.trim()).filter(Boolean) : undefined }));
     if (new Set(clean.map((f) => f.key)).size !== clean.length) { setErr("Two spec fields have the same name."); return; }
     const row = { name: x.name?.trim(), icon: x.icon?.trim() || null, parent_id: x.parent_id || null, sort: Number(x.sort) || 0,
-      default_shape: x.default_shape ?? "none", fields: clean, subteam: x.subteam || null };
+      default_shape: x.default_shape ?? "none", fields: clean, subteam: x.subteam || null, ipn_code: x.ipn_code?.trim().toUpperCase() || null };
+    if (row.ipn_code && !/^[A-Z]{3}$/.test(row.ipn_code)) { setErr("An IPN abbreviation is 3 letters, like FAS."); return; }
     const q = c.id ? sb().from("inv_categories").update(row).eq("id", c.id) : sb().from("inv_categories").insert(row);
     const { error } = await q;
     if (error) setErr(error.message); else onSaved();
@@ -135,6 +169,12 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
             <option value="">Top level</option>
             {all.filter((k) => !below.has(k.id)).map((k) => <option key={k.id} value={k.id}>{"  ".repeat(k.depth)}{k.name}</option>)}
           </select></label>
+        <label className="grid gap-1"><span className={monoLabel}>IPN abbreviation (3 letters)</span>
+          <input value={x.ipn_code ?? ""} onChange={(e) => setX({ ...x, ipn_code: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
+            maxLength={3} autoCapitalize="characters" className={`${inputCls} font-mono`} placeholder={defaultIpnCode(x.name ?? "") || "FAS"} />
+          {!c.id && !x.ipn_code && <span className={`text-xs ${muted}`}>Leave it blank to use {defaultIpnCode(x.name ?? "") ? <b className="font-mono">{defaultIpnCode(x.name ?? "")}</b> : "the first 3 letters of the name"}.</span>}
+          {c.id && (c.ipn_code ?? "") !== (x.ipn_code ?? "") && <span className={`text-xs ${muted}`}>Changing it renames the IPN of every part in this category (printed IPN labels keep the old one).</span>}
+        </label>
         <div className="grid grid-cols-3 gap-2">
           <label className="col-span-2 grid gap-1"><span className={monoLabel}>Usual shape</span>
             <select value={x.default_shape ?? "none"} onChange={(e) => setX({ ...x, default_shape: e.target.value as Shape })} className={inputCls}>

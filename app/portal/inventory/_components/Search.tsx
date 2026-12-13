@@ -66,7 +66,7 @@ export function SearchBox({ autoFocus }: { autoFocus?: boolean }) {
         <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus}
           placeholder="Search name, size, bin, vendor, tag" aria-label="Search parts" enterKeyHint="search"
           className={`${inputCls} min-h-12 flex-1 text-base`} />
-        <Link href="/portal/inventory/scan" className={`${btnCta} grid min-h-12 min-w-12 place-items-center`} aria-label="Scan a QR label">QR</Link>
+        <Link href="/portal/inventory/scan" className={`${btnCta} grid min-h-12 min-w-12 place-items-center`} aria-label="Scan a barcode or QR code">Scan</Link>
       </form>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {CHIPS.map((c) => (

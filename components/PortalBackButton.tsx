@@ -6,12 +6,16 @@ import { usePathname } from "next/navigation";
 // Pages with nothing to go back to.
 const NO_BACK = new Set(["/portal", "/portal/pending"]);
 // Folders that have no page of their own; skip past them when going up.
-const NO_PAGE = new Set(["/portal/calendar/admin"]);
+const NO_PAGE = new Set(["/portal/calendar/admin", "/portal/inventory/admin"]);
+// Same, for folders with a changing name (/portal/finances/ledger/expense has no page; its [id] child does).
+const NO_PAGE_RE = [/^\/portal\/finances\/ledger\/[^/]+$/];
 // Folders that have no page of their own but an obvious place to go instead.
 const GO_TO: Record<string, string> = {
   "/portal/training/edit": "/portal/training/manage", // editing a module → Write modules
   "/portal/training/m": "/portal/training/catalog", // a module → Catalog
   "/portal/training/t": "/portal/training/catalog", // a track → Catalog
+  "/portal/inventory/p": "/portal/inventory/parts", // a part → Parts
+  "/portal/inventory/l": "/portal/inventory/locations", // a bin → Locations
 };
 
 /** One level up the portal: /portal/calendar/settings → /portal/calendar → /portal. */
@@ -19,7 +23,7 @@ function parentOf(path: string): string {
   let p = path.replace(/\/+$/, "");
   do {
     p = p.slice(0, p.lastIndexOf("/")) || "/portal";
-  } while (NO_PAGE.has(p));
+  } while (NO_PAGE.has(p) || NO_PAGE_RE.some((r) => r.test(p)));
   if (GO_TO[p]) return GO_TO[p];
   return p.startsWith("/portal") ? p : "/portal";
 }

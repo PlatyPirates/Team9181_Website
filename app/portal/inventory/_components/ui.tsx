@@ -75,7 +75,7 @@ export function PartLine({ p, right, photos = true }: { p: PartRow; right?: Reac
         <div className="truncate font-semibold text-[color:var(--p-text)]">{p.name}</div>
         <div className="truncate text-xs text-[color:var(--p-text-muted)]">{p.size_line || p.code}</div>
       </Link>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="flex max-w-[45%] shrink-0 flex-col items-end gap-1">
         <span className="flex items-center gap-1.5"><LowBadge level={p.low_level} /><StockNum p={p} /></span>
         <LocChip loc={p.loc} extra={p.more_locs} />
       </div>
