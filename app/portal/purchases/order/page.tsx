@@ -26,7 +26,7 @@ export default async function ToOrder({ searchParams }: { searchParams: Promise<
   const today = todayCT();
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · To order" title="To order">
         Approved purchases grouped by vendor. Tick the ones going on one order, place it on the vendor&apos;s site, then record it here with the real totals.
       </PageHead>

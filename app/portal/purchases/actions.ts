@@ -97,6 +97,31 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
     }
 
     const pays = str(fd, "pays") === "person" ? "person" : "team";
+
+    // Subscription / renewal details (0039). Approval turns them into a Finances subscription.
+    const recurring = (["subscription", "renewal"] as const).find((k) => k === str(fd, "recurring")) ?? "none";
+    let sub = {};
+    if (recurring !== "none") {
+      const preset = str(fd, "sub_cycle_months");
+      const cycle = preset === "custom" ? Number(str(fd, "sub_cycle_custom")) : Number(preset);
+      if (!Number.isInteger(cycle) || cycle < 1 || cycle > 120) return { error: "Pick how often it bills or renews (1 to 120 months)." };
+      const remind = Number(str(fd, "sub_remind_days"));
+      let manage = str(fd, "sub_manage_url", 500);
+      if (manage && !/^https?:\/\//i.test(manage)) manage = `https://${manage}`;
+      const account = str(fd, "sub_account", 200) || null;
+      if (account && /password|passwd/i.test(account)) return { error: "Please don't put passwords in the request. Just say which account it's under." };
+      sub = {
+        sub_cycle_months: cycle,
+        sub_next_due: ymdOrNull(str(fd, "sub_next_due")),
+        sub_auto_renew: fd.get("sub_auto_renew") === "on",
+        sub_owner: uuidOrNull(str(fd, "sub_owner")),
+        sub_remind_days: Number.isInteger(remind) && remind >= 0 && remind <= 180 ? remind : 14,
+        sub_account: account,
+        sub_manage_url: manage || null,
+        sub_renews: uuidOrNull(str(fd, "sub_renews")),
+      };
+    }
+
     const row = {
       title,
       vendor_id: vendorId,
@@ -112,6 +137,8 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
       est_tax: amt(str(fd, "est_tax")) ?? 0,
       actual_total: pays === "person" ? amt(str(fd, "actual_total")) : null,
       purchased_on: pays === "person" ? ymdOrNull(str(fd, "purchased_on")) : null,
+      recurring,
+      ...sub,
     };
 
     let rid = id;

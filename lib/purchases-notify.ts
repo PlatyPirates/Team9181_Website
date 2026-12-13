@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
 import { money, ref } from "@/lib/purchases";
+import { cycleLabel } from "@/lib/subscriptions";
 
 // Purchases alerts by email (Resend) and phone push (ntfy), using the same
 // notification_prefs row as Join Us and calendar alerts. Members switch them off with
@@ -59,7 +60,7 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
 async function info(id: string) {
   const admin = createAdminClient();
   const { data: r } = await admin.from("pur_requests")
-    .select("id, num, title, est_total, approved_total, actual_total, requested_by, vendor_id, reason, order_id, status, pays")
+    .select("id, num, title, est_total, approved_total, actual_total, requested_by, vendor_id, reason, order_id, status, pays, recurring, sub_cycle_months")
     .eq("id", id).maybeSingle();
   if (!r) return null;
   const [{ data: who }, { data: v }] = await Promise.all([
@@ -89,7 +90,10 @@ export async function notifyApprovers(id: string, why: "new" | "second" | "overr
       overrun: `Cost went up: ${i.name} now ${amount}`,
       emergency: `Emergency buy to review: ${i.name} (${amount})`,
     }[why];
-    await deliver(ids, { title, message: `${i.who}${i.vendor ? ` · ${i.vendor}` : ""}\n${String(i.r.reason ?? "").slice(0, 300)}`, path: i.path });
+    const recurring = i.r.recurring && i.r.recurring !== "none"
+      ? `\n${i.r.recurring === "renewal" ? "Renewal" : "Subscription"}, ${cycleLabel(i.r.sub_cycle_months as number | null).toLowerCase()}: approving adds it to Finances > Subscriptions.`
+      : "";
+    await deliver(ids, { title, message: `${i.who}${i.vendor ? ` · ${i.vendor}` : ""}\n${String(i.r.reason ?? "").slice(0, 300)}${recurring}`, path: i.path });
   } catch (e) {
     console.error("[purchases] notifyApprovers failed", e);
   }

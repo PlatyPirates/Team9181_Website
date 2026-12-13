@@ -24,7 +24,7 @@ export default async function Receiving() {
   });
 
   return (
-    <main className="mx-auto max-w-[1000px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Receiving" title="Receiving">
         Box showed up? Check each item in. If something&apos;s damaged or wrong, say so and whoever ordered it gets a heads-up.
       </PageHead>

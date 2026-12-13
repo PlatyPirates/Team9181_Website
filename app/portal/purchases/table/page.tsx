@@ -28,7 +28,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
   const sel = `${inputBase} py-1 text-xs`;
 
   return (
-    <main className="mx-auto max-w-[1500px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Table" title="All purchases"
         actions={ctx.can("export") ? <a href={`/portal/purchases/export${qs ? `?${qs}` : ""}`} className={btnGhost}>Download CSV</a> : undefined}>
         Filter by season, status, category, fund and more. Totals use the actual cost when known.

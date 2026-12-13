@@ -34,7 +34,7 @@ export default async function Reimbursements() {
   const reqTitle = new Map(recentReqs.map((r) => [r.id, `${ref(r.num)} ${r.title}`]));
 
   return (
-    <main className="mx-auto max-w-[1000px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Pay back" title="Owed to people">
         Approved out-of-pocket purchases, oldest first. Open one to record the payout once the receipt is in.
       </PageHead>

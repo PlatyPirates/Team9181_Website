@@ -43,7 +43,7 @@ export default async function Approvals() {
   const funds = fundOptions(ctx);
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Approvals" title="Approvals">
         Up to {money(ctx.settings.small_max)} takes one approver. Over that it takes someone who can approve large purchases, and over {money(ctx.settings.large_over)} it takes two, one of them with Finance sign-off.
       </PageHead>

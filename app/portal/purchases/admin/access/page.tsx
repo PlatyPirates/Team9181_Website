@@ -11,7 +11,7 @@ export default async function PurStudentAccessPage() {
   const ctx = await requirePur("/portal/purchases/admin/access", ["grant_access", "manage_permissions"]);
   const [{ rows, roleDefaults }, waiting] = await Promise.all([loadStudentAccess("pur"), waitingCounts()]);
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Admin" title="Student access">
         Students don&apos;t see Purchases unless it&apos;s turned on for them here. Mentors, Leads and parents have it already.
       </PageHead>

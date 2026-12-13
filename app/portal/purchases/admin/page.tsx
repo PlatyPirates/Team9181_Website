@@ -32,7 +32,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       : p.key === "approve_big" ? { ...p, description: `Approve any size (over ${money(s.large_over)} takes two approvers)` } : p);
 
   return (
-    <main className="mx-auto max-w-[1400px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Admin" title="Permissions">
         Each role has defaults. Override any permission for one person in the People tab. Changes apply right away.
       </PageHead>

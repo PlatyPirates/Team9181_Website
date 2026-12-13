@@ -17,7 +17,7 @@ export default async function EditRequest({ params }: { params: Promise<{ id: st
   if (r.requested_by !== ctx.me.id || !["draft", "submitted"].includes(r.status)) redirect(`/portal/purchases/${id}`);
   const [data, lines, waiting] = await Promise.all([formData(ctx, sb, r.season ?? ctx.currentSeason), loadLines(sb, [id]), waitingCounts()]);
   return (
-    <main className="mx-auto max-w-[1000px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText={`BUY · ${ref(r.num)}`} title={`Edit: ${r.title}`} />
       <PurNav active="home" can={ctx.can} waiting={waiting} />
       <div className="mt-6"><RequestForm {...data} request={r} lines={lines} canSubmit={data.canSubmit || r.status === "submitted"} /></div>

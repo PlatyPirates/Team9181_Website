@@ -36,7 +36,7 @@ export default async function PurchasesHome() {
   ].filter(Boolean) as { label: string; value: number; href: string }[];
 
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Purchases" title="Purchases"
         actions={ctx.can("submit") ? <Link href="/portal/purchases/new" className={btnCta}>New request</Link> : undefined}>
         Ask for parts and supplies, see where your request is, and get paid back for things you bought.

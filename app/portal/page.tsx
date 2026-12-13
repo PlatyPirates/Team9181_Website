@@ -13,6 +13,7 @@ import { getTrnContext } from "@/lib/training-server";
 import { editRights } from "@/lib/training";
 import { getPurContext, waitingCounts } from "@/lib/purchases-server";
 import { getFinContext, pendingRequests } from "@/lib/finance-server";
+import { subsNeedingAttention } from "@/app/portal/finances/subscriptions/_data";
 import { getFundingContext, pendingCounts } from "@/lib/funding-server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { after } from "next/server";
@@ -136,7 +137,11 @@ async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, 
       const w = await waitingCounts();
       return w.approvals + w.to_order + w.to_receive + w.to_pay;
     }) : 0,
-    has("finances") ? safe(async () => pendingRequests(await getFinContext(m))) : 0,
+    has("finances") ? safe(async () => {
+      const ctx = await getFinContext(m);
+      const [req, subs] = await Promise.all([pendingRequests(ctx), subsNeedingAttention(ctx, await createClient())]);
+      return req + subs;
+    }) : 0,
     has("sponsors") ? safe(async () => {
       const c = await pendingCounts(await getFundingContext(m));
       return c.suggestions + c.requests;

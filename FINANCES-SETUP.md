@@ -33,3 +33,22 @@ category, Save. Income targets go on the Money in side; spending caps on the Mon
 ## 6. Categories
 Finances > Settings > Categories: add, rename, recolor, nest (up to 3 levels, e.g. Robot > Mechanical > Drivetrain),
 or archive. Anything with sub-categories becomes expandable in the Sankey.
+
+## 7. Subscriptions & Renewals (migration 0039)
+Run `supabase/migrations/0039_subscriptions.sql` in the Supabase SQL editor **after** 0038_inventory.sql,
+before deploying the code (the Purchases form reads the new columns).
+
+- **Finances > Subscriptions** lists every recurring cost: monthly/yearly subscriptions (e.g. Claude) and
+  renewals (website domain, licenses, memberships), with per-month / per-year totals and what renews in the next 30 days.
+- **Existing ones**: "+ Add an existing one" (needs the new *Subscriptions* permission: Lead, Finance Lead,
+  Business Mentor and Team Admin by default; change it in Finances > Permissions).
+- **New ones** go through Purchases: on the request form pick *Subscription* or *Needs renewing* and the
+  extra fields open (billing cycle, next date, auto-renew, owner, reminder, account, manage link). When the
+  request is approved it shows up here automatically. "Is this renewing one we already have?" updates the existing one instead.
+- **Renewing**: open a subscription and *Mark renewed* (optionally records the payment in the Ledger), or
+  *Request the renewal in Purchases* to send it through approval. Auto-renewing ones roll their date forward by themselves.
+- **Reminders**: once a day (8 AM Central, part of the background schedule) the owner and everyone with the
+  Subscriptions permission get one email + ntfy push listing what's inside its reminder window, and a second one on
+  the day a non-auto-renewing one expires. Each person can turn them off under Finances > Subscriptions > My alerts.
+  Optional env var `FINANCES_FROM_EMAIL` (falls back to PURCHASES_FROM_EMAIL / RECRUITING_FROM_EMAIL).
+- Never store passwords: the *Account / login* field is only for which account it's under.

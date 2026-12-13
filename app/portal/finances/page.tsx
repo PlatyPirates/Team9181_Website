@@ -10,6 +10,7 @@ import {
 } from "@/lib/finance";
 import SeasonPicker from "@/app/portal/sponsors/_components/SeasonPicker";
 import Sankey from "./_components/Sankey";
+import { subsNeedingAttention } from "./subscriptions/_data";
 import { BudgetBars, RunwayChart, TrendChart } from "./_components/charts";
 import {
   Empty, FinNav, PageHead, StatusPill, Tile, btnCta, btnGhost, btnSmall, faint, linkCls, muted, panel, sectionTitle,
@@ -29,7 +30,7 @@ export default async function FinancesHome({ searchParams }: { searchParams: Pro
   if (!ctx.can("view_summary")) {
     const { data: reqs } = await sb.from("fin_expenses").select("id, spent_on, description, amount, status").eq("requested_by", ctx.me.id).order("created_at", { ascending: false }).limit(20);
     return (
-      <main className="mx-auto max-w-[1200px] px-6 py-10">
+      <main className="mx-auto max-w-[1400px] px-6 py-10">
         <PageHead eyebrowText="FIN · Finances" title="Finances"
           actions={ctx.can("submit_expense") ? <Link href="/portal/purchases/new" className={btnCta}>+ Ask for a purchase or reimbursement</Link> : null} />
         <FeesCard charges={mine} />
@@ -55,9 +56,10 @@ export default async function FinancesHome({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [flows, pending, budgetRes] = await Promise.all([
+  const [flows, pending, subsDue, budgetRes] = await Promise.all([
     loadFlows(),
     pendingRequests(ctx),
+    subsNeedingAttention(ctx, sb),
     sb.from("fin_budget_lines").select("season, category_id, amount"),
   ]);
   const seasons = seasonsFrom(flows, ctx.currentSeason, (budgetRes.data ?? []).map((b) => b.season as string));
@@ -152,7 +154,7 @@ export default async function FinancesHome({ searchParams }: { searchParams: Pro
   const feesOwed = feesTotal.filter((f) => f.pledged).reduce((s, f) => s + f.amount, 0);
 
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead
         eyebrowText="FIN · Finances"
         title={`${seasonLabel(season)} season`}
@@ -167,7 +169,7 @@ export default async function FinancesHome({ searchParams }: { searchParams: Pro
       >
         Where the team&apos;s money came from and where it went. Grants and sponsorships come from Grants &amp; Sponsors, fees from the Fees tab, everything else from the ledger.
       </PageHead>
-      <FinNav active="home" can={ctx.can} pending={pending} />
+      <FinNav active="home" can={ctx.can} pending={pending} subsDue={subsDue} />
 
       <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Tile label="Money in" value={money(totals.received)} sub={goal ? `${Math.round((totals.received / goal) * 100)}% of ${money(goal)} ${budgetIn ? "budgeted" : "goal"}` : "No income budget yet"} />

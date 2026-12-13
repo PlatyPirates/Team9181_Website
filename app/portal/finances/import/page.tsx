@@ -24,7 +24,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   for (let s = ctx.currentSeason; s > "2022-23"; ) { s = prevSeason(s); seasons.push(s); }
   const initial = (["expenses", "income", "statement", "budget"] as const).find((k) => k === sp.type) ?? "statement";
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="FIN · Import" title="Import">
         Bring in past seasons from spreadsheets, and this season&apos;s bank statements. Every import can be undone.
       </PageHead>

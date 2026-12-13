@@ -29,7 +29,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const edit = ctx.can("manage_vendors");
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Vendors" title="Vendors">
         One shared list so names match across requests, the ledger and the card statement.
       </PageHead>

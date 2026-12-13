@@ -107,8 +107,12 @@ export interface PurRequest {
   purchased_on: string | null; status: Status; season: string | null; overrun_pending: boolean; review_pending: boolean;
   order_id: string | null; expense_id: string | null; requested_by: string | null; submitted_at: string | null; approved_at: string | null;
   received_at: string | null; closed_note: string | null; created_at: string; updated_at: string;
+  // Subscriptions & Renewals (0039): a recurring purchase becomes a Finances subscription when approved.
+  recurring: "none" | "subscription" | "renewal"; sub_cycle_months: number | null; sub_next_due: string | null;
+  sub_auto_renew: boolean; sub_owner: string | null; sub_remind_days: number; sub_account: string | null;
+  sub_manage_url: string | null; sub_renews: string | null; sub_id: string | null;
 }
-export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at";
+export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id";
 
 export interface Line {
   id: string; request_id: string; sort: number; name: string; part_no: string | null; url: string | null; qty: number; unit_price: number;

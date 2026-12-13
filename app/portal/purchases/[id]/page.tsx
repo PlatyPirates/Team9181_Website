@@ -13,6 +13,7 @@ import {
   Field, Flag, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
 } from "../_components/ui";
 import { indentLabel } from "@/lib/finance";
+import { cycleLabel, remindLabel } from "@/lib/subscriptions";
 
 export const metadata: Metadata = { title: "Purchase · Purchases" };
 
@@ -50,8 +51,10 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
     showPrices && lineIds.length ? sb.rpc("pur_line_history", { p_request: id }) : Promise.resolve({ data: [] }),
   ]);
   const histBy = new Map(((hist ?? []) as LineHistory[]).filter((h) => h.last_price != null).map((h) => [h.line_id, h]));
+  const { data: subRow } = r.sub_id ? await sb.from("fin_subscriptions").select("id").eq("id", r.sub_id).maybeSingle() : { data: null };
+  const subVisible = !!subRow;
   const names = await peopleNames(sb, [
-    r.requested_by, order?.placed_by, payout?.paid_by,
+    r.requested_by, r.sub_owner, order?.placed_by, payout?.paid_by,
     ...(approvals ?? []).map((a) => a.approver_id as string), ...(activity ?? []).map((a) => a.actor_id as string),
     ...lines.map((l) => l.received_by),
   ]);
@@ -72,7 +75,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   for (const x of (returns ?? []) as Record<string, unknown>[]) returnsByLine.set(x.line_id as string, [...(returnsByLine.get(x.line_id as string) ?? []), x]);
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText={`BUY · ${ref(r.num)}`} title={r.title}
         actions={mine && ["draft", "submitted"].includes(r.status) ? <Link href={`/portal/purchases/${id}/edit`} className={btnGhost}>Edit</Link> : undefined}>
         <span className="flex flex-wrap items-center gap-3">
@@ -80,6 +83,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
           <span className="font-mono text-lg font-bold tabular-nums text-[color:var(--p-text)]">{money(r.actual_total ?? r.approved_total ?? r.est_total)}</span>
           <PriorityChip p={r.priority} />
           {r.emergency && <Flag tone="warn">Emergency buy</Flag>}
+          {r.recurring !== "none" && <Flag tone="info">{r.recurring === "renewal" ? "Renewal" : "Subscription"} · {cycleLabel(r.sub_cycle_months).toLowerCase()}</Flag>}
         </span>
       </PageHead>
       <PurNav active="home" can={ctx.can} waiting={waiting} />
@@ -197,6 +201,29 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
               </table>
             </div>
           </section>
+
+          {r.recurring !== "none" && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>{r.recurring === "renewal" ? "Renewal" : "Subscription"}</h2>
+              <dl className={`mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_minmax(0,1fr)] ${muted}`}>
+                <dt>{r.recurring === "renewal" ? "Renews" : "Billed"}</dt><dd className="text-[color:var(--p-text)]">{cycleLabel(r.sub_cycle_months)}{r.sub_auto_renew ? ", automatically" : ", by hand"}</dd>
+                <dt>Next date</dt><dd className="text-[color:var(--p-text)]">{r.sub_next_due ? shortDate(r.sub_next_due, true) : "One cycle after approval"}</dd>
+                <dt>Owner</dt><dd className="text-[color:var(--p-text)]">{r.sub_owner ? names[r.sub_owner] ?? "—" : names[r.requested_by ?? ""] ?? "The requester"}</dd>
+                <dt>Reminder</dt><dd className="text-[color:var(--p-text)]">{remindLabel(r.sub_remind_days)}</dd>
+                {r.sub_account && <><dt>Account</dt><dd className="break-words text-[color:var(--p-text)]">{r.sub_account}</dd></>}
+                {r.sub_manage_url && <><dt>Manage</dt><dd><a href={r.sub_manage_url} target="_blank" rel="noreferrer" className={linkCls}>Account page ↗</a></dd></>}
+              </dl>
+              <p className={`mt-3 text-sm ${muted}`}>
+                {r.sub_id
+                  ? (finDetail || subVisible
+                    ? <Link href={`/portal/finances/subscriptions/${r.sub_id}`} className={linkCls}>{r.sub_renews ? "Renewed" : "Active"} in Finances › Subscriptions →</Link>
+                    : `${r.sub_renews ? "Renewed" : "Added"} in Finances under Subscriptions & Renewals.`)
+                  : r.sub_renews
+                    ? "When approved, this renews the existing subscription in Finances."
+                    : "When approved, this is added to Finances under Subscriptions & Renewals."}
+              </p>
+            </section>
+          )}
 
           {r.pays === "team" && order && (
             <section className={panel}>

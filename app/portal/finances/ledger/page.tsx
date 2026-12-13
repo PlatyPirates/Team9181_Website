@@ -99,7 +99,7 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<S
   ].filter(Boolean);
 
   return (
-    <main className="mx-auto max-w-[1300px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="FIN · Ledger" title="Ledger"
         actions={
           <>

@@ -32,7 +32,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
     spend.set(r.season, (spend.get(r.season) ?? 0) + Number(r.actual_total ?? r.approved_total ?? r.est_total));
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Vendor" title={v.name}>
         {v.website && <a href={vendorUrl(v.website)!} target="_blank" rel="noreferrer" className={linkCls}>{v.website}</a>}
         {spend.size > 0 && <span className="ml-3">{Array.from(spend.entries()).sort().reverse().map(([s, n]) => `${seasonLabel(s)}: ${money(n)}`).join(" · ")}</span>}

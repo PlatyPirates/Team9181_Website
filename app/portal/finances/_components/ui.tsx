@@ -7,16 +7,18 @@ import type { FinPerm } from "@/lib/finance";
 
 export * from "@/app/portal/sponsors/_components/ui";
 
-export function FinNav({ active, can, pending }: {
-  active: "home" | "ledger" | "budget" | "fees" | "requests" | "import" | "access" | "permissions" | "settings";
+export function FinNav({ active, can, pending, subsDue }: {
+  active: "home" | "ledger" | "budget" | "fees" | "subscriptions" | "requests" | "import" | "access" | "permissions" | "settings";
   can: (p: FinPerm) => boolean;
   pending?: number;
+  subsDue?: number;
 }) {
   const links: { key: typeof active; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
     { key: "home", href: "/portal/finances", label: "Overview", show: true },
     { key: "ledger", href: "/portal/finances/ledger", label: "Ledger", show: can("view_detail") || can("record") },
     { key: "budget", href: "/portal/finances/budget", label: "Budget", show: can("view_summary") },
     { key: "fees", href: "/portal/finances/fees", label: "Fees", show: true },
+    { key: "subscriptions", href: "/portal/finances/subscriptions", label: "Subscriptions", show: can("view_detail") || can("manage_subscriptions"), badge: subsDue },
     { key: "requests", href: "/portal/purchases", label: "Purchases ↗", show: can("submit_expense") || can("approve") || can("record"), badge: pending },
     { key: "import", href: "/portal/finances/import", label: "Import", show: can("record") || can("manage_budget") },
     { key: "access", href: "/portal/finances/admin/access", label: "Student access", show: can("grant_access") || can("manage_permissions"), admin: true },

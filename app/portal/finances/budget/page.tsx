@@ -44,7 +44,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   walk(ctx.tree.roots("out"), 0);
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="FIN · Budget" title={`${seasonLabel(season)} budget`}
         actions={<SeasonPicker seasons={seasons} value={season} />}>
         Plan what the season should bring in and spend, by category. Start from last season, then adjust.

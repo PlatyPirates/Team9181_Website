@@ -11,7 +11,7 @@ export default async function FinStudentAccessPage() {
   const ctx = await requireFin("/portal/finances/admin/access", ["grant_access", "manage_permissions"]);
   const [{ rows, roleDefaults }, pending] = await Promise.all([loadStudentAccess("fin"), pendingRequests(ctx)]);
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="FIN · Admin" title="Student access">
         Students don&apos;t see Finances unless it&apos;s turned on for them here. Mentors, Leads and parents have it already.
       </PageHead>

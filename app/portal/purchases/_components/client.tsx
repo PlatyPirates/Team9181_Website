@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
+import { CYCLES, REMIND_OPTIONS, addMonths, cycleLabel, remindLabel, type SubPick } from "@/lib/subscriptions";
 import { CONDITIONS, FILE_KINDS, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
 import {
   addFile, cancelRequest, decide, deleteDraft, lookupPrices, receiveLine, removeFile, saveRequest, submitDraft, type ActionState,
@@ -108,19 +109,30 @@ export interface FormProps {
   fundLeft: Record<string, { used: number; size: number | null }>;
   categoryAncestors: Record<string, string[]>;
   canSubmit: boolean;
+  /** Subscriptions & Renewals: active ones (for "renews an existing one"), people for the owner, me. */
+  subs: SubPick[];
+  members: { id: string; label: string }[];
+  meId: string;
+  /** New request started from a subscription's "Request the renewal in Purchases". */
+  prefill?: Partial<PurRequest>;
+  prefillLines?: { name: string; unit_price: number }[];
 }
 
 export function RequestForm(p: FormProps) {
   const r = p.request;
+  const init: Partial<PurRequest> | undefined = r ?? p.prefill;
   const router = useRouter();
   const [state, submit, pending] = useKeptActionState<ActionState, FormData>(saveRequest.bind(null, r?.id ?? null), {});
   const [lines, setLines] = useState<LineDraft[]>(() =>
     p.lines?.length
       ? p.lines.map((l) => ({ key: l.id, id: l.id, name: l.name, part_no: l.part_no ?? "", url: l.url ?? "", qty: String(l.qty), unit_price: String(l.unit_price) }))
-      : [blank()]);
-  const [vendorId, setVendorId] = useState(r?.vendor_id ?? "");
-  const [category, setCategory] = useState(r?.category_id ?? "");
-  const [fund, setFund] = useState(r?.fund_id ?? "");
+      : p.prefillLines?.length
+        ? p.prefillLines.map((l) => ({ ...blank(), name: l.name, unit_price: String(l.unit_price) }))
+        : [blank()]);
+  const [vendorId, setVendorId] = useState(init?.vendor_id ?? "");
+  const [category, setCategory] = useState(init?.category_id ?? "");
+  const [fund, setFund] = useState(init?.fund_id ?? "");
+  const [recurring, setRecurring] = useState<"none" | "subscription" | "renewal">(init?.recurring ?? "none");
   const [pays, setPays] = useState<"team" | "person">(r?.pays ?? "team");
   const [ship, setShip] = useState(r ? String(r.est_shipping || "") : "");
   const [tax, setTax] = useState(r ? String(r.est_tax || "") : "");
@@ -151,7 +163,7 @@ export function RequestForm(p: FormProps) {
 
       <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
         <Field label="What is it?" wide>
-          <input name="title" required maxLength={160} defaultValue={r?.title} placeholder="e.g. Swerve module spares" className={inputCls} />
+          <input name="title" required maxLength={160} defaultValue={init?.title} placeholder={recurring === "none" ? "e.g. Swerve module spares" : recurring === "renewal" ? "e.g. team9181.org domain renewal" : "e.g. Claude Team plan"} className={inputCls} />
         </Field>
         <Field label="Vendor" hint={vendor?.tax_exempt ? "Tax exempt on file: leave tax at $0." : vendor?.ship_days != null ? `Usually ships in ${vendor.ship_days} days.` : undefined}>
           <select name="vendor_id" value={vendorId} onChange={(e) => {
@@ -210,12 +222,19 @@ export function RequestForm(p: FormProps) {
         </Field>
         <span />
         <Field label="Why do we need it?" wide>
-          <textarea name="reason" rows={2} maxLength={2000} defaultValue={r?.reason ?? ""} className={inputCls} placeholder="One or two lines for the approver" />
+          <textarea name="reason" rows={2} maxLength={2000} defaultValue={init?.reason ?? ""} className={inputCls} placeholder="One or two lines for the approver" />
         </Field>
       </section>
 
+      <RecurringSection kind={recurring} setKind={setRecurring} r={init} subs={p.subs} members={p.members} meId={p.meId}
+        onRenewPick={(s) => {
+          if (s.vendor_id && !vendorId) setVendorId(s.vendor_id);
+          if (s.category_id && !category) setCategory(s.category_id);
+        }} />
+
       <section className="portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5">
         <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Items</h2>
+        {recurring !== "none" && <p className={`mt-1 text-xs ${muted}`}>Enter the price for one billing cycle (for example one month, or one year of the domain).</p>}
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
@@ -289,9 +308,126 @@ export function RequestForm(p: FormProps) {
       <div className="flex flex-wrap gap-3">
         {p.canSubmit && <button type="submit" name="intent" value="submit" className={btnCta} disabled={pending}>{pending ? "Saving…" : r?.status === "submitted" ? "Save changes" : "Submit for approval"}</button>}
         {(!r || r.status === "draft") && <button type="submit" name="intent" value="save" className={btnGhost} disabled={pending}>Save draft</button>}
+        <button type="button" className={btnGhost} disabled={pending}
+          onClick={() => (window.history.length > 1 ? router.back() : router.push(r ? `/portal/purchases/${r.id}` : "/portal/purchases"))}>Cancel</button>
       </div>
       {r?.status === "submitted" && <p className={`text-xs ${faint}`}>Changing a waiting request clears any approvals it already has.</p>}
     </form>
+  );
+}
+
+// ---------------------------------------------------------------- subscriptions & renewals
+
+const RECURRING = [
+  { key: "none", label: "One-time purchase", hint: "Parts, tools, registration…" },
+  { key: "subscription", label: "Subscription", hint: "Charged again every month or year (software, services)" },
+  { key: "renewal", label: "Needs renewing", hint: "Expires and must be renewed (domain, license, membership)" },
+] as const;
+
+/** "What kind of purchase?" — picking Subscription or Renewal opens the extra details. */
+function RecurringSection({ kind, setKind, r, subs, members, meId, onRenewPick }: {
+  kind: "none" | "subscription" | "renewal"; setKind: (k: "none" | "subscription" | "renewal") => void;
+  r?: Partial<PurRequest>; subs: SubPick[]; members: { id: string; label: string }[]; meId: string;
+  onRenewPick: (s: SubPick) => void;
+}) {
+  const [renews, setRenews] = useState(r?.sub_renews ?? "");
+  const picked = subs.find((s) => s.id === renews);
+  const initialCycle = r?.sub_cycle_months ?? picked?.cycle_months ?? (kind === "renewal" ? 12 : 1);
+  const [cycle, setCycle] = useState(CYCLES.some((c) => c.months === initialCycle) ? String(initialCycle) : "custom");
+  const [custom, setCustom] = useState(CYCLES.some((c) => c.months === initialCycle) ? "" : String(initialCycle));
+  const [auto, setAuto] = useState(r?.sub_auto_renew ?? (kind !== "renewal"));
+  const [remind, setRemind] = useState(String(r?.sub_remind_days ?? (kind === "renewal" ? 30 : 7)));
+  const [owner, setOwner] = useState(r?.sub_owner ?? meId);
+  const [account, setAccount] = useState(r?.sub_account ?? "");
+  const [manage, setManage] = useState(r?.sub_manage_url ?? "");
+  const [nextDue, setNextDue] = useState(r?.sub_next_due ?? "");
+  const months = cycle === "custom" ? Number(custom) || 0 : Number(cycle);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const autoNext = months > 0 ? addMonths(picked?.next_due && picked.next_due > today ? picked.next_due : today, months) : "";
+
+  const choose = (k: typeof kind) => {
+    setKind(k);
+    if (r?.recurring && r.recurring !== "none") return; // editing: keep what they had
+    if (k === "renewal") { setCycle("12"); setAuto(false); setRemind("30"); }
+    if (k === "subscription") { setCycle("1"); setAuto(true); setRemind("7"); }
+  };
+  const pickRenews = (id: string) => {
+    setRenews(id);
+    const s = subs.find((x) => x.id === id);
+    if (!s) return;
+    if (CYCLES.some((c) => c.months === s.cycle_months)) { setCycle(String(s.cycle_months)); setCustom(""); } else { setCycle("custom"); setCustom(String(s.cycle_months)); }
+    setAuto(s.auto_renew); setRemind(String(s.remind_days));
+    if (s.owner_id) setOwner(s.owner_id);
+    setAccount(s.account_login ?? ""); setManage(s.manage_url ?? "");
+    onRenewPick(s);
+  };
+
+  return (
+    <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
+      <fieldset className="sm:col-span-2">
+        <legend className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">What kind of purchase?</legend>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          {RECURRING.map((k) => (
+            <label key={k.key} className={`flex items-start gap-2 rounded-lg border p-2.5 text-sm text-[color:var(--p-text)] ${kind === k.key ? "border-[color:var(--p-cta-bg)]" : "border-[color:var(--p-border)]"}`}>
+              <input type="radio" name="recurring" value={k.key} checked={kind === k.key} onChange={() => choose(k.key)} className="mt-1" />
+              <span><b>{k.label}</b><span className={`block text-xs ${muted}`}>{k.hint}</span></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {kind !== "none" && (
+        <>
+          <p className={`text-sm sm:col-span-2 ${muted}`}>
+            Once approved, this shows up in Finances under Subscriptions &amp; Renewals, and the owner gets a reminder before it {kind === "renewal" ? "expires" : "renews"}.
+          </p>
+          {subs.length > 0 && (
+            <Field label="Is this renewing one we already have?" wide hint={picked ? `Currently ${money(picked.amount)} ${cycleLabel(picked.cycle_months).toLowerCase()}${picked.next_due ? `, next date ${shortDate(picked.next_due, true)}` : ""}. Approval updates it instead of adding a new one.` : "Leave on “No” for something new."}>
+              <select name="sub_renews" value={renews} onChange={(e) => pickRenews(e.target.value)} className={inputCls}>
+                <option value="">No, it&apos;s new</option>
+                {subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </Field>
+          )}
+          <Field label={kind === "renewal" ? "Renews every" : "Billed"} hint={cycle === "custom" ? "Months between charges or renewals." : undefined}>
+            <span className="flex gap-2">
+              <select name="sub_cycle_months" value={cycle} onChange={(e) => setCycle(e.target.value)} className={inputCls}>
+                {CYCLES.map((c) => <option key={c.months} value={c.months}>{c.label}</option>)}
+                <option value="custom">Custom…</option>
+              </select>
+              {cycle === "custom" && (
+                <input name="sub_cycle_custom" type="number" min={1} max={120} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Months" aria-label="Months between renewals" className={`${inputCls} max-w-28`} />
+              )}
+            </span>
+          </Field>
+          <Field label={kind === "renewal" ? "Next expiry / renewal date" : "Next charge after this one"}
+            hint={autoNext ? `Leave blank to use ${shortDate(autoNext, true)} (one cycle after approval).` : undefined}>
+            <input type="date" name="sub_next_due" value={nextDue} onChange={(e) => setNextDue(e.target.value)} className={inputCls} />
+          </Field>
+          <label className="flex items-start gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
+            <input type="checkbox" name="sub_auto_renew" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="mt-1" />
+            <span><b>Renews automatically</b><span className={`block text-xs ${muted}`}>
+              Tick if the card is charged by itself each time. Untick if someone has to renew it by hand.</span></span>
+          </label>
+          <Field label="Owner" hint="Who looks after it and gets the reminders.">
+            <select name="sub_owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={inputCls}>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Remind">
+            <select name="sub_remind_days" value={remind} onChange={(e) => setRemind(e.target.value)} className={inputCls}>
+              {REMIND_OPTIONS.map((d) => <option key={d} value={d}>{remindLabel(d)}</option>)}
+            </select>
+          </Field>
+          <Field label="Account / login" hint="Which account it's under, e.g. team@platypirates.org. Never a password.">
+            <input name="sub_account" value={account} onChange={(e) => setAccount(e.target.value)} maxLength={200} autoComplete="off" className={inputCls} />
+          </Field>
+          <Field label="Manage / cancel link">
+            <input name="sub_manage_url" value={manage} onChange={(e) => setManage(e.target.value)} maxLength={500} placeholder="https://" className={inputCls} />
+          </Field>
+        </>
+      )}
+    </section>
   );
 }
 

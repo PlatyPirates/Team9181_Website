@@ -5,7 +5,7 @@ export { money, seasonLabel, seasonFor, prevSeason, nextSeason, shortDate, today
 
 export const FIN_PERMS = [
   "open_app", "view_summary", "view_detail", "view_fees", "submit_expense", "record", "approve",
-  "manage_fees", "manage_budget", "export", "settings", "grant_access", "manage_permissions",
+  "manage_fees", "manage_budget", "manage_subscriptions", "export", "settings", "grant_access", "manage_permissions",
 ] as const;
 export type FinPerm = (typeof FIN_PERMS)[number];
 

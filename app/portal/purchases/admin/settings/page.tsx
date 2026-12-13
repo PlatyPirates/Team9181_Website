@@ -43,7 +43,7 @@ export default async function Settings() {
   );
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText="BUY · Admin" title="Settings" />
       <PurNav active="settings" can={ctx.can} waiting={waiting} />
 

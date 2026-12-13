@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { requireMember, type Member } from "@/lib/auth";
 import { seasonFor } from "@/lib/funding";
 import { CATEGORY_COLS, CategoryTree, FUND_COLS, type Category, type Fund } from "@/lib/finance";
+import type { SubPick } from "@/lib/subscriptions";
 import {
   REQUEST_COLS, VENDOR_COLS, type Line, type Method, type Order, type PurPerm, type PurRequest, type PurSettings, type Vendor,
 } from "@/lib/purchases";
@@ -199,9 +200,11 @@ export async function loadRules(sb: SB, id: string): Promise<Rules | null> {
 
 /** Everything the request form needs for its hints: budgets, fund balances, category ancestry. */
 export async function formData(ctx: PurContext, sb: SB, season: string) {
-  const [{ data: b }, { data: f }] = await Promise.all([
+  const [{ data: b }, { data: f }, { data: subs }, members] = await Promise.all([
     sb.rpc("pur_budget_table", { p_season: season }),
     sb.rpc("pur_fund_table"),
+    sb.rpc("fin_sub_pick_list"),
+    activeMembers(sb),
   ]);
   const budgets: Record<string, { budget: number; used: number }> = {};
   for (const x of (b ?? []) as { category_id: string; budget: number; used: number }[]) budgets[x.category_id] = { budget: Number(x.budget), used: Number(x.used) };
@@ -218,5 +221,8 @@ export async function formData(ctx: PurContext, sb: SB, season: string) {
     smallMax: ctx.settings.small_max,
     budgets, fundLeft, categoryAncestors,
     canSubmit: ctx.can("submit"),
+    subs: ((subs ?? []) as SubPick[]).map((x) => ({ ...x, amount: Number(x.amount) })),
+    members,
+    meId: ctx.me.id,
   };
 }

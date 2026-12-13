@@ -29,7 +29,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
   for (const c of charges) bySchedule.set(c.scheduleId, [...(bySchedule.get(c.scheduleId) ?? []), c]);
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="FIN · Fees" title="Student fees" actions={seeAll ? <SeasonPicker seasons={seasons} value={season} /> : null}>
         {seeAll ? "Dues and other fees, who has paid, and who has a waiver. Payments feed the Student fees stream on the Sankey." : "What you or your student owe, and what's been paid."}
       </PageHead>

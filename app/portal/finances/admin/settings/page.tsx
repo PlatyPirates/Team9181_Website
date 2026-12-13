@@ -57,7 +57,7 @@ export default async function Settings() {
   };
 
   return (
-    <main className="mx-auto max-w-[1100px] px-6 py-10">
+    <main className="mx-auto max-w-[1400px] px-6 py-10">
       <PageHead eyebrowText="FIN · Admin" title="Settings">
         Accounts, restricted funds and categories. Season dates follow <Link className={linkCls} href="/portal/sponsors/admin/settings">Grants &amp; Sponsors settings</Link>.
       </PageHead>
