@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
+import { publicUrl } from "@/lib/site-origin";
 
 /**
  * Where the "confirm your email" link lands.
@@ -16,7 +17,7 @@ import { createClient } from "@/utils/supabase/server";
  * signed out, so signing in later still explains a pending account.
  */
 export async function GET(request: NextRequest) {
-  const url = request.nextUrl;
+  const url = publicUrl(request);
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
   const type = (url.searchParams.get("type") ?? "email") as EmailOtpType;
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     await sb.auth.signOut();
   }
 
-  const dest = url.clone();
+  const dest = new URL(url);
   dest.search = "";
   if (confirmed) {
     dest.pathname = "/portal/auth/confirmed";

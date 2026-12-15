@@ -7,6 +7,7 @@ import {
   calendarExists, createTeamCalendar, exchangeCode, googleReady, revokeToken,
 } from "@/lib/calendar/google";
 import { syncDirtyLinks } from "@/lib/calendar/google-sync";
+import { publicUrl } from "@/lib/site-origin";
 
 export const maxDuration = 60;
 
@@ -21,7 +22,7 @@ function same(a: string, b: string) {
 /** Google sends the member back here after they allow (or deny) access. */
 export async function GET(req: NextRequest) {
   const back = (status: string) => {
-    const u = new URL("/portal/calendar/settings", req.nextUrl.origin);
+    const u = new URL("/portal/calendar/settings", publicUrl(req).origin);
     u.searchParams.set("google", status);
     const res = NextResponse.redirect(u);
     res.cookies.set(STATE_COOKIE, "", { path: "/api/calendar/google", maxAge: 0 });
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
 
   const admin = createAdminClient();
   try {
-    const redirectUri = `${req.nextUrl.origin}/api/calendar/google/oauth/callback`;
+    const redirectUri = `${publicUrl(req).origin}/api/calendar/google/oauth/callback`;
     const t = await exchangeCode(code, redirectUri);
     if (!t.hasCalendarScope) {
       if (t.refreshToken) await revokeToken(t.refreshToken);

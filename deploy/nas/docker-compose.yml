@@ -1,0 +1,22 @@
+# The website on the NAS. Put app.env (from app.env.example) and a .env holding
+# CF_TUNNEL_TOKEN=... next to this file. IMAGE_TAG picks the branch, or main-<sha> to roll back.
+name: team9181
+
+services:
+  app:
+    image: ghcr.io/platypirates/team9181_website:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 1g
+    env_file: ./app.env
+    ports: ["3000:3000"] # LAN testing; the tunnel doesn't need it
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN}
+    depends_on: [app]

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { publicUrl } from "@/lib/site-origin";
 
 /**
  * Where the "reset your password" email link lands.
@@ -11,7 +12,7 @@ import { createClient } from "@/utils/supabase/server";
  * a new password on /portal/reset-password.
  */
 export async function GET(request: NextRequest) {
-  const url = request.nextUrl;
+  const url = publicUrl(request);
   const tokenHash = url.searchParams.get("token_hash");
   const code = url.searchParams.get("code");
 
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     ok = !(await sb.auth.exchangeCodeForSession(code)).error;
   }
 
-  const dest = url.clone();
+  const dest = new URL(url);
   dest.search = "";
   if (ok) {
     dest.pathname = "/portal/reset-password";

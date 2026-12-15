@@ -19,3 +19,15 @@ export async function requestOrigin(): Promise<string> {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || /^\d/.test(host) ? "http" : "https");
   return `${proto}://${host}`;
 }
+
+/**
+ * The URL the visitor used. Route handlers must build redirects from this, not from
+ * req.url or req.nextUrl: behind a tunnel or proxy those hold the server's own address.
+ */
+export function publicUrl(req: Request): URL {
+  const url = new URL(req.url);
+  const first = (name: string) => req.headers.get(name)?.split(",")[0].trim();
+  const host = first("x-forwarded-host") ?? first("host");
+  const proto = first("x-forwarded-proto") ?? url.protocol.replace(":", "");
+  return host ? new URL(`${proto}://${host}${url.pathname}${url.search}`) : url;
+}

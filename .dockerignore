@@ -1,0 +1,14 @@
+.git
+.github
+.next
+node_modules
+.env*
+*.env
+client_secret*.json
+*.pem
+*.tsbuildinfo
+*.md
+deploy
+design_Docs
+docs
+supabase
