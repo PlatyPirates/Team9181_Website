@@ -9,7 +9,8 @@ import { saveMonitorForm, testAlertForm } from "./actions";
 
 export const metadata: Metadata = { title: "Uptime & outages · Admin" };
 
-interface Monitor { enabled: boolean; alerts: boolean; last_check_at: string | null; last_ok: boolean | null; email_at: string | null; email_status: string | null }
+interface Monitor { enabled: boolean; alerts: boolean; last_check_at: string | null; last_ok: boolean | null; email_at: string | null; email_status: string | null; alert_skip?: string[] }
+interface Lead { id: string; full_name: string | null; username: string; email: string | null }
 interface Incident { id: number; started_at: string; ended_at: string | null; reason: string }
 interface Day { day: string; checks: number; fails: number }
 
@@ -39,13 +40,15 @@ export default async function UptimePage({ searchParams }: { searchParams: Promi
   const sb = await createClient();
   const now = DateTime.now().setZone(CAL_TZ);
   const first = now.minus({ days: DAYS - 1 }).toISODate()!;
-  const [{ data: m }, { data: inc }, { data: dayRows }] = await Promise.all([
-    sb.from("site_monitor").select("enabled, alerts, last_check_at, last_ok, email_at, email_status").maybeSingle(),
+  const [{ data: m }, { data: inc }, { data: dayRows }, { data: leadRows }] = await Promise.all([
+    sb.from("site_monitor").select("*").maybeSingle(),
     sb.from("site_incidents").select("id, started_at, ended_at, reason").order("started_at", { ascending: false }).limit(100),
     sb.from("site_check_days").select("day, checks, fails").gte("day", first).order("day"),
+    sb.from("profiles").select("id, full_name, username, email").eq("role", "lead").eq("status", "active").order("full_name"),
   ]);
   const monitor = m as Monitor | null;
   const incidents = (inc ?? []) as Incident[];
+  const leads = (leadRows ?? []) as Lead[];
   const days = (dayRows ?? []) as Day[];
   const byDay = new Map(days.map((d) => [d.day, d]));
   const open = incidents.find((i) => !i.ended_at);
@@ -65,8 +68,8 @@ export default async function UptimePage({ searchParams }: { searchParams: Promi
       <Link href="/portal/admin" className="font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-accent)] no-underline">← Admin</Link>
       <h1 className="mt-1 font-display text-4xl font-extrabold text-[color:var(--p-text)]">Uptime &amp; outages</h1>
       <p className="mt-3 max-w-3xl text-[color:var(--p-text-muted)]">
-        Supabase checks the live website every 2 minutes. If two checks in a row fail, every coach and team admin gets an
-        email, and another when it&apos;s back.
+        Supabase checks the live website every 2 minutes. If two checks in a row fail, the people picked
+        below get an email, and another when it&apos;s back.
       </p>
       {error && <p role="alert" className="mt-4 rounded-lg border border-[color:var(--p-error-border)] bg-[color:var(--p-error-bg)] px-4 py-3 text-sm text-[color:var(--p-error-text)]">{error}</p>}
       {done && <p role="status" className={`mt-4 ${hintBox}`}>{done === "test" ? "Test requested. It should reach your inbox within a minute." : "Saved."}</p>}
@@ -125,7 +128,22 @@ export default async function UptimePage({ searchParams }: { searchParams: Promi
             <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Alerts</h2>
             <form action={saveMonitorForm} className="mt-4 grid gap-3 text-sm text-[color:var(--p-text)]">
               <label className="flex items-center gap-2"><input type="checkbox" name="enabled" defaultChecked={monitor.enabled} /> Check the website every 2 minutes</label>
-              <label className="flex items-center gap-2"><input type="checkbox" name="alerts" defaultChecked={monitor.alerts} /> Email coaches and team admins about outages</label>
+              <label className="flex items-center gap-2"><input type="checkbox" name="alerts" defaultChecked={monitor.alerts} /> Send outage emails</label>
+              {monitor.alert_skip ? (
+                <fieldset className="mt-2 grid gap-2">
+                  <legend className="mb-2 font-semibold">Who gets them</legend>
+                  {leads.map((l) => (
+                    <label key={l.id} className="flex items-start gap-2">
+                      {l.email && <input type="hidden" name="listed" value={l.id} />}
+                      <input type="checkbox" name="to" value={l.id} className="mt-1" disabled={!l.email} defaultChecked={!!l.email && !monitor.alert_skip!.includes(l.id)} />
+                      <span className="min-w-0 break-words">{l.full_name || l.username} <span className={muted}>{l.email || "no email address"}</span></span>
+                    </label>
+                  ))}
+                  <p className={`text-xs ${muted}`}>New coaches and team admins are included until you uncheck them.</p>
+                </fieldset>
+              ) : (
+                <p className={hintBox}>Run migration 0047_outage_recipients.sql in Supabase to choose who gets them. Until then, every coach and team admin does.</p>
+              )}
               <div><button className={btnGhost}>Save</button></div>
             </form>
             <form action={testAlertForm} className="mt-5 flex flex-wrap items-center gap-3 text-sm">
