@@ -113,6 +113,7 @@ export default async function RequestsPage() {
                       {s && <><dt className={muted}>{f.kind === "delete" ? "Entry" : "Now"}</dt><dd className={f.kind === "delete" ? "font-semibold text-[color:var(--p-text)]" : "text-[color:var(--p-text)]"}>{span(s.started_at, s.ended_at, fmt)}</dd></>}
                       {f.kind !== "delete" && <><dt className={muted}>Asked</dt><dd className="font-semibold text-[color:var(--p-text)]">{span(f.want_started_at, f.want_ended_at, fmt)}</dd></>}
                       {meetingTitle(f) && <><dt className={muted}>Meeting</dt><dd className="text-[color:var(--p-text)]">{meetingTitle(f)}</dd></>}
+                      {f.description && <><dt className={muted}>Did</dt><dd className="whitespace-pre-line text-[color:var(--p-text)]">{f.description}</dd></>}
                       <dt className={muted}>Why</dt><dd className="text-[color:var(--p-text)]">{f.reason}</dd>
                     </dl>
                     <div className="mt-3"><Decide id={f.id} start={f.want_started_at} end={f.want_ended_at} times={f.kind !== "delete"} /></div>
@@ -159,6 +160,7 @@ export default async function RequestsPage() {
                     <div className={`text-xs ${muted}`}>
                       “{f.reason}”{f.decided_by && names[f.decided_by] ? ` · ${f.status} by ${names[f.decided_by]}` : ""}{f.decision_note ? ` · ${f.decision_note}` : ""}
                     </div>
+                    {f.description && <div className={`mt-1 max-w-md whitespace-pre-line text-xs ${muted}`}>Did: {f.description}</div>}
                   </div>
                   <div className="flex items-center gap-3">
                     <Pill tone={TONE[f.status]}>{f.status}</Pill>

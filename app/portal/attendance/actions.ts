@@ -46,11 +46,14 @@ export async function requestFix(_: ActionState, fd: FormData): Promise<ActionSt
     if (kind !== "missing" && !UUID.test(session)) return { error: "Pick the session to fix." };
     if ((kind === "in" || kind === "missing") && !start) return { error: "Pick the time you got there." };
     if ((kind === "out" || kind === "missing") && !end) return { error: "Pick the time you left." };
+    const description = kind === "missing" ? str(fd, "description").slice(0, 1000) : "";
+    if (kind === "missing" && description.length < 5) return { error: "Write a few words about what you did." };
     // Optional meeting link for a new entry: "<event id>|<occurrence start ISO>".
     const [ev, occ] = str(fd, "meeting").split("|");
     const link = kind === "missing" && UUID.test(ev ?? "") && occ ? { p_event: ev, p_occ: occ } : {};
     const { data, error } = await sb.rpc("att_request_fix", {
       p_session: kind === "missing" ? null : session, p_kind: kind, p_start: start, p_end: end, p_reason: str(fd, "reason"), ...link,
+      ...(kind === "missing" ? { p_description: description } : {}),
     });
     if (error) return fail(error);
     const auto = (data as { auto?: boolean } | null)?.auto;

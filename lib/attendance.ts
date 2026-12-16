@@ -80,6 +80,8 @@ export interface FixRow {
   meeting_event_id?: string | null;
   meeting_start?: string | null;
   requested_by?: string | null;
+  /** From 0048: what was done, on a new time entry. */
+  description?: string | null;
 }
 export const FIX_COLS = "id, member_id, session_id, kind, want_started_at, want_ended_at, reason, status, decided_by, decided_at, decision_note, created_at";
 

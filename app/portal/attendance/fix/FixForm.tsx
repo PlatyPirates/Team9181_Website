@@ -109,6 +109,12 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting, meetings = [
         </Field>
       )}
 
+      {kind === "missing" && (
+        <Field label="What did you do?" hint='Shown to whoever approves it and saved with the entry. For example "wired the intake motors and tested the arm code".'>
+          <textarea name="description" required minLength={5} maxLength={1000} rows={3} className={inputCls} />
+        </Field>
+      )}
+
       <Field label="Why?" hint='A few words is plenty, for example "phone died" or "forgot to scan".'>
         <input name="reason" required minLength={2} maxLength={500} className={inputCls} />
       </Field>
