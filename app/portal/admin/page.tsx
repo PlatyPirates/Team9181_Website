@@ -59,10 +59,11 @@ export default async function AdminPage() {
         and send password resets. To delete an approved account, set its status to Disabled first, and a Delete
         account button appears next to it.
       </p>
-      <p className="mt-3">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href="/portal/admin/site" className={btnGhost + " inline-block no-underline"}>Site &amp; server usage →</Link>
-        <span className="ml-3 text-sm text-[color:var(--p-text-muted)]">Daily server-time budget, background schedule, public calendar refresh.</span>
-      </p>
+        <Link href="/portal/admin/uptime" className={btnGhost + " inline-block no-underline"}>Uptime &amp; outages →</Link>
+        <span className="text-sm text-[color:var(--p-text-muted)]">Server-time budget, background schedule, and when the website was down.</span>
+      </div>
 
       <section className="mt-10">
         <h2 className="mb-2 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Who&apos;s online</h2>
