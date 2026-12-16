@@ -27,6 +27,30 @@ services:
       VERCEL_ENV: preview # email links follow the address you're on
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
+  # Every 5 minutes: if GitHub has a newer dev image, restart app-preview on it.
+  # Only ever names app-preview, so the live site still changes only on a redeploy.
+  # The Docker socket gives this container full control of Docker on the NAS.
+  # The folder is mounted at its real path so Compose sees the same project.
+  preview-updater:
+    image: docker:29-cli
+    restart: unless-stopped
+    init: true
+    mem_limit: 256m
+    working_dir: /volume1/docker/team9181
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /volume1/docker/team9181:/volume1/docker/team9181:ro
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          sleep 300
+          docker compose --progress quiet up -d --no-deps app-preview
+          docker image prune -f --filter label=org.opencontainers.image.title=team9181-website >/dev/null
+        done
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
