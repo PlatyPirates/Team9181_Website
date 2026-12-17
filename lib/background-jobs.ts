@@ -3,6 +3,7 @@ import { markStaleLinksDirty, syncDirtyLinks } from "@/lib/calendar/google-sync"
 import { sendDueReminders } from "@/lib/calendar/reminders";
 import { runTrainingJobs } from "@/lib/training-notify";
 import { runAttendanceJobs } from "@/lib/attendance-notify";
+import { runEventJobs } from "@/lib/events-notify";
 import { runInventoryAlerts } from "@/lib/inventory-notify";
 import { runSubscriptionAlerts } from "@/lib/finance-subscriptions-notify";
 
@@ -35,6 +36,11 @@ export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string
     result.attendance = await runAttendanceJobs();
   } catch (e) {
     result.attendanceError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    result.events = await runEventJobs();
+  } catch (e) {
+    result.eventsError = e instanceof Error ? e.message : String(e);
   }
   try {
     result.inventory = await runInventoryAlerts();

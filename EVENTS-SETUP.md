@@ -1,0 +1,55 @@
+# Team Events setup
+
+Team Events replaces the Service / Outreach placeholder (`/portal/outreach` now redirects to `/portal/events`).
+Design doc: `design_Docs/Team Events App Design.md`.
+
+## 1. Database
+
+Run `supabase/migrations/0050_team_events.sql` in the Supabase SQL editor (after 0049). It is safe to run twice.
+
+It adds the `evt_*` tables, functions and policies, two columns on `notification_prefs` (`evt_email`, `evt_push`),
+`team_event_id` and `hour_type` on `att_sessions` (session kind `event`), and replaces `att_board` so the
+Attendance / Hours board can show hours by type.
+
+## 2. Google Drive (photos and videos)
+
+Uploads go from the browser straight into the team's **Team 9181 Shared drive**, so they never pass through Vercel.
+It reuses the Google OAuth client the Calendar already uses (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CALENDAR_ENC_KEY`).
+
+In Google Cloud Console, on the same project:
+
+1. Search for **Google Drive API** and click **Enable**.
+2. **Google Auth Platform → Data Access → Add or remove scopes**: add `https://www.googleapis.com/auth/drive`
+   (full Drive, so uploads can go into the team's existing folders). It's a restricted scope: the account that
+   connects sees an "unverified app" screen once (Advanced → Go to …). Only the team account connects, so the user cap doesn't matter.
+3. **Clients → the Web client → Authorized redirect URIs**: add, for every host you use,
+   - `https://www.team9181.org/api/events/drive/callback`
+   - your dev preview URL + `/api/events/drive/callback`
+   - `http://localhost:3000/api/events/drive/callback`
+
+Then in the portal: **Team Events → Settings → Connect Google Drive**, signing in with a team Google account that is a
+**Content manager** (or Manager) of the Team 9181 Shared drive. Then, under **Where uploads go**:
+
+- Pick the base folder, e.g. `Team 9181 / 06 Photos & Video`.
+- Set the subfolder pattern (default `{season} Season/{title}` → `2027 Season/Mock Kick-Off`). `{season}` is the FRC season:
+  August–December events count toward next year. Existing folders with the same name are reused.
+- Optionally give an event type its own folder (e.g. Outreach → `06 Photos & Video/Outreach Photos`, pattern `{year} Outreach/{title}`).
+
+Organizers can also choose any folder for their own event on the event page (Photos and videos → Choose a folder).
+
+## 3. Optional
+
+- `EVENTS_FROM_EMAIL`: sender for Team Events emails. Falls back to `RECRUITING_FROM_EMAIL`.
+- Reminders (day before, 2 hours before), short-shift alerts and wrap-up nudges run with the existing background schedule
+  (Admin → background jobs). Nothing new to schedule.
+
+## 4. Who can do what (defaults, change in Team Events → Permissions)
+
+| Role | Default |
+|---|---|
+| Students, Sub-Team Leads | Sign up, pitch events |
+| Team Captains, mentors | Also create events, approve pitches, check people in, see private details, mark media OK to share, whole Impact log |
+| Parents | Sign up and OK their own students |
+| Leads | Everything, including editing any event, reopening Done events, CSV export, settings and permissions |
+
+Organizers can always run their own events.

@@ -6,7 +6,7 @@ import { AttNav } from "../_components/nav";
 import { PageHead } from "../_components/ui";
 import { FixForm } from "./FixForm";
 
-export const metadata: Metadata = { title: "Fix a time · Attendance" };
+export const metadata: Metadata = { title: "Fix a time · Attendance / Hours" };
 
 export default async function FixPage({ searchParams }: { searchParams: Promise<{ kind?: string; session?: string; current?: string }> }) {
   const ctx = await requireAtt("/portal/attendance/fix", "use");

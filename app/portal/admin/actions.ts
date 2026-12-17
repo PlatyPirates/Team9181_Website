@@ -141,31 +141,33 @@ export async function setRole(_prev: RoleState, formData: FormData): Promise<Rol
   return { ok: "Saved", at: Date.now() };
 }
 
-export async function setStatus(formData: FormData) {
+export async function setStatus(_prev: RoleState, formData: FormData): Promise<RoleState> {
   await assertLead();
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "") as Status;
-  if (!id || !["pending","active","disabled"].includes(status)) return;
+  if (!id || !["pending","active","disabled"].includes(status)) return { error: "Pick a status.", at: Date.now() };
   const sb = await createClient();
   const { data: before } = await sb.from("profiles").select("status, full_name, username, email").eq("id", id).maybeSingle();
   const { error } = await sb.from("profiles").update({ status, declined_at: null, declined_by: null }).eq("id", id);
+  if (error) return { error: error.message, at: Date.now() };
   // Pending → Active is an approval: let them know they can sign in.
-  if (!error && before?.status === "pending" && status === "active") after(() => notifyApproved(before));
+  if (before?.status === "pending" && status === "active") after(() => notifyApproved(before));
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
-  refresh();
+  return { ok: "Saved", at: Date.now() };
 }
 
-export async function setSubteams(formData: FormData) {
+export async function setSubteams(_prev: RoleState, formData: FormData): Promise<RoleState> {
   await assertLead();
   const id = String(formData.get("id") ?? "");
   const subteams = formData.getAll("subteams").map(String).filter((t) => (SUBTEAMS as readonly string[]).includes(t));
-  if (!id) return;
+  if (!id) return { error: "Missing member.", at: Date.now() };
   const sb = await createClient();
-  await sb.from("profiles").update({ subteams }).eq("id", id);
+  const { error } = await sb.from("profiles").update({ subteams }).eq("id", id);
+  if (error) return { error: error.message, at: Date.now() };
   revalidatePath("/portal/admin");
-  refresh();
   revalidatePath("/portal/roster");
+  return { ok: "Saved", at: Date.now() };
 }
 
 export interface CreateState { error?: string; ok?: string }

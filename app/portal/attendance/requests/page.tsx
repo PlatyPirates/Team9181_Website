@@ -7,7 +7,7 @@ import { AttNav } from "../_components/nav";
 import { Empty, PageHead, Pill, btnCta, linkCls, muted, panel, sectionTitle } from "../_components/ui";
 import { CancelFix, Decide, ReviewHours } from "./Decide";
 
-export const metadata: Metadata = { title: "Requests · Attendance" };
+export const metadata: Metadata = { title: "Requests · Attendance / Hours" };
 
 const KIND: Record<string, string> = { in: "Earlier check-in", out: "Check-out time", missing: "Added time entry", delete: "Delete entry" };
 const TONE = { pending: "warn", approved: "ok", declined: "bad", cancelled: "info" } as const;

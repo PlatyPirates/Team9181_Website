@@ -31,7 +31,7 @@ export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext 
   const use = ctx.can("use");
   const links: { key: AttTab; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
     { key: "home", href: "/portal/attendance", label: "Home", show: true },
-    { key: "board", href: "/portal/attendance/board", label: "Leaderboard", show: true },
+    { key: "board", href: "/portal/attendance/board", label: "Hours", show: true },
     { key: "requests", href: "/portal/attendance/requests", label: approver ? "Requests" : "My requests", show: use || approver, badge: waiting },
     { key: "away", href: "/portal/attendance/away", label: "Away", show: use },
     { key: "me", href: "/portal/attendance/me", label: use ? "My hours" : "My students", show: use || ctx.students.length > 0 },
@@ -44,8 +44,8 @@ export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext 
   const shown = links.filter((l) => l.show);
   return (
     <>
-    <MobileTabMenu items={shown} active={active} label="Attendance" />
-    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Attendance">
+    <MobileTabMenu items={shown} active={active} label="Attendance / Hours" />
+    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Attendance / Hours">
       {shown.map((l, i) => (
         <Fragment key={l.key}>
           {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}

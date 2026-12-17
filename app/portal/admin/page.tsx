@@ -3,15 +3,16 @@ import { Suspense } from "react";
 import { requireLead } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
-import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuardian, restoreDeclined, setStatus, setSubteams, unlinkGuardian } from "./actions";
+import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuardian, restoreDeclined, unlinkGuardian } from "./actions";
 import { createAdminClient } from "@/utils/supabase/admin";
 import ConfirmSubmit from "./ConfirmSubmit";
 import ResetLinkButton from "./ResetLinkButton";
 import ApprovedEmailButton from "./ApprovedEmailButton";
 import Toaster from "./Toaster";
-import { SUBTEAMS } from "@/lib/profile";
 import CreateAccountForm from "./CreateAccountForm";
 import RoleEditor from "./RoleEditor";
+import StatusEditor from "./StatusEditor";
+import SubteamsEditor from "./SubteamsEditor";
 import { AccessGrants, LinkRequests, PhotoApprovals } from "./ProfileAdmin";
 import UsernameApprovals from "@/components/profile/UsernameApprovals";
 import WhosOnline from "./WhosOnline";
@@ -38,6 +39,7 @@ interface Row {
 
 const btnSmall =
   "rounded border border-[color:var(--p-border-strong)] px-2 py-1 text-xs text-[color:var(--p-accent)] hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)]";
+const btnSmallD = `${btnSmall} disabled:opacity-60`;
 const btnCta =
   "rounded border-2 border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] px-4 py-2 font-bold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)]";
 const btnGhost =
@@ -145,8 +147,14 @@ export default async function AdminPage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="mb-4 font-display text-2xl font-extrabold text-[color:var(--p-text)]">All members</h2>
-        <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
+        <Suspense
+          fallback={
+            <>
+              <h2 className="mb-4 font-display text-2xl font-extrabold text-[color:var(--p-text)]">All members</h2>
+              <p className="text-[color:var(--p-text-muted)]">Loading…</p>
+            </>
+          }
+        >
           <AllMembers meId={me.id} />
         </Suspense>
       </section>
@@ -294,8 +302,30 @@ async function AllMembers({ meId }: { meId: string }) {
     .order("role", { ascending: true })
     .order("full_name", { ascending: true });
   const rows = (data ?? []) as Row[];
-  if (rows.length === 0) return <p className="text-[color:var(--p-text-muted)]">No accounts yet.</p>;
+  const count = (role: Row["role"]) => rows.filter((r) => r.role === role).length;
+  const counts: [string, number][] = [
+    ["Total", rows.length],
+    ["Students", count("student")],
+    ["Mentors", count("mentor")],
+    ["Leads", count("lead")],
+    ["Parents", count("parent")],
+  ];
+  const heading = (
+    <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+      <h2 className="font-display text-2xl font-extrabold text-[color:var(--p-text)]">All members</h2>
+      <ul className="flex flex-wrap gap-2 text-xs" aria-label="Member counts">
+        {counts.map(([label, n]) => (
+          <li key={label} className="rounded-full bg-[color:var(--p-chip-bg)] px-2.5 py-0.5 text-[color:var(--p-chip-text)]">
+            {label} <span className="font-semibold">{n}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  if (rows.length === 0) return <>{heading}<p className="text-[color:var(--p-text-muted)]">No accounts yet.</p></>;
   return (
+    <>
+    {heading}
     <div className="portal-surface overflow-x-auto rounded border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
       <table className="w-full text-left text-sm text-[color:var(--p-text)]">
         <thead className="border-b border-[color:var(--p-border-strong)] font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
@@ -330,28 +360,11 @@ async function AllMembers({ meId }: { meId: string }) {
                 {m.role === "parent" ? (
                   <span className="text-xs text-[color:var(--p-text-faint)]">—</span>
                 ) : (
-                  <form key={(m.subteams ?? []).join(",")} action={setSubteams} className="flex flex-wrap items-center gap-1.5">
-                    <input type="hidden" name="id" value={m.id} />
-                    {SUBTEAMS.map((t) => (
-                      <label key={t} className="flex items-center gap-1 text-xs">
-                        <input type="checkbox" name="subteams" value={t} defaultChecked={(m.subteams ?? []).includes(t)} />
-                        {t}
-                      </label>
-                    ))}
-                    <button className={btnSmall}>Save</button>
-                  </form>
+                  <SubteamsEditor id={m.id} subteams={m.subteams ?? []} btnCls={btnSmallD} />
                 )}
               </td>
               <td className="px-4 py-3 align-top">
-                <form key={m.status} action={setStatus} className="flex items-center gap-2">
-                  <input type="hidden" name="id" value={m.id} />
-                  <select name="status" defaultValue={m.status} className={selectCls}>
-                    <option value="pending">Pending</option>
-                    <option value="active">Active</option>
-                    <option value="disabled">Disabled</option>
-                  </select>
-                  <button className={btnSmall}>Save</button>
-                </form>
+                <StatusEditor id={m.id} status={m.status} selectCls={selectCls} btnCls={btnSmallD} />
               </td>
               <td className="px-4 py-3 text-right align-top">
                 <div className="flex flex-col items-end gap-2">
@@ -377,6 +390,7 @@ async function AllMembers({ meId }: { meId: string }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

@@ -10,6 +10,7 @@ import { createClient } from "@/utils/supabase/server";
 import type { Member } from "@/lib/auth";
 import { getCalendarContext } from "@/lib/calendar/server";
 import { getTrnContext } from "@/lib/training-server";
+import { getEvtContext, needsMe } from "@/lib/events-server";
 import { editRights } from "@/lib/training";
 import { getPurContext, waitingCounts } from "@/lib/purchases-server";
 import { getFinContext, pendingRequests } from "@/lib/finance-server";
@@ -116,7 +117,7 @@ async function safe(f: () => Promise<number>): Promise<number> {
 /** Things waiting on this person in each app, for the red badges on the tiles. */
 async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, number>> {
   const has = (k: string) => keys.has(k);
-  const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting] = await Promise.all([
+  const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events] = await Promise.all([
     has("attendance") ? attendanceWaiting(m.id, m.role) : 0,
     has("admin") ? pendingAccounts() : 0,
     has("calendar") ? safe(async () => {
@@ -154,8 +155,12 @@ async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, 
       const { count } = await (await createClient()).from("recruiting_inquiries").select("id", { count: "exact", head: true }).eq("status", "new");
       return count ?? 0;
     }) : 0,
+    has("events") ? safe(async () => {
+      const n = await needsMe(await getEvtContext(m));
+      return n.parentOks + n.reflections + n.pitches + n.wrapups;
+    }) : 0,
   ]);
-  return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting };
+  return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events };
 }
 
 export const metadata: Metadata = { title: "Portal" };

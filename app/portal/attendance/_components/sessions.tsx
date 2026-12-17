@@ -26,6 +26,11 @@ export function SessionTable({ rows, fixLinks, editHref, fmt = "d2", deletable }
                   {s.kind === "tracked" && (
                     <Pill tone={s.review === "approved" ? "ok" : s.review === "declined" ? "bad" : "warn"}>tracked · {REVIEW_LABEL[s.review ?? ""] ?? s.review}</Pill>
                   )}
+                  {s.kind === "event" && (
+                    s.team_event_id
+                      ? <Link href={`/portal/events/${s.team_event_id}`} className="no-underline"><Pill tone="ok">{s.hour_type ?? "event"} hours</Pill></Link>
+                      : <Pill tone="ok">{s.hour_type ?? "event"} hours</Pill>
+                  )}
                   {s.online && <Pill>online</Pill>}
                   {s.auto_closed && <Pill tone="warn">auto-closed</Pill>}
                   {s.excluded && <Pill tone="bad" >not counted{s.exclude_reason ? `: ${s.exclude_reason}` : ""}</Pill>}

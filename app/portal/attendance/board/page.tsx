@@ -4,10 +4,10 @@ import { currentSeason, getBoard, getSeasons, getSettings, requireAtt, weekStart
 import { addDays, hours, todayYmd, ymdLabel } from "@/lib/attendance";
 import { SUBTEAMS } from "@/lib/profile";
 import { AttNav } from "../_components/nav";
-import { BoardList } from "../_components/board";
+import { BoardList, HoursLegend } from "../_components/board";
 import { Choices, PageHead, muted, panel, sectionTitle } from "../_components/ui";
 
-export const metadata: Metadata = { title: "Leaderboard · Attendance" };
+export const metadata: Metadata = { title: "Hours · Attendance / Hours" };
 
 export default async function BoardPage({ searchParams }: { searchParams: Promise<{ board?: string; range?: string; season?: string; subteam?: string }> }) {
   const ctx = await requireAtt("/portal/attendance/board");
@@ -32,8 +32,8 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Leaderboard" title="Leaderboard">
-        Hours on deck {range === "season" && season ? `since ${ymdLabel(season.starts_on)} (${season.name})` : range === "week" ? "this week" : "this month"}. Updates every few minutes.
+      <PageHead eyebrowText="ATT · Hours" title="Hours">
+        All hours: shop meetings, tracked hours and team events, {range === "season" && season ? `since ${ymdLabel(season.starts_on)} (${season.name})` : range === "week" ? "this week" : "this month"}. Updates every few minutes.
       </PageHead>
       <AttNav active="board" ctx={ctx} />
       <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -61,7 +61,8 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
           <h2 className={sectionTitle}>{board === "students" ? "Students" : "Mentors & volunteers"}</h2>
           <span className={`text-sm ${muted}`}>{rows.length} people · {hours(total, settings.hours_format)} together</span>
         </div>
-        <BoardList rows={rows} meId={ctx.me.id} fmt={settings.hours_format} />
+        <div className="mb-3"><HoursLegend /></div>
+        <BoardList rows={rows} meId={ctx.me.id} fmt={settings.hours_format} split />
         {board === "adults" && <p className={`mt-3 text-xs ${muted}`}>Mentors and volunteers can leave the board in My hours → Settings.</p>}
       </section>
     </main>

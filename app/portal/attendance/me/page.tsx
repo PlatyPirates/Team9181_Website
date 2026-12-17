@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Choices, PageHead, Stat, btnCta, muted, sectionTitle } from "../_components/ui";
 import { PinCard, PrefsCard } from "./Prefs";
 
-export const metadata: Metadata = { title: "My hours · Attendance" };
+export const metadata: Metadata = { title: "My hours · Attendance / Hours" };
 
 export default async function MyHours({ searchParams }: { searchParams: Promise<{ who?: string; range?: string }> }) {
   const ctx = await requireAtt("/portal/attendance/me");

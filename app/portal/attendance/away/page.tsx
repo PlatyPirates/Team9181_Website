@@ -6,7 +6,7 @@ import { AttNav } from "../_components/nav";
 import { Empty, PageHead, Pill, muted, panel, sectionTitle } from "../_components/ui";
 import { AwayForm, DeleteAway } from "./AwayForm";
 
-export const metadata: Metadata = { title: "Away · Attendance" };
+export const metadata: Metadata = { title: "Away · Attendance / Hours" };
 
 interface AwayRow { id: string; member_id: string; event_id: string | null; occurrence_start: string | null; date_from: string | null; date_to: string | null; kind: string; at_time: string | null; note: string | null }
 

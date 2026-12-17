@@ -4,6 +4,7 @@ import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { useRouter } from "next/navigation";
 import { LEGACY_LEAD_TITLES, ROLE_FLAGS, ROLE_TREE, type RoleKey } from "@/lib/roles";
 import { setRole, type RoleState } from "./actions";
+import SavedMark from "./SavedMark";
 
 const selectCls =
   "rounded border border-[color:var(--p-border)] bg-[color:var(--p-input-bg)] px-2 py-1 text-[color:var(--p-text)]";
@@ -118,11 +119,7 @@ export default function RoleEditor(props: Props) {
       <button className={btnSmall} disabled={pending || !dirty}>
         {pending ? "Saving…" : "Save"}
       </button>
-      {state.error ? (
-        <span className="text-xs text-[color:var(--p-error-text)]">{state.error}</span>
-      ) : state.ok && !dirty && !pending ? (
-        <span className="text-xs text-[color:var(--p-text-muted)]">Saved ✓</span>
-      ) : null}
+      <SavedMark error={state.error} show={!!state.ok && !dirty && !pending} />
     </form>
   );
 }

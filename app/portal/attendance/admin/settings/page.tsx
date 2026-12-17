@@ -5,7 +5,7 @@ import { AttNav } from "../../_components/nav";
 import { PageHead } from "../../_components/ui";
 import { Seasons, SettingsForm } from "./Forms";
 
-export const metadata: Metadata = { title: "Settings · Attendance" };
+export const metadata: Metadata = { title: "Settings · Attendance / Hours" };
 
 export default async function SettingsPage() {
   const ctx = await requireAtt("/portal/attendance/admin/settings", "settings");

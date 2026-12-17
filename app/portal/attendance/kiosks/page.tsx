@@ -5,7 +5,7 @@ import { AttNav } from "../_components/nav";
 import { PageHead, muted } from "../_components/ui";
 import { KioskCard, NewKiosk, type KioskRow } from "./Kiosks";
 
-export const metadata: Metadata = { title: "Kiosks · Attendance" };
+export const metadata: Metadata = { title: "Kiosks · Attendance / Hours" };
 
 export default async function KiosksPage() {
   const ctx = await requireAtt("/portal/attendance/kiosks", "run_kiosk");

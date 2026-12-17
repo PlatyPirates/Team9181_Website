@@ -11,7 +11,7 @@ import { BoardList } from "./_components/board";
 import { AttNav } from "./_components/nav";
 import { PageHead, panel, sectionTitle, muted, linkCls } from "./_components/ui";
 
-export const metadata: Metadata = { title: "Attendance" };
+export const metadata: Metadata = { title: "Attendance / Hours" };
 
 export default async function AttendanceHome() {
   const ctx = await requireAtt("/portal/attendance");
@@ -47,7 +47,7 @@ export default async function AttendanceHome() {
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Attendance" title="Attendance">
+      <PageHead eyebrowText="ATT · Attendance / Hours" title="Attendance / Hours">
         Check in at meetings, or track hours you put in outside them. Everyone can see who&apos;s on deck.
       </PageHead>
       <AttNav active="home" ctx={ctx} />
@@ -116,7 +116,7 @@ export default async function AttendanceHome() {
 
           <section className={panel}>
             <div className="flex items-baseline justify-between">
-              <h2 className={sectionTitle}>Leaderboard</h2>
+              <h2 className={sectionTitle}>Hours</h2>
               <Link className={`text-sm ${linkCls}`} href="/portal/attendance/board">All →</Link>
             </div>
             {season && <p className={`text-xs ${muted}`}>{season.name}, since {season.starts_on}</p>}

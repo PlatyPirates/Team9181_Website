@@ -36,19 +36,22 @@ export interface SessionRow {
   member_id: string;
   started_at: string;
   ended_at: string | null;
-  source: "app" | "kiosk" | "kiosk_search" | "mentor" | "fix" | "lead";
+  source: "app" | "kiosk" | "kiosk_search" | "mentor" | "fix" | "lead" | "event";
   online: boolean;
   auto_closed: boolean;
   excluded: boolean;
   exclude_reason: string | null;
   created_by: string | null;
-  kind: "meeting" | "tracked";
+  kind: "meeting" | "tracked" | "event";
   note: string | null;
+  /** Team Events: the event and its hour type (service, outreach, competition). */
+  team_event_id?: string | null;
+  hour_type?: string | null;
   photo_path: string | null;
   review: "needs_note" | "pending" | "approved" | "declined" | null;
   review_note: string | null;
 }
-export const SESSION_COLS = "id, member_id, started_at, ended_at, source, online, auto_closed, excluded, exclude_reason, created_by, kind, note, photo_path, review, review_note";
+export const SESSION_COLS = "id, member_id, started_at, ended_at, source, online, auto_closed, excluded, exclude_reason, created_by, kind, note, photo_path, review, review_note, team_event_id, hour_type";
 
 /** Does this session's time count (meeting check-ins, and tracked hours once approved)? */
 export const counts = (s: { excluded: boolean; kind?: string; review?: string | null }) =>
@@ -128,7 +131,7 @@ export type AwayKind = (typeof AWAY_KINDS)[number]["key"];
 export const awayLabel = (k: string) => AWAY_KINDS.find((a) => a.key === k)?.label ?? k;
 
 export const SOURCE_LABEL: Record<string, string> = {
-  app: "App", kiosk: "Kiosk scan", kiosk_search: "Kiosk name search", mentor: "By a mentor", fix: "Approved fix", lead: "Added by a Lead",
+  app: "App", kiosk: "Kiosk scan", kiosk_search: "Kiosk name search", mentor: "By a mentor", fix: "Approved fix", lead: "Added by a Lead", event: "Team event",
 };
 
 // ------------------------------------------------------------------ time

@@ -7,7 +7,7 @@ import { AttNav } from "../_components/nav";
 import { Choices, PageHead, Pill, muted, table, td, th } from "../_components/ui";
 import { RANGES, pickRange } from "../_components/range";
 
-export const metadata: Metadata = { title: "People · Attendance" };
+export const metadata: Metadata = { title: "People · Attendance / Hours" };
 
 interface Row { member_id: string; name: string; role: string; subteams: string[] | null; hours: number; days: number; sessions: number; avg_stay: number | null; last_seen: string | null; auto_closed: number }
 

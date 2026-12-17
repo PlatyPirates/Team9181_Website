@@ -8,7 +8,7 @@ import { PeopleGrid, RoleGrid, type OverrideRow, type PermDef, type PersonRow } 
 import { PageHead, muted, sectionTitle } from "../_components/ui";
 import { AttNav } from "../_components/nav";
 
-export const metadata: Metadata = { title: "Permissions · Attendance" };
+export const metadata: Metadata = { title: "Permissions · Attendance / Hours" };
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const ctx = await requireAtt("/portal/attendance/admin", "manage_permissions");

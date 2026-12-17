@@ -138,6 +138,8 @@ export function dayStartIso(ymd: string): string {
 export interface BoardRow {
   member_id: string; name: string; role: string; subteams: string[] | null; avatar_config: import("@/lib/profile").AvatarConfig | null;
   hours: number; days: number; live: boolean;
+  /** Hours by kind (Attendance / Hours breakdown bar). */
+  h_meeting: number; h_tracked: number; h_service: number; h_outreach: number; h_competition: number;
 }
 export const ATT_BOARD_TAG = "att-board";
 
@@ -152,7 +154,11 @@ export async function getBoard(from: string, to: string | null, board: "students
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const { data, error } = await createAdminClient().rpc("att_board", { p_from: from, p_to: to, p_board: board, p_subteam: subteam });
   if (error) console.error("[attendance] board", error.message);
-  return ((data ?? []) as BoardRow[]).map((r) => ({ ...r, hours: Number(r.hours), days: Number(r.days) }));
+  return ((data ?? []) as BoardRow[]).map((r) => ({
+    ...r, hours: Number(r.hours), days: Number(r.days),
+    h_meeting: Number(r.h_meeting ?? 0), h_tracked: Number(r.h_tracked ?? 0), h_service: Number(r.h_service ?? 0),
+    h_outreach: Number(r.h_outreach ?? 0), h_competition: Number(r.h_competition ?? 0),
+  }));
 }
 
 /** Monday of the Chicago week containing ymd. */

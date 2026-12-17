@@ -1,0 +1,201 @@
+// Team Events: shared types and helpers (safe for client and server).
+import { DateTime } from "luxon";
+
+export const EVT_PERMS = [
+  "use", "pitch", "see_private", "impact", "create", "approve_pitches", "check_in", "share_media",
+  "edit_any", "export", "settings", "manage_permissions",
+] as const;
+export type EvtPerm = (typeof EVT_PERMS)[number];
+
+export interface EvtContext {
+  me: import("@/lib/auth").Member;
+  perms: Set<EvtPerm>;
+  can: (p: EvtPerm) => boolean;
+  /** Linked students (for parents). */
+  students: { id: string; name: string }[];
+}
+
+/** Permission grid columns: the shared role keys with Team Captains split out. */
+export const EVT_ROLE_KEYS = [
+  { key: "student", label: "Student" },
+  { key: "student_leader", label: "Sub-team lead" },
+  { key: "team_captain", label: "Team captain" },
+  { key: "mentor", label: "Mentor" },
+  { key: "mentor_business", label: "Business mentor" },
+  { key: "parent", label: "Parent only" },
+  { key: "lead", label: "Lead" },
+  { key: "lead_finance", label: "Finance lead" },
+  { key: "team_admin", label: "Team Admin" },
+] as const;
+export type EvtRoleKey = (typeof EVT_ROLE_KEYS)[number]["key"];
+
+/** Same mapping as SQL evt_role_key(). */
+export function evtRoleKey(p: {
+  role: string; lead_title?: string | null; mentor_title?: string | null; student_title?: string | null; is_team_admin?: boolean | null;
+}): EvtRoleKey {
+  if (p.role === "lead") return p.is_team_admin ? "team_admin" : p.lead_title === "finance" ? "lead_finance" : "lead";
+  if (p.role === "mentor") return p.mentor_title === "business" ? "mentor_business" : "mentor";
+  if (p.role === "student") return p.student_title === "team_captain" ? "team_captain" : p.student_title === "subteam_lead" ? "student_leader" : "student";
+  return "parent";
+}
+
+export type EvtStatus = "pitch" | "declined" | "draft" | "open" | "closed" | "done" | "cancelled";
+export const STATUS_LABEL: Record<EvtStatus, string> = {
+  pitch: "Pitched", declined: "Declined", draft: "Draft", open: "Open for sign-up", closed: "Sign-ups closed", done: "Done", cancelled: "Cancelled",
+};
+export const STATUS_TONE: Record<EvtStatus, "ok" | "bad" | "warn" | "info"> = {
+  pitch: "warn", declined: "bad", draft: "info", open: "ok", closed: "info", done: "ok", cancelled: "bad",
+};
+
+export type HourType = "service" | "outreach" | "competition";
+export const HOUR_TYPES: { key: HourType; label: string; color: string }[] = [
+  { key: "service", label: "Service", color: "#15803d" },
+  { key: "outreach", label: "Outreach", color: "#c2410c" },
+  { key: "competition", label: "Competition", color: "#1e40af" },
+];
+
+export const SCOPES = [
+  { key: "everyone", label: "Everyone on the team" },
+  { key: "students", label: "Students (adults join as helpers)" },
+  { key: "subteam", label: "One subteam" },
+  { key: "invite", label: "Invite only (organizers add people)" },
+] as const;
+export type Scope = (typeof SCOPES)[number]["key"];
+
+export const AUDIENCES = ["K-5", "Middle school", "High school", "Adults", "Families", "Community groups", "Industry", "Government"] as const;
+
+export interface EvtType {
+  key: string; name: string; color: string; category_id: string | null; hour_type: HourType | null; reflection_required: boolean; sort: number; archived: boolean;
+  drive_folder_id?: string | null; drive_folder_path?: string | null; folder_pattern?: string | null;
+}
+
+export interface EvtEvent {
+  id: string;
+  calendar_event_id: string | null;
+  occurrence: string;
+  type_key: string;
+  status: EvtStatus;
+  title: string;
+  location: string | null;
+  starts_at: string;
+  ends_at: string;
+  all_day: boolean;
+  summary: string | null;
+  signup_scope: Scope;
+  scope_subteam: string | null;
+  needs_parent_ok: boolean;
+  closes_at: string | null;
+  students_per_adult: number | null;
+  reflection_required: boolean;
+  travel_hours: number;
+  pitched_by: string | null;
+  pitch_note: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  reached: number | null;
+  reached_estimate: boolean;
+  audience: string[];
+  outcome: string | null;
+  partners: string | null;
+  media_links: string[];
+  drive_folder_id: string | null;
+  drive_folder_path: string | null;
+  drive_folder_picked: boolean;
+  created_by: string | null;
+  created_at: string;
+  done_at: string | null;
+}
+export const EVENT_COLS =
+  "id, calendar_event_id, occurrence, type_key, status, title, location, starts_at, ends_at, all_day, summary, signup_scope, scope_subteam, needs_parent_ok, closes_at, students_per_adult, reflection_required, travel_hours, pitched_by, pitch_note, decided_by, decided_at, decision_note, reached, reached_estimate, audience, outcome, partners, media_links, drive_folder_id, drive_folder_path, drive_folder_picked, created_by, created_at, done_at";
+
+export interface Shift { id: string; event_id: string; label: string; starts_at: string; ends_at: string; capacity: number | null; min_needed: number | null; is_default: boolean; sort: number }
+export interface Role { id: string; event_id: string; name: string; capacity: number | null; badge_id: string | null; sort: number }
+export interface Signup {
+  id: string; event_id: string; shift_id: string; role_id: string | null; member_id: string; kind: "member" | "helper";
+  status: "going" | "waitlist" | "dropped"; wait_pos: number | null; parent_ok: "not_needed" | "pending" | "ok" | "declined";
+  no_show: boolean; signed_up_by: string | null; created_at: string;
+}
+export const SIGNUP_COLS = "id, event_id, shift_id, role_id, member_id, kind, status, wait_pos, parent_ok, no_show, signed_up_by, created_at";
+export interface Checkin { event_id: string; member_id: string; in_at: string; out_at: string | null; walkup: boolean; ok_override: boolean; source: string }
+export interface Media { id: string; event_id: string; drive_file_id: string; name: string; mime: string; size: number | null; web_link: string | null; uploaded_by: string | null; share_ok: boolean; created_at: string }
+
+const TZ = "America/Chicago";
+
+/** "Sat, Jan 10 · 9:00 AM–12:00 PM" */
+export function whenLabel(startIso: string, endIso: string, allDay = false): string {
+  const s = DateTime.fromISO(startIso, { zone: "utc" }).setZone(TZ);
+  const e = DateTime.fromISO(endIso, { zone: "utc" }).setZone(TZ);
+  if (allDay) return s.hasSame(e.minus({ days: 1 }), "day") || e <= s ? s.toFormat("ccc, LLL d") : `${s.toFormat("ccc, LLL d")} – ${e.minus({ days: 1 }).toFormat("ccc, LLL d")}`;
+  if (s.hasSame(e, "day")) return `${s.toFormat("ccc, LLL d")} · ${s.toFormat("h:mm a")}–${e.toFormat("h:mm a")}`;
+  return `${s.toFormat("ccc, LLL d, h:mm a")} – ${e.toFormat("ccc, LLL d, h:mm a")}`;
+}
+export function timeRange(startIso: string, endIso: string): string {
+  const s = DateTime.fromISO(startIso, { zone: "utc" }).setZone(TZ);
+  const e = DateTime.fromISO(endIso, { zone: "utc" }).setZone(TZ);
+  return s.hasSame(e, "day") ? `${s.toFormat("h:mm a")}–${e.toFormat("h:mm a")}` : `${s.toFormat("LLL d h:mm a")}–${e.toFormat("LLL d h:mm a")}`;
+}
+export const dateBadge = (iso: string) => {
+  const d = DateTime.fromISO(iso, { zone: "utc" }).setZone(TZ);
+  return { mon: d.toFormat("LLL").toUpperCase(), day: d.toFormat("d"), dow: d.toFormat("ccc") };
+};
+
+/** Central wall parts for form fields. */
+export function wallParts(iso: string | null | undefined): { date: string; time: string } {
+  if (!iso) return { date: "", time: "" };
+  const d = DateTime.fromISO(iso, { zone: "utc" }).setZone(TZ);
+  return { date: d.toFormat("yyyy-MM-dd"), time: d.toFormat("HH:mm") };
+}
+export function fromWall(date: string, time: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const d = DateTime.fromISO(`${date}T${/^\d{2}:\d{2}$/.test(time) ? time : "00:00"}`, { zone: TZ });
+  return d.isValid ? d.toUTC().toISO() : null;
+}
+
+/** School-year label used for Drive folders: Aug–Jul, e.g. "2026-27". */
+export function schoolYear(iso: string): string {
+  const d = DateTime.fromISO(iso, { zone: "utc" }).setZone(TZ);
+  const y = d.month >= 8 ? d.year : d.year - 1;
+  return `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+}
+
+export const hoursLabel = (h: number) => `${(Math.round(h * 10) / 10).toFixed(h >= 100 ? 0 : 1)} h`;
+export const bytesLabel = (n: number | null | undefined) =>
+  n == null ? "" : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`;
+
+/** Spots taken / capacity for a shift (members only; adult helpers are counted apart). */
+export function shiftFill(shift: Shift, signups: Signup[]) {
+  const going = signups.filter((s) => s.shift_id === shift.id && s.status === "going");
+  const crew = going.filter((s) => s.kind === "member").length;
+  const helpers = going.filter((s) => s.kind === "helper").length;
+  const waiting = signups.filter((s) => s.shift_id === shift.id && s.status === "waitlist").length;
+  const left = shift.capacity == null ? null : Math.max(0, shift.capacity - crew);
+  return { crew, helpers, waiting, left, short: shift.min_needed != null && crew < shift.min_needed };
+}
+
+export const nowMs = () => Date.now();
+
+/** "Fri, Jan 9, 11:59 PM" */
+export const atLabel = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).setZone(TZ).toFormat("ccc, LLL d, h:mm a");
+
+/** FRC season year: fall preseason belongs to next year's season (Aug 2026 → 2027). */
+export function frcSeason(iso: string): number {
+  const d = DateTime.fromISO(iso, { zone: "utc" }).setZone(TZ);
+  return d.month >= 8 ? d.year + 1 : d.year;
+}
+
+export const PATTERN_TOKENS = "{season} {year} {date} {month} {title}";
+
+/** "{season} Season/{title}" → ["2027 Season", "Mock Kick-Off"]. */
+export function folderSegments(pattern: string, ev: { title: string; starts_at: string }): string[] {
+  const d = DateTime.fromISO(ev.starts_at, { zone: "utc" }).setZone(TZ);
+  const fill = (x: string) => x
+    .replace(/\{season\}/g, String(frcSeason(ev.starts_at)))
+    .replace(/\{year\}/g, d.toFormat("yyyy"))
+    .replace(/\{date\}/g, d.toFormat("yyyy-MM-dd"))
+    .replace(/\{month\}/g, d.toFormat("LLLL"))
+    .replace(/\{title\}/g, ev.title);
+  return pattern.split("/").map((x) => fill(x).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)).filter(Boolean);
+}
+
+export const driveFolderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`;

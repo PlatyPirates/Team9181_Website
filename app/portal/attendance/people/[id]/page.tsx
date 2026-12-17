@@ -9,7 +9,7 @@ import { Choices, PageHead, Stat, muted, panel, sectionTitle } from "../../_comp
 import { RANGES, pickRange } from "../../_components/range";
 import { AddSession, EditSession } from "./Edit";
 
-export const metadata: Metadata = { title: "Person · Attendance" };
+export const metadata: Metadata = { title: "Person · Attendance / Hours" };
 
 export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ range?: string; edit?: string }> }) {
   const { id } = await params;

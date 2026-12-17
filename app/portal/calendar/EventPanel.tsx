@@ -10,6 +10,7 @@ import { formatRange } from "@/lib/calendar/time";
 import { addComment, deleteEvent, removeComment, setRsvp } from "./actions";
 import type { FormTarget } from "./EventForm";
 import EventTraining from "./EventTraining";
+import EventSignup from "./EventSignup";
 import { btnGhost, btnSmall, chip, errorBox, inputBase, inputCls, labelCls, muted } from "./styles";
 
 interface Detail {
@@ -192,6 +193,7 @@ export default function EventPanel({
                   </dd>
                 </div>
               )}
+              <EventSignup eventId={eventId} occ={occurrence || occStart} />
               {notes && (
                 <div>
                   <dt className={labelCls}>Notes</dt>

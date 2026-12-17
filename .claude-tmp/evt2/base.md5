@@ -1,0 +1,13 @@
+878d3cbc80f7f365731c25f4da6c22e6  EVENTS-SETUP.md
+f3ac09ab0452c13c90004a65da85a312  app/api/events/drive/callback/route.ts
+NEW  app/api/events/drive/folders/route.ts
+8584a0ec65334cfe8fe40aa03587b0a1  app/portal/events/[id]/page.tsx
+NEW  app/portal/events/_components/EventFolder.tsx
+NEW  app/portal/events/_components/FolderPicker.tsx
+f0a5d9c421ec5d986ac9ea1382b81181  app/portal/events/_components/forms.tsx
+b7c231118d1037ca47199cf67d517669  app/portal/events/actions.ts
+60007d8d2663a0824e597d7ff92204dd  app/portal/events/admin/settings/SettingsForms.tsx
+a8b3ce84f3eeb0638d18e0fe1ef41845  app/portal/events/admin/settings/page.tsx
+218d32995edfdb39054477ad579ee24f  lib/events-drive.ts
+8f8157775dd60b5704165530c86e86db  lib/events.ts
+ad51e37a5f6d475121f7d5943f77a9bb  supabase/migrations/0050_team_events.sql

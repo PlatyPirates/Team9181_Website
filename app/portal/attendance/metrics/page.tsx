@@ -7,7 +7,7 @@ import { AttNav } from "../_components/nav";
 import { inputBase, Choices, PageHead, Stat, muted, panel, sectionTitle, table, td, th } from "../_components/ui";
 import { RANGES, pickRange } from "../_components/range";
 
-export const metadata: Metadata = { title: "Metrics · Attendance" };
+export const metadata: Metadata = { title: "Metrics · Attendance / Hours" };
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const hourLabel = (h: number) => `${((h + 11) % 12) + 1}${h < 12 ? "a" : "p"}`;
