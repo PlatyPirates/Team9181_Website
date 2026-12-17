@@ -17,11 +17,14 @@ const Label = ({ text, children }: { text: string; children: React.ReactNode }) 
   <label className="block"><span className={label}>{text}</span>{children}</label>
 );
 
-export default function SignupForm() {
+export interface SignupInvite { token: string; name: string; email: string; joiningAs: string }
+
+export default function SignupForm({ invite = null }: { invite?: SignupInvite | null }) {
   const [state, action, pending] = useKeptActionState(signupAction, initial);
-  const [joiningAs, setJoiningAs] = useState("student");
+  const [joiningAs, setJoiningAs] = useState(invite?.joiningAs ?? "student");
   return (
     <form onSubmit={action} className="space-y-4">
+      {invite ? <input type="hidden" name="invite" value={invite.token} /> : null}
       <fieldset>
         <legend className={label}>I&apos;m joining as</legend>
         <div className="flex flex-wrap gap-2">
@@ -40,7 +43,7 @@ export default function SignupForm() {
           ))}
         </div>
       </fieldset>
-      <Label text="Full name"><input name="full_name" required className={input} /></Label>
+      <Label text="Full name"><input name="full_name" required defaultValue={invite?.name} className={input} /></Label>
       {joiningAs === "parent" ? (
         <Label text="Your student's full name (one per line)">
           <textarea name="student_names" required rows={2} maxLength={500} className={input} />
@@ -52,7 +55,7 @@ export default function SignupForm() {
       <Label text="Username">
         <input name="username" required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._-]{3,32}" className={input} />
       </Label>
-      <Label text="Email"><input name="email" type="email" required autoComplete="email" className={input} /></Label>
+      <Label text="Email"><input name="email" type="email" required autoComplete="email" defaultValue={invite?.email} className={input} /></Label>
       <Label text="Password"><PasswordInput name="password" required minLength={8} autoComplete="new-password" className={input} /></Label>
       {state.error ? <p className={err}>{state.error}</p> : null}
       <button type="submit" disabled={pending} className={cta}>{pending ? "Creating…" : "Create account"}</button>

@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { requestOrigin } from "@/lib/site-origin";
 import { notifyNewSignup } from "@/lib/recruiting-server";
+import { claimInvite } from "@/lib/recruit-invite";
 
 export interface SignupState { error?: string }
 
@@ -49,6 +50,10 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   if (data.user && data.user.identities?.length === 0)
     return { error: "An account with this email already exists. Sign in, or use Forgot password." };
 
+  // Signed up from a Join Us invite: link the account to the form, approved when the email matches.
+  const invite = String(formData.get("invite") ?? "");
+  const approved = invite && data.user ? await claimInvite(invite, data.user.id, email) : false;
+
   // Tell the team (email + phone) once the response is on its way.
   after(() => notifyNewSignup({ full_name, username, email, joining_as, student_names }));
 
@@ -57,7 +62,7 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   // which explains pending / deactivated accounts.
   if (data.session) {
     await sb.auth.signOut();
-    redirect("/portal/signup/welcome");
+    redirect(approved ? "/portal/signup/welcome?invited=1" : "/portal/signup/welcome");
   }
-  redirect("/portal/signup/welcome?confirm=1");
+  redirect(approved ? "/portal/signup/welcome?confirm=1&invited=1" : "/portal/signup/welcome?confirm=1");
 }

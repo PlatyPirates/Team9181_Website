@@ -8,6 +8,7 @@ import AlertsForm, { type Prefs } from "./AlertsForm";
 import TeamInboxForm from "./TeamInboxForm";
 import { TEAM_EMAIL_KINDS } from "@/lib/recruiting";
 import UsernameApprovals from "@/components/profile/UsernameApprovals";
+import InterestFormPrompt from "@/components/profile/InterestFormPrompt";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -24,6 +25,11 @@ export default async function Page({
   const setup = { redirected: sp.setup === "1", from };
   return (
     <main className="mx-auto max-w-[1200px] px-6 py-10">
+      {tab === "profile" && (
+        <Suspense fallback={null}>
+          <InterestFormPrompt me={me} />
+        </Suspense>
+      )}
       <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading your profile…</p>}>
         <MyProfile me={me} tab={tab} setup={setup} emailNotice={sp.email ?? null} />
       </Suspense>

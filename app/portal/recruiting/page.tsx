@@ -6,6 +6,7 @@ import { requireLead } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import { KIND_LABEL, STATUSES, STATUS_LABEL, type Inquiry, type InquiryKind, type InquiryStatus } from "@/lib/recruiting";
 import { deleteInquiry, updateInquiry } from "./actions";
+import RecruitAccount from "./RecruitAccount";
 
 export const metadata: Metadata = { title: "Recruiting" };
 
@@ -86,7 +87,9 @@ async function InquiryList({ tab, filter }: { tab: Tab; filter: Filter }) {
   const sb = await createClient();
   let q = sb
     .from("recruiting_inquiries")
-    .select("id, kind, source, name, email, phone, organization, message, details, status, notes, submitted_at")
+    .select(
+      "id, kind, source, name, email, phone, organization, message, details, status, notes, submitted_at, account_id, invited_at, prefill_state, account:profiles!recruiting_inquiries_account_id_fkey(username, full_name, status)",
+    )
     .order("submitted_at", { ascending: false })
     .limit(300);
   if (tab !== "all") q = q.eq("kind", tab);
@@ -97,12 +100,12 @@ async function InquiryList({ tab, filter }: { tab: Tab; filter: Filter }) {
   if (error) {
     return (
       <p className="rounded border border-[color:var(--p-error-border)] bg-[color:var(--p-error-bg)] p-4 text-sm text-[color:var(--p-error-text)]">
-        Couldn&apos;t load submissions: {error.message}. If this mentions a missing table, run{" "}
-        <code>supabase/migrations/0003_recruiting.sql</code> in the Supabase SQL editor.
+        Couldn&apos;t load submissions: {error.message}. If this mentions a missing table or column, run{" "}
+        <code>supabase/migrations/0003_recruiting.sql</code> or <code>0049_recruit_accounts.sql</code> in the Supabase SQL editor.
       </p>
     );
   }
-  const rows = (data ?? []) as Inquiry[];
+  const rows = (data ?? []) as unknown as Row[];
   if (rows.length === 0) {
     return (
       <p className="rounded border border-dashed border-[color:var(--p-border-strong)] p-8 text-center text-[color:var(--p-text-muted)]">
@@ -128,7 +131,14 @@ const STATUS_TONE: Record<InquiryStatus, string> = {
   archived: "bg-stone-400 text-white",
 };
 
-function InquiryCard({ r }: { r: Inquiry }) {
+type Row = Inquiry & {
+  account_id: string | null;
+  invited_at: string | null;
+  prefill_state: "used" | "dismissed" | null;
+  account: { username: string; full_name: string | null; status: string } | null;
+};
+
+function InquiryCard({ r }: { r: Row }) {
   const when = new Date(r.submitted_at).toLocaleString("en-US", {
     timeZone: "America/Chicago",
     month: "short",
@@ -191,6 +201,18 @@ function InquiryCard({ r }: { r: Inquiry }) {
           </dl>
         </details>
       )}
+
+      {r.kind === "student" || r.kind === "mentor" ? (
+        <RecruitAccount
+          id={r.id}
+          name={r.name}
+          email={r.email}
+          role={r.kind}
+          account={r.account}
+          prefillState={r.prefill_state}
+          invitedAt={r.invited_at}
+        />
+      ) : null}
 
       <form action={updateInquiry} className="mt-4 flex flex-col gap-2 border-t border-[color:var(--p-border)] pt-3">
         <input type="hidden" name="id" value={r.id} />

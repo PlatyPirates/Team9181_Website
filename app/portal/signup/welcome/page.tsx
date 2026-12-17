@@ -11,8 +11,8 @@ const num =
 const cta =
   "block w-full rounded border-2 border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] px-4 py-2.5 text-center font-bold text-[color:var(--p-cta-text)] no-underline hover:bg-[color:var(--p-cta-hover-bg)] hover:text-[color:var(--p-cta-text)]";
 
-export default async function SignupWelcomePage({ searchParams }: { searchParams: Promise<{ confirm?: string }> }) {
-  const { confirm } = await searchParams;
+export default async function SignupWelcomePage({ searchParams }: { searchParams: Promise<{ confirm?: string; invited?: string }> }) {
+  const { confirm, invited } = await searchParams;
   const needsConfirm = Boolean(confirm);
   return (
     <PortalAuthShell>
@@ -31,13 +31,23 @@ export default async function SignupWelcomePage({ searchParams }: { searchParams
               </span>
             </li>
           ) : null}
-          <li className={step}>
-            <span className={num}>{needsConfirm ? 2 : 1}</span>
-            <span>
-              <strong>Wait for approval.</strong> A team administrator reviews every new account. You can sign in
-              once yours is approved.
-            </span>
-          </li>
+          {invited ? (
+            <li className={step}>
+              <span className={num}>{needsConfirm ? 2 : 1}</span>
+              <span>
+                <strong>Sign in and open your Profile.</strong> A Lead invited you, so your account is already approved.
+                Your Profile will offer to fill itself in from your interest form.
+              </span>
+            </li>
+          ) : (
+            <li className={step}>
+              <span className={num}>{needsConfirm ? 2 : 1}</span>
+              <span>
+                <strong>Wait for approval.</strong> A team administrator reviews every new account. You can sign in
+                once yours is approved.
+              </span>
+            </li>
+          )}
         </ol>
         <Link href="/portal/login" className={cta}>Go to sign in</Link>
         <p className="mt-5 text-sm text-[color:var(--p-text-muted)]">

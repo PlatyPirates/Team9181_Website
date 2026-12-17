@@ -104,6 +104,34 @@ export function approvedEmail(x: { full_name: string; username: string; email: s
   };
 }
 
+/** Invite for someone who filled out a Join Us form: a link to sign up with their answers ready. */
+export function recruitInviteEmail(x: { name: string; inviteUrl: string; invitedBy: string }) {
+  const first = x.name.trim().split(/\s+/)[0] || "there";
+  const body = `
+    <div style="font-family:'Courier New',Courier,monospace;font-size:11px;letter-spacing:2px;color:#6b1e2a;text-transform:uppercase;">Member Portal</div>
+    <h1 style="margin:8px 0 16px 0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.2;color:#221d1b;">Welcome to the crew, ${esc(first)}!</h1>
+    <p style="margin:0 0 16px 0;font-family:${FONT};font-size:16px;line-height:1.6;color:#221d1b;">
+      Thanks for filling out our interest form. ${esc(x.invitedBy)} invited you to make your Platy Pirates Member Portal account,
+      where you'll find the team calendar, training and everything else the team uses.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0;"><tr>
+      <td align="center" bgcolor="#6b1e2a" style="border-radius:6px;">
+        <a href="${esc(x.inviteUrl)}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:${FONT};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Create my account</a>
+      </td></tr></table>
+    <p style="margin:0 0 16px 0;font-family:${FONT};font-size:14px;line-height:1.6;color:#221d1b;">
+      Your name and email are already filled in. Once you sign in, your Profile can fill itself in from the answers on your interest form.
+      This link works for 30 days.
+    </p>`;
+  return {
+    subject: "Create your Platy Pirates portal account",
+    html: frame(
+      "You're invited to the Platy Pirates Member Portal.",
+      body,
+      "You're getting this because you filled out a Platy Pirates interest form.",
+    ),
+  };
+}
+
 /** Send one portal email through Resend. Never throws. */
 export async function sendPortalEmail(to: string, subject: string, html: string) {
   const key = process.env.RESEND_API_KEY;
