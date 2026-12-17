@@ -23,7 +23,7 @@ export function ShiftsRolesEditor({ eventId, shifts: s0, roles: r0, badges, defa
   return (
     <div className={`${panel} space-y-5`}>
       <div>
-        <h2 className="font-display text-lg font-bold">Shifts</h2>
+        <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Shifts</h2>
         <p className={`text-sm ${muted}`}>One shift for the whole event is fine. Split it up for long events (setup, morning, afternoon, teardown).</p>
         <div className="mt-3 space-y-3">
           {shifts.map((s, i) => (
@@ -44,7 +44,7 @@ export function ShiftsRolesEditor({ eventId, shifts: s0, roles: r0, badges, defa
       </div>
 
       <div>
-        <h2 className="font-display text-lg font-bold">Roles <span className={`text-sm font-normal ${muted}`}>(optional)</span></h2>
+        <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Roles <span className={`text-sm font-normal ${muted}`}>(optional)</span></h2>
         <p className={`text-sm ${muted}`}>Like Driver, Robot demo, Booth. A role can need a Training badge.</p>
         <div className="mt-3 space-y-3">
           {roles.map((r, i) => (
@@ -84,7 +84,7 @@ export function OrganizersEditor({ eventId, current, members }: { eventId: strin
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Someone";
   return (
     <div className={`${panel} space-y-3`}>
-      <h2 className="font-display text-lg font-bold">Organizers</h2>
+      <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Organizers</h2>
       <p className={`text-sm ${muted}`}>Organizers can edit this event, manage the crew list, check people in and fill in the wrap-up.</p>
       <ul className="flex flex-wrap gap-2">
         {ids.map((id) => (
@@ -122,7 +122,7 @@ export function AddToCrew({ eventId, shifts, members }: { eventId: string; shift
   const m = members.find((x) => x.id === who);
   return (
     <div className={`${panel} space-y-3`}>
-      <h2 className="font-display text-lg font-bold">Add someone to the crew</h2>
+      <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Add someone to the crew</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_auto]">
         <Field label="Person">
           <select className={inputCls} value={who} onChange={(e) => setWho(e.target.value)}>

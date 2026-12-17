@@ -131,7 +131,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                 return (
                   <div key={sh.id} className={panel}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="font-display text-lg font-bold">{sh.label} <span className={`text-sm font-normal ${muted}`}>{timeRange(sh.starts_at, sh.ends_at)}</span></h3>
+                      <h3 className="font-display text-lg font-bold text-[color:var(--p-text)]">{sh.label} <span className={`text-sm font-normal ${muted}`}>{timeRange(sh.starts_at, sh.ends_at)}</span></h3>
                       <span className={`text-sm ${muted}`}>
                         {f.crew}{sh.capacity != null ? ` of ${sh.capacity}` : ""} going{f.helpers ? ` · ${f.helpers} adult${f.helpers === 1 ? "" : "s"}` : ""}{f.waiting ? ` · ${f.waiting} waiting` : ""}
                         {f.short && <b className="ml-1 text-[color:var(--p-error-text)]">· needs {sh.min_needed! - f.crew} more</b>}
@@ -192,7 +192,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           )}
           {staff && priv?.highlights && (
             <section className={panel}>
-              <h2 className="font-semibold">Highlights and notes (team only)</h2>
+              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Highlights and notes (team only)</h2>
               <p className="mt-1 whitespace-pre-line text-sm">{priv.highlights as string}</p>
             </section>
           )}
@@ -201,7 +201,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <aside className="min-w-0 space-y-4">
           {signupOpen && people.length > 0 && (
             <section className={panel}>
-              <h2 className="mb-3 font-display text-lg font-bold">Sign up</h2>
+              <h2 className="mb-3 font-display text-lg font-bold text-[color:var(--p-text)]">Sign up</h2>
               <SignupBox eventId={id}
                 shifts={shifts.map((s) => { const f = shiftFill(s, signups); return { id: s.id, label: s.label, time: timeRange(s.starts_at, s.ends_at), full: f.left === 0, left: f.left }; })}
                 roles={roles.map((r) => ({ id: r.id, name: r.name, note: r.badge_id ? "needs a Training badge" : undefined }))}
@@ -213,7 +213,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
           {mine.length > 0 && (
             <section className={panel}>
-              <h2 className="font-semibold">{ctx.students.length ? "Your crew" : "You're signed up"}</h2>
+              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">{ctx.students.length ? "Your crew" : "You're signed up"}</h2>
               <ul className="mt-1 text-sm">
                 {mine.map((s) => (
                   <li key={s.id}>{s.member_id === ctx.me.id ? "You" : name(s.member_id)}: {shifts.find((x) => x.id === s.shift_id)?.label}
@@ -225,7 +225,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
           {(checkedIn || (mine.some((s) => s.member_id === ctx.me.id && s.status === "going") && ended)) && ev.status !== "cancelled" && (
             <section id="reflection" className={panel}>
-              <h2 className="mb-2 font-display text-lg font-bold">Your reflection{ev.reflection_required ? "" : " (optional)"}</h2>
+              <h2 className="mb-2 font-display text-lg font-bold text-[color:var(--p-text)]">Your reflection{ev.reflection_required ? "" : " (optional)"}</h2>
               {checkedIn ? <ReflectionForm id={id} body={(myRefl?.body as string) ?? ""} okToQuote={!!myRefl?.ok_to_quote} />
                 : <p className={`text-sm ${muted}`}>Reflections open once an organizer checks you in.</p>}
             </section>
@@ -239,14 +239,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           )}
 
           <section className={panel}>
-            <h2 className="font-semibold">Organizers</h2>
+            <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Organizers</h2>
             <p className="text-sm">{organizers.map(name).join(", ") || "None yet"}</p>
             {ev.calendar_event_id && <p className={`mt-2 text-sm`}><Link className="underline" href="/portal/calendar">On the team Calendar</Link></p>}
           </section>
 
           {manages && (
             <section className={`${panel} space-y-2`}>
-              <h2 className="font-semibold">Organizer tools</h2>
+              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Organizer tools</h2>
               <div className="flex flex-wrap gap-2">
                 {ev.status === "draft" && <Act className={btnCta} action={setEventStatus.bind(null, id, "open")}>Open sign-ups</Act>}
                 {ev.status === "open" && <Act className={btnGhost} action={setEventStatus.bind(null, id, "closed")}>Close sign-ups</Act>}

@@ -61,7 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </>
           )}
         </div>
-        <h3 className="pt-2 font-semibold">Where uploads go</h3>
+        <h3 className="pt-2 font-display text-lg font-bold text-[color:var(--p-text)]">Where uploads go</h3>
         <p className={`text-sm ${muted}`}>Each event gets its own folder, made the first time someone uploads. Event types can use a different folder below, and organizers can pick any folder for their event.</p>
         <DriveDefaultsForm id={row?.base_folder_id ?? null} path={row?.base_folder_path ?? null} pattern={row?.folder_pattern ?? "{season} Season/{title}"} connected={drive.connected} />
       </section>

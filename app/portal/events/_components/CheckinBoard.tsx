@@ -79,7 +79,7 @@ export function CheckinBoard({ eventId, crew, others, canOverride, startQr }: {
           {!shown.length && <li className={`px-3 py-4 text-sm ${muted}`}>Nobody matches.</li>}
         </ul>
         <div className={`${panel} space-y-2`}>
-          <h2 className="font-semibold">Walk-up</h2>
+          <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Walk-up</h2>
           <p className={`text-sm ${muted}`}>Someone came who didn&apos;t sign up? Check them in here.</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <select className={inputCls} value={walk} onChange={(e) => setWalk(e.target.value)} aria-label="Walk-up">

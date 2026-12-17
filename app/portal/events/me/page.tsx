@@ -110,7 +110,7 @@ export default async function MyEvents() {
       </section>
 
       <section className={`${panel} mt-8 max-w-xl`}>
-        <h2 className="font-semibold">My Team Events alerts</h2>
+        <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">My Team Events alerts</h2>
         <p className={`mb-3 text-sm ${muted}`}>Reminders the day before and 2 hours before, waitlist spots, changes, cancellations and parent OKs.</p>
         <AlertsForm email={prefs?.evt_email ?? true} push={prefs?.evt_push ?? true} />
       </section>
