@@ -281,6 +281,7 @@ export function safeUrl(u: unknown): string | null {
  * A link to one Google Drive file → its embed and "open" URLs, or null (folders, Docs, other sites).
  * Uses only the file's ID, so renaming or moving the file in Drive never breaks a lesson.
  * Drive decides who can watch: the viewer must be signed in to a Google account with access.
+ * Browsers that block third-party cookies (Safari, all of iOS) can't play the embed, so always show "open" too.
  */
 export function driveFile(url: string): { embed: string; open: string } | null {
   const u = safeUrl(url);

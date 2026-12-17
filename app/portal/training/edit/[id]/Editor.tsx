@@ -213,13 +213,18 @@ function BlockEditor({ b, set, urls, upload, readOnly, modules, addUrl }: {
             <input defaultValue={fmtStart(b.start)} readOnly={readOnly} disabled={!!drive} title={drive ? "Google Drive videos always start at the beginning" : undefined} onBlur={(e) => set({ start: parseStart(e.target.value) } as Partial<Block>)} placeholder="Start at 1:30" className={field} aria-label="Start time" />
           </div>
           {b.url && !embed && <p className="text-xs text-[color:var(--p-error-text)]">That doesn&apos;t look like a link to one YouTube, Vimeo or Google Drive video. Learners will get a plain link instead.</p>}
+          {drive && (
+            <p className="text-xs text-[color:var(--p-text-muted)]">
+              ⚠️ Google Drive videos often won&apos;t play here on iPhones, iPads, Safari or private windows. Those learners have to use the &ldquo;Open in Google Drive&rdquo; link under the video. An Unlisted YouTube video plays for everyone.
+            </p>
+          )}
           {embed && (
             <div className="relative aspect-video max-w-md overflow-hidden rounded bg-black">
               <iframe src={embed} title="Video preview" className="absolute inset-0 size-full" loading="lazy" allowFullScreen />
             </div>
           )}
           <input value={b.caption} readOnly={readOnly} onChange={(e) => set({ caption: e.target.value } as Partial<Block>)} placeholder="Caption (optional)" className={field} />
-          <p className="text-xs text-[color:var(--p-text-faint)]">Tip: in Google Drive, right-click the video → Share → Copy link, then paste it here. Keep it in the Team 9181 shared drive so everyone can watch. Moving or renaming it later is fine. Unlisted YouTube links work too.</p>
+          <p className="text-xs text-[color:var(--p-text-faint)]">Tip: upload team videos to YouTube as Unlisted, then paste the link. Keep the original in the team Google Drive, under 03 Training &amp; Safety → Training Videos.</p>
         </div>
       );
     }

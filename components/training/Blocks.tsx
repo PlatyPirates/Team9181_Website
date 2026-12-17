@@ -58,7 +58,7 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
           </div>
           {drive && (
             <p className="mt-2 text-right text-xs text-[color:var(--p-text-muted)]">
-              Not playing? <a href={drive.open} target="_blank" rel="noopener noreferrer">Open in Google Drive ↗</a> with the Google account you use for the team drive.
+              Not playing? <a href={drive.open} target="_blank" rel="noopener noreferrer">Open in Google Drive ↗</a> and sign in with the Google account you use for the team drive.
             </p>
           )}
           {b.caption && <figcaption className="mt-2 text-center text-sm text-[color:var(--p-text-muted)]">{b.caption}</figcaption>}
