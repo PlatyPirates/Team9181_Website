@@ -3,7 +3,7 @@ import RichText from "./RichText";
 import { CopyButton, ZoomImage } from "./ClientBits";
 import Interactive from "./Interactive";
 import { highlight } from "./highlight";
-import { CALLOUT_TONES, CODE_LANGS, fmtSize, safeUrl, videoEmbed, type Block, type ImageSrc } from "@/lib/training";
+import { CALLOUT_TONES, CODE_LANGS, driveFile, fmtSize, safeUrl, videoEmbed, type Block, type ImageSrc } from "@/lib/training";
 
 export type UrlMap = Record<string, string>;
 
@@ -47,6 +47,7 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
     }
     case "video": {
       const embed = videoEmbed(b.url, b.start);
+      const drive = driveFile(b.url);
       if (!embed) return b.url ? <p className="mt-4"><a href={b.url} target="_blank" rel="noopener noreferrer">Watch the video ↗</a></p> : null;
       return (
         <figure className="mt-5">
@@ -55,6 +56,11 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
               allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin" />
           </div>
+          {drive && (
+            <p className="mt-2 text-right text-xs text-[color:var(--p-text-muted)]">
+              Not playing? <a href={drive.open} target="_blank" rel="noopener noreferrer">Open in Google Drive ↗</a> with the Google account you use for the team drive.
+            </p>
+          )}
           {b.caption && <figcaption className="mt-2 text-center text-sm text-[color:var(--p-text-muted)]">{b.caption}</figcaption>}
         </figure>
       );

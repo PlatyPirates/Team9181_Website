@@ -8,7 +8,7 @@ import Player from "../../m/[slug]/Player";
 import RichEditor from "./RichEditor";
 import { CheckEditor, EmbedEditor, QuizEditor, TaskEditor } from "./QuestionEditors";
 import {
-  BLOCK_TYPES, BLOCK_WIDTHS, CALLOUT_TONES, FULL_ONLY, CODE_LANGS, LEVELS, areaLabel, fmtSize, newBlock, newId, videoEmbed,
+  BLOCK_TYPES, BLOCK_WIDTHS, CALLOUT_TONES, FULL_ONLY, CODE_LANGS, LEVELS, areaLabel, driveFile, fmtSize, newBlock, newId, videoEmbed,
   type Block, type BlockType, type Draft, type ImageSrc, type Meta, type Section,
 } from "@/lib/training";
 import { cleanDraft } from "@/lib/training";
@@ -205,20 +205,21 @@ function BlockEditor({ b, set, urls, upload, readOnly, modules, addUrl }: {
       );
     case "video": {
       const embed = b.url ? videoEmbed(b.url, b.start) : null;
+      const drive = b.url ? driveFile(b.url) : null;
       return (
         <div className="grid gap-2">
           <div className="grid gap-2 sm:grid-cols-[1fr_120px]">
-            <input value={b.url} readOnly={readOnly} onChange={(e) => set({ url: e.target.value } as Partial<Block>)} placeholder="YouTube or Vimeo link" className={field} />
-            <input defaultValue={fmtStart(b.start)} readOnly={readOnly} onBlur={(e) => set({ start: parseStart(e.target.value) } as Partial<Block>)} placeholder="Start at 1:30" className={field} aria-label="Start time" />
+            <input value={b.url} readOnly={readOnly} onChange={(e) => set({ url: e.target.value } as Partial<Block>)} placeholder="YouTube, Vimeo or Google Drive link" className={field} />
+            <input defaultValue={fmtStart(b.start)} readOnly={readOnly} disabled={!!drive} title={drive ? "Google Drive videos always start at the beginning" : undefined} onBlur={(e) => set({ start: parseStart(e.target.value) } as Partial<Block>)} placeholder="Start at 1:30" className={field} aria-label="Start time" />
           </div>
-          {b.url && !embed && <p className="text-xs text-[color:var(--p-error-text)]">That doesn&apos;t look like a YouTube or Vimeo link. Learners will get a plain link instead.</p>}
+          {b.url && !embed && <p className="text-xs text-[color:var(--p-error-text)]">That doesn&apos;t look like a link to one YouTube, Vimeo or Google Drive video. Learners will get a plain link instead.</p>}
           {embed && (
             <div className="relative aspect-video max-w-md overflow-hidden rounded bg-black">
               <iframe src={embed} title="Video preview" className="absolute inset-0 size-full" loading="lazy" allowFullScreen />
             </div>
           )}
           <input value={b.caption} readOnly={readOnly} onChange={(e) => set({ caption: e.target.value } as Partial<Block>)} placeholder="Caption (optional)" className={field} />
-          <p className="text-xs text-[color:var(--p-text-faint)]">Tip: upload team videos to YouTube as Unlisted, then paste the link.</p>
+          <p className="text-xs text-[color:var(--p-text-faint)]">Tip: in Google Drive, right-click the video → Share → Copy link, then paste it here. Keep it in the Team 9181 shared drive so everyone can watch. Moving or renaming it later is fine. Unlisted YouTube links work too.</p>
         </div>
       );
     }

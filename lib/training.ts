@@ -134,7 +134,7 @@ export const BLOCK_TYPES: { type: BlockType; label: string; hint: string }[] = [
   { type: "heading", label: "Heading", hint: "A title inside the section" },
   { type: "callout", label: "Callout", hint: "Tip, note, warning or safety box" },
   { type: "image", label: "Image", hint: "Upload or link a picture" },
-  { type: "video", label: "Video", hint: "YouTube or Vimeo" },
+  { type: "video", label: "Video", hint: "YouTube, Vimeo or Google Drive" },
   { type: "code", label: "Code", hint: "Highlighted code with a copy button" },
   { type: "file", label: "File", hint: "PDF, CAD, slides to download" },
   { type: "link", label: "Link", hint: "A resource on another site" },
@@ -277,7 +277,26 @@ export function safeUrl(u: unknown): string | null {
   }
 }
 
-/** YouTube / Vimeo link → privacy-friendly embed URL, or null. */
+/**
+ * A link to one Google Drive file → its embed and "open" URLs, or null (folders, Docs, other sites).
+ * Uses only the file's ID, so renaming or moving the file in Drive never breaks a lesson.
+ * Drive decides who can watch: the viewer must be signed in to a Google account with access.
+ */
+export function driveFile(url: string): { embed: string; open: string } | null {
+  const u = safeUrl(url);
+  if (!u) return null;
+  const p = new URL(u);
+  if (p.hostname !== "drive.google.com") return null;
+  const id = p.pathname.match(/^\/(?:a\/[^/]+\/)?file\/(?:u\/\d+\/)?d\/([\w-]+)/)?.[1]
+    ?? (/^\/(?:u\/\d+\/)?(?:open|uc)$/.test(p.pathname) ? p.searchParams.get("id") : null);
+  if (!id || !/^[\w-]{20,100}$/.test(id)) return null;
+  // Some older files also need the resource key from their share link.
+  const rk = p.searchParams.get("resourcekey");
+  const q = rk && /^[\w-]{1,100}$/.test(rk) ? `?resourcekey=${rk}` : "";
+  return { embed: `https://drive.google.com/file/d/${id}/preview${q}`, open: `https://drive.google.com/file/d/${id}/view${q}` };
+}
+
+/** YouTube / Vimeo / Google Drive link → embed URL, or null. The start time is ignored for Drive. */
 export function videoEmbed(url: string, start?: number | null): string | null {
   const u = safeUrl(url);
   if (!u) return null;
@@ -300,7 +319,7 @@ export function videoEmbed(url: string, start?: number | null): string | null {
     const m = p.pathname.match(/(\d{5,})/);
     if (m) return `https://player.vimeo.com/video/${m[1]}${start ? `#t=${Math.floor(start)}s` : ""}`;
   }
-  return null;
+  return driveFile(u)?.embed ?? null;
 }
 
 export function fmtMinutes(seconds: number): string {
