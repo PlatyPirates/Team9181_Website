@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
 import { atLabel, whenLabel } from "@/lib/events";
+import { syncDueDocs } from "@/lib/events-prep";
 
 // Team Events alerts by email (Resend) and phone push (ntfy), from the same
 // notification_prefs row as the other apps. Members switch them off with
@@ -102,7 +103,7 @@ export async function runEventJobs(): Promise<Record<string, number>> {
   const { data: s } = await admin.from("evt_settings").select("*").maybeSingle();
   const shortDays = Number(s?.short_shift_days ?? 3);
   const wrapDays = Number(s?.wrapup_reminder_days ?? 2);
-  const out = { day: 0, soon: 0, wrapups: 0, short: 0, orders: 0 };
+  const out = { day: 0, soon: 0, wrapups: 0, short: 0, orders: 0, prep_shared: 0 };
 
   // Upcoming events (next 26 hours) for reminders.
   const { data: soonEvents } = await admin.from("evt_events").select("id, title, location, starts_at, ends_at, all_day")
@@ -169,5 +170,8 @@ export async function runEventJobs(): Promise<Record<string, number>> {
     });
     out.orders++;
   }
+
+  // Prep docs whose audience changed: update who has them in Drive.
+  out.prep_shared = await syncDueDocs().catch(() => 0);
   return out;
 }

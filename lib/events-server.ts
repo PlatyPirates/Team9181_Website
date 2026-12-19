@@ -5,7 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember, type Member } from "@/lib/auth";
 import {
-  CLAIM_COLS, ORDER_COLS, type EvtClaim, type EvtList, type EvtOrder, type EvtSlot,
+  CLAIM_COLS, DOC_COLS, ORDER_COLS, type EvtClaim, type EvtDoc, type EvtList, type EvtOrder, type EvtSlot,
   EVENT_COLS, SIGNUP_COLS, type Checkin, type EvtContext, type EvtEvent, type EvtPerm, type EvtType, type Media, type Role, type Shift, type Signup,
 } from "@/lib/events";
 
@@ -75,6 +75,8 @@ export interface EventBundle {
   claims: EvtClaim[];
   /** Orders the viewer can see: their own, and every order on slots they run. */
   orders: EvtOrder[];
+  docs: EvtDoc[];
+  docPeople: Record<string, string[]>;
 }
 
 /** Everything on one event page, read with the viewer's own rights (RLS). Null when they can't see it. */
@@ -84,7 +86,7 @@ export async function loadEvent(id: string, me: Member): Promise<EventBundle | n
   const { data: ev } = await sb.from("evt_events").select(EVENT_COLS).eq("id", id).maybeSingle();
   if (!ev) return null;
   const event = ev as unknown as EvtEvent;
-  const [types, sh, ro, su, org, ch, md, mg, li, sl, cl, od] = await Promise.all([
+  const [types, sh, ro, su, org, ch, md, mg, li, sl, cl, od, dc] = await Promise.all([
     getTypes(sb),
     sb.from("evt_shifts").select("*").eq("event_id", id).order("starts_at").order("sort"),
     sb.from("evt_roles").select("*").eq("event_id", id).order("sort"),
@@ -97,7 +99,13 @@ export async function loadEvent(id: string, me: Member): Promise<EventBundle | n
     sb.from("evt_slots").select("*").eq("event_id", id).order("sort"),
     sb.from("evt_claims").select(CLAIM_COLS).eq("event_id", id).order("created_at"),
     sb.from("evt_orders").select(ORDER_COLS).eq("event_id", id).order("created_at"),
+    sb.from("evt_docs").select(DOC_COLS).eq("event_id", id).order("sort").order("created_at"),
   ]);
+  const docs = (dc.data ?? []) as EvtDoc[];
+  const pick = docs.filter((d) => d.audience === "select").map((d) => d.id);
+  const { data: dp } = pick.length ? await sb.from("evt_doc_people").select("doc_id, member_id").in("doc_id", pick) : { data: [] };
+  const docPeople: Record<string, string[]> = {};
+  for (const r of dp ?? []) (docPeople[r.doc_id as string] ??= []).push(r.member_id as string);
   const claims = (cl.data ?? []) as EvtClaim[];
   const orders = (od.data ?? []) as EvtOrder[];
   const signups = (su.data ?? []) as Signup[];
@@ -122,6 +130,8 @@ export async function loadEvent(id: string, me: Member): Promise<EventBundle | n
     slots: (sl.data ?? []) as EvtSlot[],
     claims,
     orders,
+    docs,
+    docPeople,
   };
 }
 

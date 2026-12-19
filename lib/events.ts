@@ -221,3 +221,28 @@ export function ordersOpen(s: Pick<EvtSlot, "take_orders" | "orders_open_at" | "
 /** Is a sign-up list taking sign-ups right now? */
 export const listOpen = (l: Pick<EvtList, "opens_at" | "closes_at">, now: number) =>
   (!l.opens_at || Date.parse(l.opens_at) <= now) && (!l.closes_at || Date.parse(l.closes_at) > now);
+
+// ---------------------------------------------------------------------------
+// Prep docs (SirFelix 2026-12-19)
+// ---------------------------------------------------------------------------
+export type DocKind = "doc" | "sheet" | "slides" | "folder" | "file" | "link";
+export type DocAudience = "team" | "going" | "select" | "mentors" | "leads";
+export interface EvtDoc {
+  id: string; event_id: string; name: string; kind: DocKind; template: string | null; drive_file_id: string | null; url: string;
+  about: string | null; audience: DocAudience; include_parents: boolean; others_edit: boolean; copied_from: string | null; sort: number;
+  created_by: string | null; created_at: string; updated_at: string;
+  share_errors: { email: string; name?: string; error: string }[]; synced_at: string | null; needs_sync: boolean;
+}
+export const DOC_COLS = "id, event_id, name, kind, template, drive_file_id, url, about, audience, include_parents, others_edit, copied_from, sort, created_by, created_at, updated_at, share_errors, synced_at, needs_sync";
+export const AUDIENCE_LABEL: Record<DocAudience, string> = {
+  team: "Everyone who can see the event",
+  going: "People signed up",
+  select: "People I pick",
+  mentors: "Mentors",
+  leads: "Leads only",
+};
+export const DOC_ICON: Record<DocKind, string> = { doc: "📄", sheet: "📊", slides: "📽️", folder: "📁", file: "📎", link: "🔗" };
+export interface LibraryDoc {
+  id: string; event_id: string; event_title: string; event_starts: string; type_key: string;
+  name: string; kind: DocKind; url: string; drive_file_id: string | null; about: string | null; same_type: boolean;
+}

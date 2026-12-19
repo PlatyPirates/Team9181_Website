@@ -251,3 +251,118 @@ export async function thumbnail(id: string): Promise<{ body: ArrayBuffer; type: 
   if (!r.ok) return null;
   return { body: await r.arrayBuffer(), type: r.headers.get("content-type") ?? "image/jpeg" };
 }
+
+// ---------------------------------------------------------------------------
+// Prep docs (SirFelix 2026-12-19): Google Docs, Sheets, Slides and folders in a
+// "Prep" folder inside the event's folder, shared with exactly the people the
+// portal lets see them.
+// ---------------------------------------------------------------------------
+export const GOOGLE_MIME = {
+  doc: "application/vnd.google-apps.document",
+  sheet: "application/vnd.google-apps.spreadsheet",
+  slides: "application/vnd.google-apps.presentation",
+  folder: FOLDER,
+} as const;
+
+export function kindOfMime(mime: string): "doc" | "sheet" | "slides" | "folder" | "file" {
+  const hit = (Object.entries(GOOGLE_MIME) as [keyof typeof GOOGLE_MIME, string][]).find(([, m]) => m === mime);
+  return hit ? hit[0] : "file";
+}
+
+/** The event's Prep folder (made on first use). */
+export async function prepFolder(ev: Parameters<typeof eventFolder>[0]): Promise<string> {
+  const folder = await eventFolder(ev);
+  const token = await driveToken();
+  return findOrMakeFolder(token, "Prep", folder);
+}
+
+/**
+ * A new Google file in the folder. Docs start from HTML and Sheets from CSV
+ * (Drive converts them); Slides and folders start empty.
+ */
+export async function createGoogleFile(parent: string, name: string, kind: keyof typeof GOOGLE_MIME, content?: string): Promise<DriveFile> {
+  const token = await driveToken();
+  const meta = { name: clean(name) || "Untitled", mimeType: GOOGLE_MIME[kind], parents: [parent] };
+  if (!content || kind === "folder" || kind === "slides") {
+    return drive<DriveFile>(token, "POST", "/files?fields=id,name,mimeType,webViewLink", meta);
+  }
+  const boundary = `prep${Math.random().toString(36).slice(2)}`;
+  const type = kind === "doc" ? "text/html" : "text/csv";
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`
+    + `--${boundary}\r\nContent-Type: ${type}; charset=UTF-8\r\n\r\n${content}\r\n--${boundary}--`;
+  const r = await fetch(`${UPLOAD}?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` },
+    body,
+    cache: "no-store",
+  });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
+    throw new GoogleError(j.error?.message || `Drive error ${r.status}`, r.status);
+  }
+  return (await r.json()) as DriveFile;
+}
+
+/** Copy a file into a folder (folders can't be copied by Drive; those get a new empty folder). */
+export async function copyInto(id: string, parent: string, name: string): Promise<DriveFile> {
+  const token = await driveToken();
+  const src = await drive<DriveFile>(token, "GET", `/files/${encodeURIComponent(id)}?fields=id,mimeType,trashed`);
+  if (src.mimeType === FOLDER) return drive<DriveFile>(token, "POST", "/files?fields=id,name,mimeType,webViewLink", { name: clean(name), mimeType: FOLDER, parents: [parent] });
+  return drive<DriveFile>(token, "POST", `/files/${encodeURIComponent(id)}/copy?fields=id,name,mimeType,webViewLink`, { name: clean(name), parents: [parent] });
+}
+
+export async function renameFile(id: string, name: string): Promise<void> {
+  const token = await driveToken();
+  await drive(token, "PATCH", `/files/${encodeURIComponent(id)}`, { name: clean(name) });
+}
+
+/** The file id in a Drive / Docs / Sheets / Slides link, or null. */
+export function driveIdFromUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!/(^|\.)google\.com$/.test(u.hostname)) return null;
+    const m = u.pathname.match(/\/(?:d|folders)\/([A-Za-z0-9_-]{10,})/);
+    return m?.[1] ?? u.searchParams.get("id");
+  } catch {
+    return null;
+  }
+}
+
+export type Grants = Record<string, { p: string; r: "reader" | "writer" }>;
+
+/**
+ * Make the app's grants on a file match `want` (email → role). Only grants the
+ * app made (in `have`) are ever changed or removed. Google sends no email.
+ * Returns the new grants and the emails that failed (with Google's reason).
+ */
+export async function syncGrants(fileId: string, want: Map<string, "reader" | "writer">, have: Grants): Promise<{ grants: Grants; failed: { email: string; error: string }[] }> {
+  const token = await driveToken();
+  const grants: Grants = { ...have };
+  const failed: { email: string; error: string }[] = [];
+  const f = encodeURIComponent(fileId);
+  for (const [email, g] of Object.entries(have)) {
+    if (want.has(email)) continue;
+    try {
+      await drive(token, "DELETE", `/files/${f}/permissions/${encodeURIComponent(g.p)}`);
+    } catch (e) {
+      if (!(e instanceof GoogleError && e.status === 404)) { failed.push({ email, error: e instanceof Error ? e.message : String(e) }); continue; }
+    }
+    delete grants[email];
+  }
+  for (const [email, role] of want) {
+    const g = grants[email];
+    if (g?.r === role) continue;
+    try {
+      if (g) {
+        await drive(token, "PATCH", `/files/${f}/permissions/${encodeURIComponent(g.p)}`, { role });
+        grants[email] = { p: g.p, r: role };
+      } else {
+        const p = await drive<{ id: string }>(token, "POST", `/files/${f}/permissions?sendNotificationEmail=false&fields=id`, { type: "user", role, emailAddress: email });
+        grants[email] = { p: p.id, r: role };
+      }
+    } catch (e) {
+      failed.push({ email, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { grants, failed };
+}

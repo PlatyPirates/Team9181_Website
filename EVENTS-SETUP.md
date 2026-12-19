@@ -64,3 +64,18 @@ Run `supabase/migrations/0052_team_event_lists.sql` after 0050 (safe to run twic
 - A list marked for guests shows on the event's **guest link** (`/e/<token>`, made on the Edit page). People without a
   portal account sign up by typing their name; they can change only what they added from the same browser.
   "New link" stops the old one working. The link only works while the event is open for sign-up.
+
+## 6. Prep docs (migration 0053)
+
+Run `supabase/migrations/0053_team_event_prep.sql` after 0050 (safe to run twice). Google Drive must be connected (section 2).
+
+- Organizers add prep docs in the **Prep docs** box on the event page: a new Brainstorm, Research, Timeline, Budget,
+  Slides, Media folder or blank Doc/Sheet (made in a `Prep` folder inside the event's Drive folder), a link to a file
+  they already have, or a **copy** of a doc from a past event (same event type listed first).
+- Each doc has **who can see it**: everyone who can see the event, people signed up, people the organizer picks,
+  mentors (optionally with parents), or Leads only. Organizers and Leads always see every doc.
+- The app shares the Drive file with exactly those people (view only, or edit if "They can edit it too" is on;
+  organizers always edit). It uses the Google email from the person's Calendar connection if they have one, otherwise
+  their portal login email. Google sends no email. People whose email has no Google account show up as a warning on the
+  doc. Changes in sign-ups and organizers are shared on the next background run.
+- The app only removes access it gave. Members of the Team 9181 Shared drive can open everything in it no matter what.
