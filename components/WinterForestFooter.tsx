@@ -2,7 +2,7 @@ import DeerParade from "./DeerParade";
 
 // Ground-level winter scene fixed along the bottom of the portal: pine
 // silhouettes in both corners, a cabin with chimney smoke and a snowman on the
-// left, and random deer (one, a few or a herd) that wander through the open middle. The middle
+// left, and deer crossing the open middle (components/DeerParade.tsx). The middle
 // stays clear so bottom buttons and pagination stay visible. Never catches clicks.
 
 /** Three-tier pine silhouette, base centered at (x, 96). */

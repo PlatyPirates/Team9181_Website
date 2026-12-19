@@ -566,24 +566,6 @@
 }
 .festive-sleigh { animation: festive-sleigh 48s linear infinite; animation-delay: 4s; transform: translate(-340px, 26vh); }
 
-/* Deer (components/DeerParade.tsx): legs swing while moving and stand still while grazing. */
-@keyframes deer-leg-walk { 0%, 100% { transform: rotate(22deg); } 50% { transform: rotate(-22deg); } }
-@keyframes deer-leg-gallop { 0%, 100% { transform: rotate(34deg); } 50% { transform: rotate(-30deg); } }
-@keyframes deer-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.8px); } }
-@keyframes deer-bound { 0%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-4px) rotate(-4deg); } 60% { transform: translateY(-2px) rotate(3deg); } }
-@keyframes deer-look { 0%, 62%, 100% { transform: rotate(68deg); } 72%, 88% { transform: rotate(0deg); } }
-.deer-leg, .deer-body, .deer-head { transform-box: view-box; }
-.deer-body { transform-origin: 32px 40px; }
-.deer-walk .deer-leg { animation: deer-leg-walk 0.52s ease-in-out infinite; }
-.deer-walk .deer-body { animation: deer-bob 0.26s ease-in-out infinite; }
-.deer-gallop .deer-leg { animation: deer-leg-gallop 0.42s ease-in-out infinite; }
-.deer-gallop .deer-body { animation: deer-bound 0.42s ease-in-out infinite; }
-.deer-gallop .deer-head { transform: rotate(-8deg); }
-.deer-head { transition: transform 0.8s ease-in-out; }
-/* Grazing: stand still, heads down, each deer looks up now and then. */
-.deer-grazing .deer-leg, .deer-grazing .deer-body { animation: none; }
-.deer-grazing .deer-head { transform: rotate(68deg); animation-name: deer-look; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
-
 @keyframes festive-smoke {
   0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
   15% { opacity: 0.45; }
