@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { nearestSnowStop, SNOW_STOPS, useFestive } from "./FestiveContext";
 
 /** Snowflake button beside the Christmas button: a stepped slider for how much snow falls (and how fast the home tiles pile up). */
-export default function SnowAmount() {
+export default function SnowAmount({
+  hint = "More snow also piles up faster on your home page tiles.",
+}: {
+  hint?: string | null;
+}) {
   const { snow, setSnow } = useFestive();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -60,7 +64,7 @@ export default function SnowAmount() {
             aria-valuetext={`${label}, ${snow} flakes`}
             className="mt-2 w-full accent-[color:var(--p-accent)]"
           />
-          <p className="mt-1 text-xs text-[color:var(--p-text-muted)]">More snow also piles up faster on your home page tiles.</p>
+          {hint && <p className="mt-1 text-xs text-[color:var(--p-text-muted)]">{hint}</p>}
         </div>
       )}
     </div>

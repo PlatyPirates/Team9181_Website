@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SponsorGrid from "@/components/SponsorGrid";
+import HeroMascot from "@/components/HeroMascot";
 import { ButtonLink, Card, Eyebrow, Grid, InfoCard, Role, RopeDivider, Section, SectionHead, WaxSeal, Wrap, heroTagline } from "@/components/ui";
-import { asset } from "@/lib/asset";
 import { getPublicTeamStats } from "@/lib/team-stats-public";
 
 export const metadata: Metadata = {
@@ -42,13 +42,8 @@ export default async function HomePage() {
             </div>
           </div>
           <div className="max-[860px]:order-first max-[860px]:mx-auto max-[860px]:max-w-[260px]">
-            <img
-              src={asset("/platypus_9181.svg")}
-              alt="PlatyPirates mascot: a platypus in a pirate hat with the team number 9181"
-              width={1260}
-              height={1112}
-              className="mx-auto block h-auto w-full max-w-[340px] drop-shadow-card"
-            />
+            {/* Wears a Santa hat and has a present while the Christmas decorations are on. */}
+            <HeroMascot />
           </div>
         </Wrap>
       </section>

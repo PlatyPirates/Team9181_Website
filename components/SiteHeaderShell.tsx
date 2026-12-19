@@ -7,6 +7,9 @@ import { asset } from "@/lib/asset";
 import { Wrap } from "@/components/ui";
 import SiteThemeToggle from "@/components/SiteThemeToggle";
 import { NAV_LINKS, type NavLink } from "@/lib/site-nav";
+import { SiteSeasonControls, useSiteSeason } from "@/components/SiteFestive";
+import SantaHat from "@/components/SantaHat";
+import FestiveGarland from "@/components/FestiveGarland";
 
 const isCurrent = (pathname: string, href: string) =>
   (pathname.replace(/\/$/, "") || "/") === (href.replace(/\/$/, "") || "/");
@@ -25,6 +28,7 @@ export default function SiteHeaderShell({ account }: { account: ReactNode }) {
   // some touchscreen laptops don't, even with a mouse plugged in.
   const [hovered, setHovered] = useState<string | null>(null);
   const pathname = usePathname();
+  const { on: festive } = useSiteSeason();
 
   return (
     <header className="theme-fixed sticky top-0 z-50 border-b-4 border-gold bg-maroon-deep">
@@ -35,7 +39,10 @@ export default function SiteHeaderShell({ account }: { account: ReactNode }) {
       <div aria-hidden />
       <Wrap className="flex w-full flex-wrap items-center justify-between gap-4 py-3">
         <Link href="/" className="flex items-center gap-3 text-cream no-underline hover:text-cream">
-          <img src={asset("/platypus_9181.svg")} alt="" className="block size-[35px]" />
+          <span className="relative block shrink-0">
+            <img src={asset("/platypus_9181.svg")} alt="" className="block size-[35px]" />
+            {festive && <SantaHat />}
+          </span>
           <span className="flex flex-col leading-[1.1]">
             <strong className="font-display text-[1.25rem] font-extrabold text-cream">PlatyPirates</strong>
             <span className="font-mono text-[0.72rem] tracking-[0.12em] text-gold-light">FRC TEAM No. 9181</span>
@@ -133,17 +140,20 @@ export default function SiteHeaderShell({ account }: { account: ReactNode }) {
           </div>
 
           <div className="ml-auto flex items-center gap-2 max-[780px]:ml-0 max-[780px]:mt-2">
-            <span className="hidden max-[780px]:inline-flex">
+            <span className="hidden items-center gap-2 max-[780px]:inline-flex">
+              <SiteSeasonControls />
               <SiteThemeToggle />
             </span>
             {account}
           </div>
         </nav>
       </Wrap>
-      <div className="flex items-center justify-end pr-4 sm:pr-6 max-[780px]:hidden">
+      <div className="flex items-center justify-end gap-2 pr-4 sm:pr-6 max-[780px]:hidden">
+        <SiteSeasonControls />
         <SiteThemeToggle />
       </div>
       </div>
+      {festive && <FestiveGarland />}
     </header>
   );
 }

@@ -28,6 +28,7 @@ export async function saveSeasonForm(formData: FormData): Promise<void> {
   const { error } = await sb.from("portal_seasons").upsert({
     key: season.key,
     enabled: formData.get("enabled") === "on",
+    public_enabled: formData.get("public_enabled") === "on", // migration 0054
     // Store null when it matches the code default, so a later change in code still applies.
     start_md: start === season.start ? null : start,
     end_md: end === season.end ? null : end,
@@ -36,5 +37,6 @@ export async function saveSeasonForm(formData: FormData): Promise<void> {
   });
   updateTag(SEASONS_TAG);
   revalidatePath("/portal", "layout");
+  revalidatePath("/", "layout"); // the public website shows it too when switched on there
   redirect(`${PATH}?key=${season.key}&${error ? `error=${encodeURIComponent(error.message)}` : "done=saved"}`);
 }

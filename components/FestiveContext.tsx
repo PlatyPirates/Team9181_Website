@@ -42,8 +42,9 @@ export function nearestSnowStop(flakes: number) {
   return best;
 }
 
-type Festive = { on: boolean; snow: number; setSnow: (flakes: number) => void };
-const FestiveCtx = createContext<Festive>({ on: false, snow: DEFAULT_SNOW, setSnow: () => {} });
+export type Festive = { on: boolean; snow: number; setSnow: (flakes: number) => void };
+/** Exported so the public website (components/SiteFestive.tsx) can supply its own values. */
+export const FestiveCtx = createContext<Festive>({ on: false, snow: DEFAULT_SNOW, setSnow: () => {} });
 
 export function FestiveProvider({ on, initialSnow, children }: { on: boolean; initialSnow: number; children: ReactNode }) {
   const [snow, setSnowState] = useState(initialSnow);
