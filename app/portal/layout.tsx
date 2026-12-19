@@ -12,7 +12,7 @@ import { SIDEBAR_COOKIE } from "@/lib/portal-sidebar";
 import { profileGateBlocks } from "@/lib/profile-server";
 import { siteIsLean } from "@/lib/cpu-meter";
 import PresenceTracker from "@/components/presence/PresenceTracker";
-import { FestiveProvider } from "@/components/FestiveContext";
+import { DEFAULT_SNOW, FestiveProvider, MAX_SNOW, SNOW_COOKIE } from "@/components/FestiveContext";
 import FestiveThemeOverlay from "@/components/FestiveThemeOverlay";
 
 // Portal reads cookies + DB on every render; skip the Next 16
@@ -46,22 +46,24 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const season = available && { key: available.key, label: available.label, icon: available.icon, on: seasonOn };
   // Christmas decorations: mounted here so they keep running between apps.
   const festive = seasonOn && available.decor === "winter";
+  const snowRaw = Number((await cookies()).get(SNOW_COOKIE)?.value);
+  const snow = Number.isFinite(snowRaw) && snowRaw >= 0 && snowRaw <= MAX_SNOW ? snowRaw : DEFAULT_SNOW;
   return (
     <div data-portal-theme={theme} data-portal-season={seasonOn ? available.key : undefined} className={`${SHELL}${festive ? " isolate" : ""}`}>
       {seasonOn && <style dangerouslySetInnerHTML={{ __html: seasonCss(available) }} />}
-      <PortalHeader member={member} theme={theme} season={season} festive={festive} />
-      {festive && <FestiveThemeOverlay theme={theme} />}
-      {member.status === "active" && (
-        <PresenceTracker id={member.id} name={member.full_name || member.username} role={member.role} />
-      )}
-      {lean && (
-        <p role="status" className="border-b border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] px-4 py-1.5 text-center text-xs text-[color:var(--p-text)]">
-          Low-power mode until midnight: the website reached today&apos;s server-time budget, so Training autosave, time tracking and
-          background reminders are paused. Everything else works as usual.
-        </p>
-      )}
-      {/* With decorations on, leave room for the garland at the top and the forest at the bottom. */}
-      <FestiveProvider on={festive}>
+      <FestiveProvider on={festive} initialSnow={snow}>
+        <PortalHeader member={member} theme={theme} season={season} festive={festive} />
+        {festive && <FestiveThemeOverlay theme={theme} />}
+        {member.status === "active" && (
+          <PresenceTracker id={member.id} name={member.full_name || member.username} role={member.role} />
+        )}
+        {lean && (
+          <p role="status" className="border-b border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] px-4 py-1.5 text-center text-xs text-[color:var(--p-text)]">
+            Low-power mode until midnight: the website reached today&apos;s server-time budget, so Training autosave, time tracking and
+            background reminders are paused. Everything else works as usual.
+          </p>
+        )}
+        {/* With decorations on, leave room for the garland at the top and the forest at the bottom. */}
         <div className={`flex${festive ? " pt-16 pb-24" : ""}`}>
           {member.status === "active" && <PortalSidebar apps={apps} initial={sidebar} />}
           <div className="min-w-0 flex-1">

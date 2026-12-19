@@ -1,10 +1,16 @@
-/** Santa hat that sits tilted on the top-left corner of the portal logo (absolute, so the header keeps its height). */
-export default function SantaHat({ className = "" }: { className?: string }) {
+/**
+ * Santa hat that sits tilted on the mascot's head in the portal logo (absolute,
+ * so the header keeps its height). Offsets are from the logo's top-left corner:
+ * 36px logo → left 3px, top -11px; 32px phone logo → left 2.5px, top -10px.
+ */
+export default function SantaHat({ compact = false }: { compact?: boolean }) {
   return (
     <svg
       viewBox="0 0 48 40"
       aria-hidden="true"
-      className={`pointer-events-none absolute -left-2.5 -top-3.5 w-7 -rotate-[15deg] drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)] sm:w-8 ${className}`}
+      className={`pointer-events-none absolute -rotate-[15deg] drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)] ${
+        compact ? "left-[2.5px] top-[-10px] w-7" : "left-[4.5px] top-[-13px] w-8"
+      }`}
     >
       {/* cap */}
       <path d="M6 30C8 16 18 5 30 6c8 .6 12 6 13 14-3-4-7-6-10-5 2 4 2 9 1 15z" fill="#dc2626" />

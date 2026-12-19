@@ -540,6 +540,14 @@
    Christmas decorations (components/FestiveThemeOverlay.tsx, FestiveGarland,
    CardSnowCap). Pure CSS keyframes; everything stops for reduced motion.
    ========================================================================== */
+/* Falling snow (components/SnowOverlay.tsx): transform-only, so it keeps running while the page is busy. */
+@keyframes festive-fall { from { transform: translateY(-12px); } to { transform: translateY(calc(100vh + 12px)); } }
+@keyframes festive-drift { from { transform: translateX(calc(var(--sway) * -0.5)); } to { transform: translateX(calc(var(--sway) * 0.5)); } }
+.festive-flake { animation: festive-fall linear infinite; will-change: transform; }
+.festive-flake-sway { animation: festive-drift ease-in-out infinite alternate; }
+@keyframes festive-sheet { from { transform: translateY(0); } to { transform: translateY(var(--tile)); } }
+.festive-sheet { animation: festive-sheet linear infinite; will-change: transform; background-repeat: repeat; }
+
 @keyframes festive-twinkle { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.65; } }
 .festive-star { animation: festive-twinkle 4s ease-in-out infinite; }
 
