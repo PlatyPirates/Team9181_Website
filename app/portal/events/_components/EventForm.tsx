@@ -16,7 +16,8 @@ export function EventForm({ mode, types, subteams, event }: {
   const c = wallParts(event?.closes_at);
   const [allDay, setAllDay] = useState(!!event?.all_day);
   const [scope, setScope] = useState<string>(event?.signup_scope ?? "everyone");
-  const [type, setType] = useState(event?.type_key ?? types.find((t) => !t.archived)?.key ?? "");
+  // No type picked up front on a new event, so nobody keeps the first one by accident.
+  const [type, setType] = useState(event?.type_key ?? "");
   const t = types.find((x) => x.key === type);
   useEffect(() => {
     if (state.ok && state.id) router.push(`/portal/events/${state.id}`);
@@ -28,18 +29,28 @@ export function EventForm({ mode, types, subteams, event }: {
       <input type="hidden" name="mode" value={mode} />
       {state.error && <p className={errorBox} role="alert">{state.error}</p>}
 
-      <fieldset>
-        <legend className="mb-2 text-sm font-semibold text-[color:var(--p-text)]">Type</legend>
-        <div className="flex flex-wrap gap-2">
-          {types.filter((x) => !x.archived || x.key === event?.type_key).map((x) => (
-            <label key={x.key} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm ${type === x.key ? "font-semibold" : "border-[color:var(--p-border)] text-[color:var(--p-text)]"}`}
-              style={type === x.key ? { borderColor: x.color, background: `${x.color}1f`, color: x.color } : undefined}>
-              <input type="radio" name="type" value={x.key} checked={type === x.key} onChange={() => setType(x.key)} className="sr-only" />
-              {x.name}
-            </label>
-          ))}
+      <fieldset className="rounded-xl border-2 border-[color:var(--p-border-strong)] p-4">
+        <legend className="px-1 font-display text-xl font-bold text-[color:var(--p-text)]">What kind of event is it?</legend>
+        <p className={`mb-3 text-sm ${muted}`}>This decides which hours people get for it. Pick one.</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {types.filter((x) => !x.archived || x.key === event?.type_key).map((x) => {
+            const on = type === x.key;
+            return (
+              <label key={x.key}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 transition-colors focus-within:ring-2 focus-within:ring-[color:var(--p-accent)] ${on ? "" : "border-[color:var(--p-border)] hover:border-[color:var(--p-border-strong)]"}`}
+                style={on ? { borderColor: x.color, background: `${x.color}24` } : undefined}>
+                <input type="radio" name="type" value={x.key} checked={on} required onChange={() => setType(x.key)} className="mt-1 size-5 shrink-0" style={{ accentColor: x.color }} />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 text-lg font-bold text-[color:var(--p-text)]">
+                    <span className="size-3 shrink-0 rounded-full" style={{ background: x.color }} />{x.name}
+                  </span>
+                  <span className={`block text-xs ${muted}`}>{x.hour_type ? `Counts as ${x.hour_type} hours` : "No hours"}</span>
+                </span>
+              </label>
+            );
+          })}
         </div>
-        {t && <p className={`mt-1 text-xs ${muted}`}>{t.hour_type ? `Check-ins count as ${t.hour_type} hours in Attendance / Hours.` : "Doesn't count toward hours."}</p>}
+        {!type && <p className="mt-2 text-sm font-semibold text-[color:var(--p-error-text)]">Pick the type before you save.</p>}
       </fieldset>
 
       <Field label="Title"><input name="title" required maxLength={200} defaultValue={event?.title} className={inputCls} placeholder="Food bank packing night" /></Field>

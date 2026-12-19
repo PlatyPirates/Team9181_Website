@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
-import { whenLabel } from "@/lib/events";
+import { atLabel, whenLabel } from "@/lib/events";
 
 // Team Events alerts by email (Resend) and phone push (ntfy), from the same
 // notification_prefs row as the other apps. Members switch them off with
@@ -102,7 +102,7 @@ export async function runEventJobs(): Promise<Record<string, number>> {
   const { data: s } = await admin.from("evt_settings").select("*").maybeSingle();
   const shortDays = Number(s?.short_shift_days ?? 3);
   const wrapDays = Number(s?.wrapup_reminder_days ?? 2);
-  const out = { day: 0, soon: 0, wrapups: 0, short: 0 };
+  const out = { day: 0, soon: 0, wrapups: 0, short: 0, orders: 0 };
 
   // Upcoming events (next 26 hours) for reminders.
   const { data: soonEvents } = await admin.from("evt_events").select("id, title, location, starts_at, ends_at, all_day")
@@ -153,6 +153,21 @@ export async function runEventJobs(): Promise<Record<string, number>> {
       });
       out.short++;
     }
+  }
+  // Food orders that opened on schedule: tell everyone going (once per opening time).
+  const { data: opened } = await admin.from("evt_slots").select("id, event_id, label, orders_close_at")
+    .eq("take_orders", true).is("orders_notified_at", null).lte("orders_open_at", iso(now)).limit(50);
+  for (const sl of opened ?? []) {
+    await admin.from("evt_slots").update({ orders_notified_at: iso(now) }).eq("id", sl.id);
+    if (sl.orders_close_at && Date.parse(sl.orders_close_at as string) <= now) continue;
+    const { data: ev } = await admin.from("evt_events").select("id, title, status").eq("id", sl.event_id).maybeSingle();
+    if (!ev || !["open", "closed"].includes(ev.status as string)) continue;
+    await notifyEvt(await crewOf(ev.id as string), {
+      title: `Orders open: ${ev.title}`,
+      message: `Put in your order for "${sl.label}"${sl.orders_close_at ? ` by ${atLabel(sl.orders_close_at as string)}` : ""}.`,
+      path: `/portal/events/${ev.id}#lists`,
+    });
+    out.orders++;
   }
   return out;
 }

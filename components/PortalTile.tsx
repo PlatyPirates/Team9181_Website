@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PortalApp } from "@/lib/portal-apps";
 import PortalIcon from "./PortalIcon";
+import CardSnowCap from "./CardSnowCap";
 
 /** `badge`: number of things waiting on this person in the app (shown as a red count on the corner). */
 export default function PortalTile({ app, locked = false, note, noteTone, action, badge }: { app: PortalApp; locked?: boolean; note?: string | null; noteTone?: "ok"; action?: ReactNode; badge?: number }) {
@@ -38,11 +39,12 @@ export default function PortalTile({ app, locked = false, note, noteTone, action
     </Link>
   );
   const count = !locked && badge && badge > 0 ? badge : 0;
-  if ((!action || locked) && !count) return tile;
-  // The action (a button) and the badge sit over the tile but outside the link, so it stays valid HTML.
+  // The action (a button), the badge and the Christmas snow cap sit over the tile but
+  // outside the link, so it stays valid HTML. The snow cap shows only with decorations on.
   return (
     <div className="relative flex flex-col [&>a]:flex-1">
       {tile}
+      <CardSnowCap />
       {count > 0 && (
         <span className="pointer-events-none absolute -right-2 -top-2 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#dc2626] px-1.5 text-xs font-bold tabular-nums text-white shadow-md ring-2 ring-[color:var(--p-bg)] sm:h-7 sm:min-w-7 sm:text-sm"
           role="status" aria-label={`${count} waiting for you`}>

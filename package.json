@@ -32,6 +32,7 @@
     "qrcode-generator": "^2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-snowfall": "^2.4.0",
     "rrule": "^2.8.1"
   },
   "devDependencies": {

@@ -4,7 +4,10 @@ import { roleLabel, type Member } from "@/lib/auth";
 import type { PortalTheme } from "@/lib/portal-theme";
 import SignOutButton from "./SignOutButton";
 import PortalThemeToggle from "./PortalThemeToggle";
+import PortalSeasonToggle, { type SeasonButton } from "./PortalSeasonToggle";
 import PortalPublicSiteMenu from "./PortalPublicSiteMenu";
+import SantaHat from "./SantaHat";
+import FestiveGarland from "./FestiveGarland";
 
 // Outlined pill shared by Apps / Public site / Sign out. The text color carries
 // `!` so the site-wide dark-theme `a:hover` rule can't repaint it.
@@ -15,10 +18,13 @@ export const PORTAL_NAV_BUTTON =
 const MOBILE_BUTTON =
   "flex items-center justify-center rounded border border-[color:var(--p-accent-strong)] bg-transparent px-1 py-2 text-center font-mono text-[0.68rem] uppercase tracking-[0.08em] whitespace-nowrap text-[color:var(--p-accent)] no-underline hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)]! disabled:opacity-60";
 
-function Brand({ compact = false }: { compact?: boolean }) {
+function Brand({ compact = false, festive = false }: { compact?: boolean; festive?: boolean }) {
   return (
     <Link href="/portal" className="flex min-w-0 items-center gap-3 text-[color:var(--p-text)] no-underline hover:text-[color:var(--p-text)]!">
-      <img src={asset("/platypus_9181.svg")} alt="" className={`block shrink-0 ${compact ? "size-8" : "size-9"}`} />
+      <span className="relative block shrink-0">
+        <img src={asset("/platypus_9181.svg")} alt="" className={`block ${compact ? "size-8" : "size-9"}`} />
+        {festive && <SantaHat />}
+      </span>
       <span className="flex min-w-0 flex-col leading-tight">
         <strong className={`font-display font-extrabold ${compact ? "text-base" : "text-lg"}`}>PlatyPirates</strong>
         <span className={`truncate font-mono tracking-[0.14em] text-[color:var(--p-accent)] ${compact ? "text-[0.58rem]" : "text-[0.65rem]"}`}>
@@ -29,15 +35,26 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export default function PortalHeader({ member, theme }: { member: Member; theme: PortalTheme }) {
+/** Theme switch, plus the seasonal theme button while a season is available. */
+function ThemeControls({ theme, season }: { theme: PortalTheme; season: SeasonButton | null }) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {season && <PortalSeasonToggle season={season} />}
+      <PortalThemeToggle current={theme} />
+    </div>
+  );
+}
+
+/** `festive`: Christmas decorations on (Santa hat on the logo, garland under the header). */
+export default function PortalHeader({ member, theme, season = null, festive = false }: { member: Member; theme: PortalTheme; season?: SeasonButton | null; festive?: boolean }) {
   return (
     <header className="sticky top-0 z-40 border-b border-[color:var(--p-border-strong)] bg-[color:var(--p-surface-strong)] backdrop-blur">
       {/* Phones: two rows. Logo + theme switch on top, then the three buttons
           side by side underneath. */}
       <div className="px-4 py-2.5 md:hidden">
         <div className="flex items-center justify-between gap-3">
-          <Brand compact />
-          <PortalThemeToggle current={theme} />
+          <Brand compact festive={festive} />
+          <ThemeControls theme={theme} season={season} />
         </div>
         <nav className="mt-2.5 grid grid-cols-3 gap-2">
           <Link href="/" className={MOBILE_BUTTON}>Public site</Link>
@@ -52,7 +69,7 @@ export default function PortalHeader({ member, theme }: { member: Member; theme:
         <div aria-hidden />
         <div className="flex min-w-0 items-center justify-between gap-4 px-6 py-3">
           <div className="flex min-w-0 items-center gap-6">
-            <Brand />
+            <Brand festive={festive} />
             <PortalPublicSiteMenu />
           </div>
           <nav className="flex items-center gap-5">
@@ -71,9 +88,10 @@ export default function PortalHeader({ member, theme }: { member: Member; theme:
           </nav>
         </div>
         <div className="flex justify-end pr-4 sm:pr-6">
-          <PortalThemeToggle current={theme} />
+          <ThemeControls theme={theme} season={season} />
         </div>
       </div>
+      {festive && <FestiveGarland />}
     </header>
   );
 }

@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember, type Member } from "@/lib/auth";
 import {
+  CLAIM_COLS, ORDER_COLS, type EvtClaim, type EvtList, type EvtOrder, type EvtSlot,
   EVENT_COLS, SIGNUP_COLS, type Checkin, type EvtContext, type EvtEvent, type EvtPerm, type EvtType, type Media, type Role, type Shift, type Signup,
 } from "@/lib/events";
 
@@ -69,6 +70,11 @@ export interface EventBundle {
   media: Media[];
   manages: boolean;
   names: Record<string, string>;
+  lists: EvtList[];
+  slots: EvtSlot[];
+  claims: EvtClaim[];
+  /** Orders the viewer can see: their own, and every order on slots they run. */
+  orders: EvtOrder[];
 }
 
 /** Everything on one event page, read with the viewer's own rights (RLS). Null when they can't see it. */
@@ -78,7 +84,7 @@ export async function loadEvent(id: string, me: Member): Promise<EventBundle | n
   const { data: ev } = await sb.from("evt_events").select(EVENT_COLS).eq("id", id).maybeSingle();
   if (!ev) return null;
   const event = ev as unknown as EvtEvent;
-  const [types, sh, ro, su, org, ch, md, mg] = await Promise.all([
+  const [types, sh, ro, su, org, ch, md, mg, li, sl, cl, od] = await Promise.all([
     getTypes(sb),
     sb.from("evt_shifts").select("*").eq("event_id", id).order("starts_at").order("sort"),
     sb.from("evt_roles").select("*").eq("event_id", id).order("sort"),
@@ -87,11 +93,20 @@ export async function loadEvent(id: string, me: Member): Promise<EventBundle | n
     sb.from("evt_checkins").select("*").eq("event_id", id),
     sb.from("evt_media").select("*").eq("event_id", id).order("created_at", { ascending: false }),
     sb.rpc("evt_manages", { e: id }),
+    sb.from("evt_lists").select("*").eq("event_id", id).order("sort").order("created_at"),
+    sb.from("evt_slots").select("*").eq("event_id", id).order("sort"),
+    sb.from("evt_claims").select(CLAIM_COLS).eq("event_id", id).order("created_at"),
+    sb.from("evt_orders").select(ORDER_COLS).eq("event_id", id).order("created_at"),
   ]);
+  const claims = (cl.data ?? []) as EvtClaim[];
+  const orders = (od.data ?? []) as EvtOrder[];
   const signups = (su.data ?? []) as Signup[];
   const organizers = (org.data ?? []).map((o) => o.member_id as string);
   const checkins = (ch.data ?? []) as Checkin[];
-  const names = await peopleNames(sb, [...signups.map((s) => s.member_id), ...organizers, ...checkins.map((c) => c.member_id), event.pitched_by, event.created_by, me.id]);
+  const names = await peopleNames(sb, [
+    ...signups.map((s) => s.member_id), ...organizers, ...checkins.map((c) => c.member_id), event.pitched_by, event.created_by, me.id,
+    ...claims.map((c) => c.member_id), ...orders.map((o) => o.member_id),
+  ]);
   return {
     event,
     type: types.find((t) => t.key === event.type_key) ?? null,
@@ -103,6 +118,10 @@ export async function loadEvent(id: string, me: Member): Promise<EventBundle | n
     media: (md.data ?? []) as Media[],
     manages: mg.data === true,
     names,
+    lists: (li.data ?? []) as EvtList[],
+    slots: (sl.data ?? []) as EvtSlot[],
+    claims,
+    orders,
   };
 }
 
@@ -133,7 +152,7 @@ export async function activeMembers(sb: SB): Promise<{ id: string; name: string;
 }
 
 /** Things waiting on this person in Team Events (for the tile badge and the home page). */
-export async function needsMe(ctx: EvtContext): Promise<{ parentOks: number; reflections: number; pitches: number; wrapups: number }> {
+export async function needsMe(ctx: EvtContext): Promise<{ parentOks: number; reflections: number; pitches: number; wrapups: number; orders: number }> {
   const sb = await createClient();
   const [po, refl, pit, wr] = await Promise.all([
     ctx.students.length
@@ -143,7 +162,8 @@ export async function needsMe(ctx: EvtContext): Promise<{ parentOks: number; ref
     ctx.can("approve_pitches") ? sb.from("evt_events").select("id", { count: "exact", head: true }).eq("status", "pitch") : Promise.resolve({ count: 0 }),
     wrapupsDue(sb, ctx.me.id),
   ]);
-  return { parentOks: po.count ?? 0, reflections: refl, pitches: pit.count ?? 0, wrapups: wr };
+  const orders = ctx.can("use") ? (await ordersDue(ctx.me.id)).length : 0;
+  return { parentOks: po.count ?? 0, reflections: refl, pitches: pit.count ?? 0, wrapups: wr, orders };
 }
 
 async function reflectionsDue(sb: SB, uid: string): Promise<number> {
@@ -166,3 +186,33 @@ async function wrapupsDue(sb: SB, uid: string): Promise<number> {
     .in("id", ids).in("status", ["open", "closed"]).lt("ends_at", new Date().toISOString());
   return count ?? 0;
 }
+
+export interface OrderDue { slot_id: string; event_id: string; event_title: string; label: string; close_at: string | null; note: string | null }
+
+/**
+ * Food orders open right now for events this person is going to (or organizes)
+ * that they haven't put an order in for. Shown on the portal home screen.
+ */
+export const ordersDue = cache(async (uid: string): Promise<OrderDue[]> => {
+  const sb = await createClient();
+  const nowIso = new Date().toISOString();
+  const { data: slots } = await sb.from("evt_slots").select("id, event_id, label, orders_open_at, orders_close_at, orders_note")
+    .eq("take_orders", true).lte("orders_open_at", nowIso).or(`orders_close_at.is.null,orders_close_at.gt.${nowIso}`).limit(50);
+  if (!slots?.length) return [];
+  const eventIds = Array.from(new Set(slots.map((s) => s.event_id as string)));
+  const [{ data: evs }, { data: going }, { data: org }, { data: mine }] = await Promise.all([
+    sb.from("evt_events").select("id, title, status").in("id", eventIds).in("status", ["open", "closed"]),
+    sb.from("evt_signups").select("event_id").eq("member_id", uid).eq("status", "going").in("event_id", eventIds),
+    sb.from("evt_organizers").select("event_id").eq("member_id", uid).in("event_id", eventIds),
+    sb.from("evt_orders").select("slot_id").eq("member_id", uid).in("slot_id", slots.map((s) => s.id as string)),
+  ]);
+  const mineSet = new Set((mine ?? []).map((o) => o.slot_id as string));
+  const inSet = new Set([...(going ?? []), ...(org ?? [])].map((x) => x.event_id as string));
+  const title = new Map((evs ?? []).map((e) => [e.id as string, e.title as string]));
+  return slots
+    .filter((s) => title.has(s.event_id as string) && inSet.has(s.event_id as string) && !mineSet.has(s.id as string))
+    .map((s) => ({
+      slot_id: s.id as string, event_id: s.event_id as string, event_title: title.get(s.event_id as string)!, label: s.label as string,
+      close_at: (s.orders_close_at as string | null) ?? null, note: (s.orders_note as string | null) ?? null,
+    }));
+});

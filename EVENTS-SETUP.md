@@ -53,3 +53,14 @@ Organizers can also choose any folder for their own event on the event page (Pho
 | Leads | Everything, including editing any event, reopening Done events, CSV export, settings and permissions |
 
 Organizers can always run their own events.
+
+## 5. Sign-up lists and food orders (migration 0052)
+
+Run `supabase/migrations/0052_team_event_lists.sql` after 0050 (safe to run twice).
+
+- Organizers add lists on the event's **Edit** page (presets: Potluck, Games, Competition food, or blank).
+- A slot marked **Takes food orders** is run by whoever signs up for it (or an organizer): they set when orders open and
+  close. Everyone going gets a heads-up when orders open, and a banner on the portal home screen until they order.
+- A list marked for guests shows on the event's **guest link** (`/e/<token>`, made on the Edit page). People without a
+  portal account sign up by typing their name; they can change only what they added from the same browser.
+  "New link" stops the old one working. The link only works while the event is open for sign-up.

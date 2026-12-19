@@ -7,6 +7,7 @@ import { SUBTEAMS } from "@/lib/profile";
 import { wallParts } from "@/lib/events";
 import { EventForm } from "../../_components/EventForm";
 import { AddToCrew, OrganizersEditor, ShiftsRolesEditor } from "../../_components/CrewSetup";
+import { ListsEditor } from "../../_components/lists";
 import { PageHead, btnGhost } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Edit · Team Events" };
@@ -18,10 +19,11 @@ export default async function EditEvent({ params }: { params: Promise<{ id: stri
   if (!b) notFound();
   if (!b.manages) redirect(`/portal/events/${id}`);
   const sb = await createClient();
-  const [types, members, { data: badges }] = await Promise.all([
+  const [types, members, { data: badges }, { data: gt }] = await Promise.all([
     getTypes(sb),
     activeMembers(sb),
     sb.from("trn_badges").select("id, name").order("name"),
+    sb.from("evt_events").select("guest_token").eq("id", id).maybeSingle(),
   ]);
   const ev = b.event;
   return (
@@ -38,6 +40,7 @@ export default async function EditEvent({ params }: { params: Promise<{ id: stri
             return { id: s.id, label: s.label, date: a.date, start: a.time, end: z.time, capacity: s.capacity?.toString() ?? "", min_needed: s.min_needed?.toString() ?? "" };
           })}
           roles={b.roles.map((r) => ({ id: r.id, name: r.name, capacity: r.capacity?.toString() ?? "", badge_id: r.badge_id ?? "" }))} />
+        <ListsEditor eventId={id} lists={b.lists} slots={b.slots} claims={b.claims} guestToken={(gt?.guest_token as string | null) ?? null} />
         <OrganizersEditor eventId={id} current={b.organizers} members={members} />
         {ev.status !== "done" && ev.status !== "cancelled" && (
           <AddToCrew eventId={id} shifts={b.shifts.map((s) => ({ id: s.id, label: s.label }))} members={members} />

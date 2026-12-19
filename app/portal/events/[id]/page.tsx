@@ -10,7 +10,7 @@ import {
 } from "../actions";
 import { Act } from "../_components/Act";
 import { EventFolder } from "../_components/EventFolder";
-import { EvtNav } from "../_components/nav";
+import { ListsView } from "../_components/lists";
 import { MediaUploader, PitchDecision, ReflectionForm, SignupBox, type SignupPerson } from "../_components/forms";
 import { PageHead, Pill, StatusChip, TypeChip, btnCta, btnGhost, btnSmall, hintBox, muted, panel, sectionTitle } from "../_components/ui";
 
@@ -21,7 +21,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const ctx = await requireEvt(`/portal/events/${id}`);
   const b = await loadEvent(id, ctx.me);
   if (!b) notFound();
-  const { event: ev, type, shifts, roles, signups, organizers, checkins, media, manages, names } = b;
+  const { event: ev, type, shifts, roles, signups, organizers, checkins, media, manages, names, lists, slots, claims, orders } = b;
   const sb = await createClient();
   const staff = manages || ctx.can("see_private");
   const [settings, drive, { data: myRefl }, { data: refls }, { data: priv }] = await Promise.all([
@@ -88,6 +88,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
+      <Link href="/portal/events" className="mb-3 inline-block text-sm font-semibold text-[color:var(--p-text-muted)] hover:text-[color:var(--p-text)]">← All team events</Link>
       <PageHead eyebrowText="EVT · Team Events"
         title={<span className="break-words">{ev.title}</span>}
         actions={manages ? <>
@@ -100,7 +101,6 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <span>{whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}{ev.location ? ` · ${ev.location}` : ""}</span>
         </span>
       </PageHead>
-      <EvtNav active="home" ctx={ctx} />
 
       {ev.status === "pitch" && (
         <section className={`${hintBox} mt-5 space-y-3`}>
@@ -147,6 +147,17 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               <p className={`mt-2 text-sm ${muted}`}>Roles: {roles.map((r) => `${r.name}${r.capacity ? ` (${r.capacity})` : ""}`).join(", ")}</p>
             )}
           </section>
+
+          {lists.length > 0 && (
+            <section id="lists" className="scroll-mt-20">
+              <h2 className={sectionTitle}>Sign-up lists</h2>
+              <div className="mt-3">
+                <ListsView eventId={id} meId={ctx.me.id} manages={manages} now={now}
+                  canClaim={ctx.can("use") && !["done", "cancelled", "declined", "pitch"].includes(ev.status)}
+                  lists={lists} slots={slots} claims={claims} orders={orders} names={names} />
+              </div>
+            </section>
+          )}
 
           <section>
             <h2 className={sectionTitle}>Photos and videos</h2>
@@ -261,6 +272,9 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   <Act className={btnSmall} action={setEventStatus.bind(null, id, "cancelled")} confirm="Cancel this event? Everyone signed up (and their parents) will be told.">Cancel event</Act>
                 )}
               </div>
+              {lists.length === 0 && ["draft", "open", "closed"].includes(ev.status) && (
+                <p className="text-sm"><Link className="underline" href={`/portal/events/${id}/edit#lists`}>+ Add a sign-up list</Link> <span className={muted}>(food, games, food orders)</span></p>
+              )}
               {ev.status === "done" && <p className={`text-sm ${muted}`}>Done{ev.done_at ? ` ${atLabel(ev.done_at)}` : ""}. Hours are in Attendance / Hours.</p>}
             </section>
           )}

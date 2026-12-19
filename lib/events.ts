@@ -199,3 +199,25 @@ export function folderSegments(pattern: string, ev: { title: string; starts_at: 
 }
 
 export const driveFolderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`;
+
+// ---------------------------------------------------------------------------
+// Sign-up lists (bring a dish, games, run the food orders…)
+// ---------------------------------------------------------------------------
+export interface EvtList { id: string; event_id: string; title: string; about: string | null; guests: boolean; sort: number; opens_at: string | null; closes_at: string | null; note_required: boolean; note_prompt: string | null }
+export const NOTE_PROMPT = "What are you bringing?";
+export interface EvtSlot {
+  id: string; list_id: string; event_id: string; label: string; about: string | null; need: number | null; take_orders: boolean;
+  orders_open_at: string | null; orders_close_at: string | null; orders_note: string | null; sort: number;
+}
+export interface EvtClaim { id: string; slot_id: string; event_id: string; member_id: string | null; guest_name: string | null; qty: number; note: string | null; created_at: string }
+export interface EvtOrder { id: string; slot_id: string; event_id: string; member_id: string | null; guest_name: string | null; body: string; created_at: string; updated_at: string }
+export const CLAIM_COLS = "id, slot_id, event_id, member_id, guest_name, qty, note, created_at";
+export const ORDER_COLS = "id, slot_id, event_id, member_id, guest_name, body, created_at, updated_at";
+
+export function ordersOpen(s: Pick<EvtSlot, "take_orders" | "orders_open_at" | "orders_close_at">, now: number): boolean {
+  return s.take_orders && !!s.orders_open_at && Date.parse(s.orders_open_at) <= now && (!s.orders_close_at || Date.parse(s.orders_close_at) > now);
+}
+
+/** Is a sign-up list taking sign-ups right now? */
+export const listOpen = (l: Pick<EvtList, "opens_at" | "closes_at">, now: number) =>
+  (!l.opens_at || Date.parse(l.opens_at) <= now) && (!l.closes_at || Date.parse(l.closes_at) > now);

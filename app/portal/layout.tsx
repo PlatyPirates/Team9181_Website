@@ -3,6 +3,8 @@ import PortalHeader from "@/components/PortalHeader";
 import PortalBackButton from "@/components/PortalBackButton";
 import { getMember } from "@/lib/auth";
 import { getPortalTheme } from "@/lib/portal-theme-server";
+import { getAvailableSeason, getSeasonChoice } from "@/lib/portal-seasons-server";
+import { seasonCss } from "@/lib/portal-seasons";
 import { cookies } from "next/headers";
 import PortalSidebar from "@/components/PortalSidebar";
 import { appsFor } from "@/lib/app-access";
@@ -10,6 +12,8 @@ import { SIDEBAR_COOKIE } from "@/lib/portal-sidebar";
 import { profileGateBlocks } from "@/lib/profile-server";
 import { siteIsLean } from "@/lib/cpu-meter";
 import PresenceTracker from "@/components/presence/PresenceTracker";
+import { FestiveProvider } from "@/components/FestiveContext";
+import FestiveThemeOverlay from "@/components/FestiveThemeOverlay";
 
 // Portal reads cookies + DB on every render; skip the Next 16
 // cacheComponents prerender for the whole /portal subtree.
@@ -35,9 +39,18 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     locked: locked && key !== "profile",
   }));
   const lean = member.status === "active" && (await siteIsLean());
+  // Seasonal theme (Christmas, …): offered only while a Lead-enabled season is in
+  // its date window, and drawn only if this member switched it on.
+  const available = await getAvailableSeason();
+  const seasonOn = available !== null && (await getSeasonChoice()) === available.key;
+  const season = available && { key: available.key, label: available.label, icon: available.icon, on: seasonOn };
+  // Christmas decorations: mounted here so they keep running between apps.
+  const festive = seasonOn && available.decor === "winter";
   return (
-    <div data-portal-theme={theme} className={SHELL}>
-      <PortalHeader member={member} theme={theme} />
+    <div data-portal-theme={theme} data-portal-season={seasonOn ? available.key : undefined} className={`${SHELL}${festive ? " isolate" : ""}`}>
+      {seasonOn && <style dangerouslySetInnerHTML={{ __html: seasonCss(available) }} />}
+      <PortalHeader member={member} theme={theme} season={season} festive={festive} />
+      {festive && <FestiveThemeOverlay theme={theme} />}
       {member.status === "active" && (
         <PresenceTracker id={member.id} name={member.full_name || member.username} role={member.role} />
       )}
@@ -47,13 +60,16 @@ export default async function PortalLayout({ children }: { children: ReactNode }
           background reminders are paused. Everything else works as usual.
         </p>
       )}
-      <div className="flex">
-        {member.status === "active" && <PortalSidebar apps={apps} initial={sidebar} />}
-        <div className="min-w-0 flex-1">
-          <PortalBackButton />
-          {children}
+      {/* With decorations on, leave room for the garland at the top and the forest at the bottom. */}
+      <FestiveProvider on={festive}>
+        <div className={`flex${festive ? " pt-16 pb-24" : ""}`}>
+          {member.status === "active" && <PortalSidebar apps={apps} initial={sidebar} />}
+          <div className="min-w-0 flex-1">
+            <PortalBackButton />
+            {children}
+          </div>
         </div>
-      </div>
+      </FestiveProvider>
     </div>
   );
 }

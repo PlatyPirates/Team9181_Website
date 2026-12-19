@@ -9,10 +9,10 @@ import type { EvtContext } from "@/lib/events";
 export type EvtTab = "home" | "mine" | "pitches" | "impact" | "permissions" | "settings";
 
 export async function EvtNav({ active, ctx }: { active: EvtTab; ctx: EvtContext }) {
-  const n = await needsMe(ctx).catch(() => ({ parentOks: 0, reflections: 0, pitches: 0, wrapups: 0 }));
+  const n = await needsMe(ctx).catch(() => ({ parentOks: 0, reflections: 0, pitches: 0, wrapups: 0, orders: 0 }));
   const links: { key: EvtTab; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
     { key: "home", href: "/portal/events", label: "Upcoming", show: true },
-    { key: "mine", href: "/portal/events/me", label: ctx.can("use") ? "My events" : "My students", show: true, badge: n.parentOks + n.reflections + n.wrapups },
+    { key: "mine", href: "/portal/events/me", label: ctx.can("use") ? "My events" : "My students", show: true, badge: n.parentOks + n.reflections + n.wrapups + n.orders },
     { key: "pitches", href: "/portal/events/pitches", label: ctx.can("approve_pitches") ? "Pitches" : "My pitches", show: ctx.can("pitch") || ctx.can("approve_pitches"), badge: n.pitches },
     { key: "impact", href: "/portal/events/impact", label: "Impact log", show: ctx.can("use") },
     { key: "permissions", href: "/portal/events/admin", label: "Permissions", show: ctx.can("manage_permissions"), admin: true },

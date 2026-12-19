@@ -10,7 +10,8 @@ import { createClient } from "@/utils/supabase/server";
 import type { Member } from "@/lib/auth";
 import { getCalendarContext } from "@/lib/calendar/server";
 import { getTrnContext } from "@/lib/training-server";
-import { getEvtContext, needsMe } from "@/lib/events-server";
+import { getEvtContext, needsMe, ordersDue } from "@/lib/events-server";
+import { atLabel } from "@/lib/events";
 import { editRights } from "@/lib/training";
 import { getPurContext, waitingCounts } from "@/lib/purchases-server";
 import { getFinContext, pendingRequests } from "@/lib/finance-server";
@@ -157,7 +158,7 @@ async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, 
     }) : 0,
     has("events") ? safe(async () => {
       const n = await needsMe(await getEvtContext(m));
-      return n.parentOks + n.reflections + n.pitches + n.wrapups;
+      return n.parentOks + n.reflections + n.pitches + n.wrapups + n.orders;
     }) : 0,
   ]);
   return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events };
@@ -174,10 +175,11 @@ export default async function PortalDashboard() {
   const hasAtt = apps.some((a) => a.key === "attendance") && !locked;
   // Locked apps show no badge, so only count the open ones.
   const open = new Set(apps.filter((a) => !a.soon && !locked).map((a) => a.key));
-  const [att, badges, isFirst] = await Promise.all([
+  const [att, badges, isFirst, foodOrders] = await Promise.all([
     hasAtt ? attendanceTile(m.id, m.role) : null,
     tileBadges(m, open),
     firstVisit(m.id),
+    open.has("events") ? ordersDue(m.id).catch(() => []) : [],
   ]);
   // Profile: required items still to fill in.
   badges.profile = r?.missing.length ?? 0;
@@ -195,6 +197,17 @@ export default async function PortalDashboard() {
         </p>
       </div>
       {r && r.missing.length > 0 ? <ProfileNudge missing={r.missing} total={r.total} locked={locked} /> : null}
+      {foodOrders.map((o) => (
+        <Link key={o.slot_id} href={`/portal/events/${o.event_id}#lists`}
+          className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-2 border-[#c2410c] bg-[color:var(--p-surface)] px-4 py-3 text-[color:var(--p-text)] no-underline hover:bg-[color:var(--p-hint-bg)]">
+          <span className="text-2xl" aria-hidden>🍽</span>
+          <span className="min-w-0 flex-1">
+            <b>Put in your food order: {o.event_title}</b>
+            <span className="block text-sm text-[color:var(--p-text-muted)]">{o.label}{o.close_at ? ` · closes ${atLabel(o.close_at)}` : ""}</span>
+          </span>
+          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--p-accent)]">Order →</span>
+        </Link>
+      ))}
       <div className="mb-4 flex items-center gap-3">
         <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Your apps</span>
         <span className="h-px flex-1 bg-[color:var(--p-border)]" />

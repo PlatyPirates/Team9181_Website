@@ -535,3 +535,82 @@
 .trn-code .hljs-title, .trn-code .hljs-title.function_, .trn-code .hljs-section { color: #8fc7ff; }
 .trn-code .hljs-type, .trn-code .hljs-title.class_ { color: #e6c07b; }
 .trn-code .hljs-meta, .trn-code .hljs-variable, .trn-code .hljs-params { color: #d4c8e8; }
+
+/* ==========================================================================
+   Christmas decorations (components/FestiveThemeOverlay.tsx, FestiveGarland,
+   CardSnowCap). Pure CSS keyframes; everything stops for reduced motion.
+   ========================================================================== */
+@keyframes festive-twinkle { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.65; } }
+.festive-star { animation: festive-twinkle 4s ease-in-out infinite; }
+
+@keyframes festive-bulb {
+  0%, 100% { opacity: 0.55; filter: drop-shadow(0 0 0 currentColor); }
+  50% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); }
+}
+.festive-bulb { animation: festive-bulb 2.4s ease-in-out infinite; }
+
+/* Sleigh: one gentle diagonal arc across the sky, then a rest off-screen (48s loop). */
+@keyframes festive-sleigh {
+  0% { transform: translate(-340px, 26vh) rotate(-4deg); }
+  20% { transform: translate(35vw, 15vh) rotate(-6deg); }
+  40% { transform: translate(calc(100vw + 40px), 4vh) rotate(-3deg); }
+  100% { transform: translate(calc(100vw + 40px), 4vh) rotate(-3deg); }
+}
+.festive-sleigh { animation: festive-sleigh 48s linear infinite; animation-delay: 4s; transform: translate(-340px, 26vh); }
+
+/* Deer (components/DeerParade.tsx): legs swing while moving and stand still while grazing. */
+@keyframes deer-leg-walk { 0%, 100% { transform: rotate(22deg); } 50% { transform: rotate(-22deg); } }
+@keyframes deer-leg-gallop { 0%, 100% { transform: rotate(34deg); } 50% { transform: rotate(-30deg); } }
+@keyframes deer-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.8px); } }
+@keyframes deer-bound { 0%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-4px) rotate(-4deg); } 60% { transform: translateY(-2px) rotate(3deg); } }
+@keyframes deer-look { 0%, 62%, 100% { transform: rotate(68deg); } 72%, 88% { transform: rotate(0deg); } }
+.deer-leg, .deer-body, .deer-head { transform-box: view-box; }
+.deer-body { transform-origin: 32px 40px; }
+.deer-walk .deer-leg { animation: deer-leg-walk 0.52s ease-in-out infinite; }
+.deer-walk .deer-body { animation: deer-bob 0.26s ease-in-out infinite; }
+.deer-gallop .deer-leg { animation: deer-leg-gallop 0.42s ease-in-out infinite; }
+.deer-gallop .deer-body { animation: deer-bound 0.42s ease-in-out infinite; }
+.deer-gallop .deer-head { transform: rotate(-8deg); }
+.deer-head { transition: transform 0.8s ease-in-out; }
+/* Grazing: stand still, heads down, each deer looks up now and then. */
+.deer-grazing .deer-leg, .deer-grazing .deer-body { animation: none; }
+.deer-grazing .deer-head { transform: rotate(68deg); animation-name: deer-look; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+
+@keyframes festive-smoke {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  15% { opacity: 0.45; }
+  100% { transform: translate(7px, -34px) scale(1.8); opacity: 0; }
+}
+.festive-smoke { animation: festive-smoke 4.8s ease-out infinite; transform-box: fill-box; transform-origin: center; opacity: 0; }
+
+@keyframes festive-window { 0%, 100% { filter: drop-shadow(0 0 3px #fbbf24); } 50% { filter: drop-shadow(0 0 6px #f59e0b); } }
+.festive-window { animation: festive-window 5s ease-in-out infinite; filter: drop-shadow(0 0 3px #fbbf24); }
+
+@keyframes festive-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.festive-sway { animation: festive-sway 5s ease-in-out infinite; }
+@keyframes festive-scarf { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(9deg); } }
+.festive-scarf { animation: festive-scarf 1.6s ease-in-out infinite; }
+/* Stick-arm wave once every 15s. */
+@keyframes festive-wave {
+  0%, 84%, 100% { transform: rotate(0deg); }
+  87% { transform: rotate(-25deg); }
+  90% { transform: rotate(5deg); }
+  93% { transform: rotate(-25deg); }
+  96% { transform: rotate(0deg); }
+}
+.festive-wave { animation: festive-wave 15s ease-in-out infinite; }
+
+@keyframes festive-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-2px); }
+  40%, 80% { transform: translateX(2px); }
+}
+.festive-shake { animation: festive-shake 250ms linear; }
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-anim *, .festive-anim, .festive-shake { animation: none !important; }
+  .festive-star { opacity: 0.3 !important; }
+  .festive-bulb { opacity: 0.9; }
+  .festive-smoke { display: none; }
+  .festive-motion { display: none !important; }
+}
