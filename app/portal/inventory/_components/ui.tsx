@@ -107,6 +107,33 @@ export function Sheet({ title, onClose, children }: { title: ReactNode; onClose:
   );
 }
 
+/** A small "are you sure?" pop-up over everything, including an open Sheet. Esc or Cancel backs out. */
+export function Confirm({ title, children, confirmLabel = "Delete", busy, onConfirm, onCancel }: {
+  title: ReactNode; children?: ReactNode; confirmLabel?: string; busy?: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  useEffect(() => {
+    // Capture phase, so Esc closes only this and not the Sheet underneath.
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); onCancel(); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [onCancel]);
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/60 p-4" onClick={(e) => { e.stopPropagation(); onCancel(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}
+        className="portal-surface w-full max-w-sm rounded-2xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-4 shadow-2xl">
+        <h2 id="confirm-title" className="font-display text-lg font-bold text-[color:var(--p-text)]">{title}</h2>
+        {children && <div className="mt-2 text-sm text-[color:var(--p-text-muted)]">{children}</div>}
+        <div className="mt-4 flex justify-end gap-2">
+          {/* Cancel gets focus, so Enter doesn't delete by accident. */}
+          <button type="button" className={btnGhost} onClick={onCancel} autoFocus>Cancel</button>
+          <button type="button" disabled={busy} onClick={onConfirm}
+            className="rounded-lg bg-[#b91c1c] px-4 py-2 font-semibold text-white hover:bg-[#991b1b] disabled:opacity-60">{busy ? "Working…" : confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- toast with Undo
 type ToastMsg = { text: string; undo?: number; bad?: boolean; id: number };
 let pushToast: ((t: Omit<ToastMsg, "id">) => void) | null = null;

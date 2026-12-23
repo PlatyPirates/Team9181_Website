@@ -30,6 +30,8 @@ export interface Category {
   subteam: string | null;
   /** IPN abbreviation, 3 letters, unique (default: first 3 letters of the name). Starts its parts' IPNs: FAS-M3X10. */
   ipn_code?: string | null;
+  /** New names for the usual shape's size fields, by size key: Wheels { od: "Diameter", id_text: "Bore", t: "Width" }. */
+  size_labels?: Record<string, string> | null;
 }
 
 export interface Location {
@@ -252,6 +254,52 @@ export const SHAPES: { key: Shape; label: string; fields: { key: string; label: 
   { key: "linear", label: "Wire / belt / chain", fields: [{ key: "gauge", label: "Gauge or pitch", text: true }, { key: "len", label: "Length" }, { key: "len_unit", label: "Unit (ft, in., m)", text: true }] },
 ];
 export const PIECE_SHAPES: Shape[] = ["sheet", "bar", "round"];
+
+/** The size keys of a shape: a spec field with one of these keys is that size's table column, not a second input. */
+export const sizeKeys = (shape: Shape) => new Set((SHAPES.find((x) => x.key === shape)?.fields ?? []).map((f) => f.key));
+
+/**
+ * A shape's size fields, with the category's own names when the part uses the category's usual shape:
+ * its size name, else the name of the spec column for that size. Text sizes also get that column's choices.
+ */
+export function sizeFieldsFor(shape: Shape, cat: Pick<Category, "default_shape" | "size_labels" | "fields"> | null | undefined) {
+  const def = SHAPES.find((x) => x.key === shape) ?? SHAPES[0]!;
+  const own = !!cat && cat.default_shape === shape;
+  const labels = own ? cat.size_labels ?? {} : {};
+  return def.fields.map((f) => {
+    const col = own ? cat.fields.find((x) => x.key === f.key) : undefined;
+    return { ...f, label: labels[f.key]?.trim() || col?.label.trim() || f.label, choices: f.text && col?.type === "choice" ? col.choices ?? [] : [] };
+  });
+}
+
+/** Other words people use for each size field, to catch spec fields that repeat a size. */
+const SIZE_WORDS: Record<string, string[]> = {
+  w: ["w", "width"], h: ["h", "height"], t: ["t", "thickness", "thick"], len: ["length", "len", "l", "long"],
+  wall: ["wall", "wall thickness"], od: ["od", "outer diameter", "outside diameter", "diameter", "dia", "size"],
+  profile: ["profile", "shape"], thread: ["thread", "thread size", "screw size", "diameter", "dia", "size"], head: ["head", "head type", "head style"],
+  id: ["id", "inner diameter", "inside diameter", "bore", "hole"], id_text: ["bore", "bore type", "hole"],
+  teeth: ["teeth", "tooth count", "tooth"], pitch: ["pitch"], bore: ["bore", "hole"], gauge: ["gauge", "awg"],
+  len_unit: ["unit"],
+};
+const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)|[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * The size field a spec label repeats, if any, for this shape: "Diameter" on a spacer → OD.
+ * Spacers and gears call their thickness "width" too (wheels, pulleys).
+ */
+export function sizeClash(label: string, shape: Shape, labels?: Record<string, string> | null, type?: SpecField["type"]): { key: string; label: string } | null {
+  const l = norm(label);
+  if (!l) return null;
+  const def = SHAPES.find((x) => x.key === shape);
+  const hits = (def?.fields ?? []).filter((f) => {
+    const words = [...(SIZE_WORDS[f.key] ?? []), norm(f.label), norm(labels?.[f.key] ?? "")];
+    if (f.key === "t" && shape === "spacer") words.push("width", "face width", "tread width");
+    return words.filter(Boolean).includes(l);
+  });
+  // A text spec ("1/2 hex") belongs in a text size field; a number in a number one.
+  const f = hits.find((h) => !!h.text === (type === "text" || type === "choice")) ?? hits[0];
+  return f ? { key: f.key, label: labels?.[f.key]?.trim() || f.label } : null;
+}
 
 const num = (v: unknown): number | null => {
   if (v == null || v === "") return null;
@@ -491,3 +539,215 @@ export const CODE_FORMATS: Record<string, string> = {
   qr_code: "QR", data_matrix: "Data Matrix", aztec: "Aztec", pdf417: "PDF417", ean_13: "EAN-13", ean_8: "EAN-8",
   upc_a: "UPC-A", upc_e: "UPC-E", code_128: "Code 128", code_39: "Code 39", code_93: "Code 93", codabar: "Codabar", itf: "ITF", typed: "Typed",
 };
+
+// ---------------------------------------------------------------- New-part suggestions
+// Built from the category, size and specs while a new part is filled in. Each field stays
+// filled automatically until the person types in it; clearing it hands it back.
+
+export interface PartSuggestion { name: string; description: string; ipnSuffix: string; tags: string[] }
+
+/** One IPN piece: "1/2 hex" → "0.5HEX", "#10-32" → "10-32", 0.125 → "0.125". */
+function ipnToken(v: unknown): string {
+  let s = typeof v === "number" ? String(Math.round(v * 10000) / 10000) : String(v ?? "").trim();
+  s = s.replace(/(\d+)[\s-]+(\d+)\/(\d+)|(\d+)\/(\d+)/g, (m) => {
+    const n = parseLen(m);
+    return n == null ? m : String(Math.round(n * 10000) / 10000);
+  });
+  return s.toUpperCase().replace(/[^A-Z0-9.-]/g, "").replace(/^[.-]+|[.-]+$/g, "");
+}
+
+/** Size keys left out of the IPN: they describe the part but don't tell sizes apart. */
+const IPN_SKIP = new Set(["head", "len_unit", "wall", "profile"]);
+
+/** A multi-word category as initials for names: "Socket Head Cap Screws" → "SHCS", "Lock Nuts" → "LN".
+ *  Small words are skipped; a word that's already an acronym (COTS) or has digits (3D) stays whole. */
+export function shortCat(name: string): string {
+  const words = name.trim().split(/[\s/_-]+/).filter((w) => w && !/^(and|&|of|the|for|with|a|an)$/i.test(w));
+  if (words.length <= 1) return name.trim();
+  return words.map((w) => (/^[A-Z0-9]{2,}$/.test(w) || /\d/.test(w) ? w : w[0]!.toUpperCase())).join("");
+}
+
+export function suggestPart(cats: Category[], categoryId: string | null | undefined, shape: Shape,
+  size: Record<string, unknown>, specs: Record<string, unknown>): PartSuggestion {
+  const path = categoryPath(cats, categoryId);
+  const cat = path[path.length - 1];
+  const clean = cleanSize(shape, size);
+  const line = sizeLine(shape, clean);
+  const fields = cat?.fields ?? [];
+  const val = (k: string) => String(specs[k] ?? "").trim();
+
+  // Name, kept short: subcategory, compact size (1/2 hex×3×1"), then up to two choice specs not already in the size.
+  const compact = line.replace(/ × /g, "×").replace(/ in\./g, '"').replace(/, /g, " ");
+  const words = fields.filter((f) => f.type === "choice" && val(f.key) && !line.toLowerCase().includes(val(f.key).toLowerCase())).map((f) => val(f.key)).slice(0, 2);
+  const name = [shortCat(cat?.name ?? ""), compact, ...words].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+
+  // Description: where it lives, its size and every filled spec.
+  const specText = fields.map((f) => {
+    const v = val(f.key);
+    if (!v) return null;
+    if (f.type === "bool") return v === "true" ? f.label : null;
+    return `${f.label}: ${v}${f.type === "number" && f.unit ? ` ${f.unit}` : ""}`;
+  }).filter(Boolean);
+  const description = [
+    path.length ? path.map((c) => c.name).join(" › ") : null,
+    line ? `Size: ${line}` : null,
+    specText.length ? specText.join(", ") : null,
+  ].filter(Boolean).join(". ") + (path.length || line || specText.length ? "." : "");
+
+  // IPN number: the sizes in order (M3X10, 0.5HEX-3X1), or the specs if there's no size.
+  const def = SHAPES.find((x) => x.key === shape);
+  let toks = (def?.fields ?? []).filter((f) => !IPN_SKIP.has(f.key) && clean[f.key] != null)
+    .map((f) => ipnToken(f.key === "teeth" ? `${clean[f.key]}T` : clean[f.key])).filter(Boolean);
+  if (!toks.length) toks = fields.filter((f) => f.type !== "bool" && val(f.key)).map((f) => ipnToken(val(f.key))).filter(Boolean);
+  let ipnSuffix = toks.reduce((acc, t) => (!acc ? t : `${acc}${/[A-Z]$/.test(acc) ? "-" : "X"}${t}`), "");
+  ipnSuffix = ipnSuffix.slice(0, 20).replace(/[.-]+$/, "");
+  if (!IPN_SUFFIX_RE.test(ipnSuffix)) ipnSuffix = "";
+
+  // Tags: the category path, text and choice values (thread, bore, color), and Yes specs.
+  const raw = [
+    ...path.map((c) => c.name),
+    ...(def?.fields ?? []).filter((f) => f.text && clean[f.key] != null && f.key !== "len_unit").map((f) => String(clean[f.key])),
+    ...fields.filter((f) => (f.type === "choice" || f.type === "text") && val(f.key)).map((f) => val(f.key)),
+    ...fields.filter((f) => f.type === "bool" && val(f.key) === "true").map((f) => f.label),
+  ];
+  const tags = [...new Set(raw.map((x) => x.toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ").trim()).filter((x) => x && x.length <= 30))].slice(0, 10);
+
+  return { name, description, ipnSuffix, tags };
+}
+
+// Learning from the parts already in the category: each sibling's name, IPN number, description
+// and tags are turned into a template by swapping its own values for slots ("3 in. Compliant
+// Wheels" → "{s.od:f} in. {p.type} {cat}"), and the template most siblings share is filled in
+// with the new part's values. Fields with no usable pattern fall back to suggestPart().
+
+export interface SiblingPart {
+  name: string; description: string | null; ipn_suffix: string | null; tags: string[] | null;
+  shape: Shape; size: Record<string, unknown> | null; specs: Record<string, unknown> | null;
+}
+
+type Slots = Map<string, string>; // slot → text for this part
+
+const decStr = (n: number) => String(Math.round(n * 10000) / 10000);
+
+/** The values a part's text can be built from, keyed by slot. */
+function textSlots(catName: string, shape: Shape, size: Record<string, unknown>, specs: Record<string, unknown>): Slots {
+  const m: Slots = new Map();
+  const clean = cleanSize(shape, size);
+  const line = sizeLine(shape, clean);
+  if (line) m.set("{size}", line);
+  if (catName) m.set("{cat}", catName);
+  for (const [k, v] of Object.entries(clean)) {
+    if (typeof v === "number") { m.set(`{s.${k}:f}`, frac(v)); m.set(`{s.${k}:d}`, decStr(v)); }
+    else m.set(`{s.${k}}`, v);
+  }
+  for (const [k, v] of Object.entries(specs)) {
+    const s = String(v ?? "").trim();
+    if (s && s !== "true" && s !== "false") m.set(`{p.${k}}`, s);
+  }
+  return m;
+}
+
+function ipnSlots(shape: Shape, size: Record<string, unknown>, specs: Record<string, unknown>): Slots {
+  const m: Slots = new Map();
+  for (const [k, v] of Object.entries(cleanSize(shape, size))) { const t = ipnToken(v); if (t) m.set(`{s.${k}}`, t); }
+  for (const [k, v] of Object.entries(specs)) {
+    const s = String(v ?? "").trim();
+    if (s && s !== "true" && s !== "false") { const t = ipnToken(s); if (t) m.set(`{p.${k}}`, t); }
+  }
+  return m;
+}
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Swap a part's own values in its text for slots. Longest values first; whole values only. */
+function toTemplate(text: string, slots: Slots, ipn = false): string | null {
+  const pairs = [...slots].filter(([, v]) => v.length > 0).sort((a, b) => b[1].length - a[1].length);
+  const used: string[] = []; // matched slots, in order; slot i is marked by private-use char U+E000+i
+  const keys = new Set<string>(); // one form (fraction or decimal) per size value
+  let out = text;
+  for (const [slot, v] of pairs) {
+    const key = slot.replace(/:[fd]\}$/, "}");
+    if (keys.has(key) || used.length > 200) continue;
+    const before = ipn ? (/^[0-9.]/.test(v) ? "(?<![0-9.])" : "(?<![A-Z])") : "(?<![A-Za-z0-9./#])";
+    const after = ipn ? (/[0-9.]$/.test(v) ? "(?![0-9.])" : "(?![A-Z])") : "(?![A-Za-z0-9/]|\\.\\d)";
+    const re = new RegExp(before + esc(v) + after, ipn ? "g" : "gi");
+    if (!re.test(out)) continue;
+    out = out.replace(re, String.fromCharCode(0xe000 + used.length));
+    used.push(slot);
+    keys.add(key);
+  }
+  // Only a pattern if it uses at least one of the part's own values, not just the category name.
+  if (!used.some((x) => x !== "{cat}")) return null;
+  return out.replace(/[\ue000-\ue0ff]/g, (c) => used[c.charCodeAt(0) - 0xe000]!);
+}
+
+/** Fill a template; slots the new part has no value for are dropped, with their separators. */
+function fillTemplate(tpl: string, slots: Slots, ipn = false): string | null {
+  let missing = 0;
+  let filled = 0;
+  let out = tpl.replace(/\{[a-z]+(?:\.[a-z0-9_]+)?(?::[fd])?\}/gi, (slot) => {
+    const v = slots.get(slot);
+    if (v == null || v === "") { missing++; return "\u0002"; }
+    if (slot !== "{cat}") filled++;
+    return v;
+  });
+  if (!filled) return null;
+  if (missing) {
+    out = ipn
+      ? out.replace(/[X-]?\u0002/g, "").replace(/^[X.-]+|[X.-]+$/g, "")
+      : out.replace(/\s*[×x,·-]?\s*\u0002\s*/g, " ").replace(/\(\s*\)/g, "");
+  }
+  return out.replace(/\s+/g, " ").replace(/\s+([.,])/g, "$1").trim();
+}
+
+function mostCommon(xs: (string | null)[]): string | null {
+  const n = new Map<string, number>();
+  for (const x of xs) if (x) n.set(x, (n.get(x) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [k, c] of n) if (best == null || c > n.get(best)!) best = k; // ties keep the most recent
+  return best;
+}
+
+/** Suggestions for a new part, patterned on the other parts in its category (newest first). */
+export function suggestFromSiblings(cats: Category[], categoryId: string | null | undefined, shape: Shape,
+  size: Record<string, unknown>, specs: Record<string, unknown>, siblings: SiblingPart[]): PartSuggestion & { learned: boolean } {
+  const base = suggestPart(cats, categoryId, shape, size, specs);
+  const path = categoryPath(cats, categoryId);
+  const catName = path[path.length - 1]?.name ?? "";
+  if (!siblings.length) return { ...base, learned: false };
+  const mine = textSlots(catName, shape, size, specs);
+  const mineIpn = ipnSlots(shape, size, specs);
+  const sib = siblings.map((p) => ({ p, t: textSlots(catName, p.shape, p.size ?? {}, p.specs ?? {}), i: ipnSlots(p.shape, p.size ?? {}, p.specs ?? {}) }));
+
+  const pick = (tpls: (string | null)[], slots: Slots, ipn = false) => {
+    const tpl = mostCommon(tpls);
+    return tpl ? fillTemplate(tpl, slots, ipn) : null;
+  };
+  const name = pick(sib.map((s) => toTemplate(s.p.name, s.t)), mine);
+  const description = pick(sib.map((s) => (s.p.description ? toTemplate(s.p.description, s.t) : null)), mine);
+  let ipnSuffix = pick(sib.map((s) => (s.p.ipn_suffix ? toTemplate(s.p.ipn_suffix, s.i, true) : null)), mineIpn, true);
+  if (ipnSuffix && !IPN_SUFFIX_RE.test(ipnSuffix)) ipnSuffix = null;
+
+  // Tags: the ones most siblings share (as slots when they are the sibling's own values), filled in.
+  const counts = new Map<string, number>();
+  for (const s of sib) {
+    const seen = new Set<string>();
+    for (const tag of s.p.tags ?? []) {
+      const slot = [...s.t].find(([, v]) => v.toLowerCase() === tag.toLowerCase())?.[0];
+      seen.add(slot ?? tag.toLowerCase());
+    }
+    for (const k of seen) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const need = Math.max(1, Math.ceil(sib.length / 2));
+  const learnedTags = [...counts].filter(([, c]) => c >= need).sort((a, b) => b[1] - a[1])
+    .map(([k]) => (k.startsWith("{") ? mine.get(k)?.toLowerCase() : k)).filter((x): x is string => !!x);
+  const tags = [...new Set([...learnedTags, ...(learnedTags.length ? [] : base.tags)])].slice(0, 10);
+
+  return {
+    name: name || base.name,
+    description: description || base.description,
+    ipnSuffix: ipnSuffix ?? base.ipnSuffix,
+    tags,
+    learned: !!(name || description || ipnSuffix || learnedTags.length),
+  };
+}
