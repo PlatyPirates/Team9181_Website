@@ -3,7 +3,7 @@ import type { Member } from "@/lib/auth";
 import type { AvatarConfig } from "@/lib/profile";
 
 export const ATT_PERMS = [
-  "use", "hide_board", "see_history", "approve", "approve_hours", "check_others", "run_kiosk", "metrics", "edit_sessions", "settings", "manage_permissions",
+  "use", "hide_board", "see_history", "meeting_times", "approve", "approve_hours", "check_others", "run_kiosk", "metrics", "edit_sessions", "settings", "manage_permissions",
 ] as const;
 export type AttPerm = (typeof ATT_PERMS)[number];
 

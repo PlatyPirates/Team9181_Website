@@ -206,9 +206,10 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
         starts_at: times.starts_at,
         ends_at: times.ends_at,
         title,
-        location: fields.location,
-        description: fields.description,
-        notes: fields.notes,
+        // null means "same as the series", so a field cleared for this date is saved as "".
+        location: fields.location ?? (ev.location ? "" : null),
+        description: fields.description ?? (ev.description ? "" : null),
+        notes: fields.notes ?? (ev.notes ? "" : null),
         updated_by: me.id,
       },
       { onConflict: "event_id,original_start" },
@@ -257,8 +258,19 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
       .single();
     if (error || !data) return { error: error?.message ?? "Couldn't split the series." };
     await setGroups(sb, data.id as string, groupsToSet);
+    // Single-date changes, RSVPs, away notices and sign-up sheets move to the new series (0063).
+    const { error: moveErr } = rrule
+      ? await sb.rpc("cal_split_dates", { p_old: ev.id, p_new: data.id, p_since: input.occurrence })
+      : { error: null };
+    if (moveErr) console.error("[calendar] move single dates", moveErr.message);
     revalidate(true);
-    return { ok: true, id: data.id as string, message: "Updated this and following dates." };
+    return {
+      ok: true,
+      id: data.id as string,
+      message: moveErr
+        ? "Updated this and following dates, but changes and RSVPs on single dates didn't carry over. Check those dates."
+        : "Updated this and following dates.",
+    };
   }
 
   // Whole event / series. Groups first so an approver never loses sight of it.

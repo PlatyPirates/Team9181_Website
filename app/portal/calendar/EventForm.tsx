@@ -21,6 +21,8 @@ export type FormTarget =
       occurrence: string;
       occStart: string;
       occEnd: string;
+      /** What this one date shows now: its own changes, else the series' values. */
+      occText: { title: string; location: string; description: string; notes: string };
     };
 
 const DAYS: [string, string][] = [["SU", "S"], ["MO", "M"], ["TU", "T"], ["WE", "W"], ["TH", "T"], ["FR", "F"], ["SA", "S"]];
@@ -59,15 +61,17 @@ function initial(ctx: CalendarContext, target: FormTarget): EventInput {
     e = { date: last.toFormat("yyyy-MM-dd"), time: "00:00" };
   }
   const pub = ctx.groups.find((g) => g.kind === "public");
+  // One date keeps its own title, place and text; wider edits start from the series.
+  const text = target.scope === "this" && ev.rrule ? target.occText : ev;
   return {
     id: ev.id,
     scope: target.scope,
     occurrence: target.occurrence,
-    title: ev.title,
-    description: ev.description ?? "",
-    notes: ev.notes ?? "",
+    title: text.title,
+    description: text.description ?? "",
+    notes: text.notes ?? "",
     customLabel: ev.custom_label ?? "",
-    location: ev.location ?? "",
+    location: text.location ?? "",
     linkUrl: ev.link_url ?? "",
     allDay: ev.all_day,
     startDate: s.date, startTime: s.time, endDate: e.date, endTime: e.time,

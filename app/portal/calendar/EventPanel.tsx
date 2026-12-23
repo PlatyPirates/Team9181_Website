@@ -11,6 +11,7 @@ import { addComment, deleteEvent, removeComment, setRsvp } from "./actions";
 import type { FormTarget } from "./EventForm";
 import EventTraining from "./EventTraining";
 import EventSignup from "./EventSignup";
+import EventAttended from "./EventAttended";
 import { btnGhost, btnSmall, chip, errorBox, inputBase, inputCls, labelCls, muted } from "./styles";
 
 interface Detail {
@@ -111,7 +112,15 @@ export default function EventPanel({
 
   const startEdit = (sc: EditScope) => {
     if (!d || !ev) return;
-    onEdit({ kind: "edit", event: ev, groupIds: d.groupIds, scope: sc, occurrence, occStart, occEnd });
+    // "This and following" starts from the series' regular time, so a change
+    // made to this one date (a later start, "CANCELLED") doesn't spread.
+    const regular = sc === "following" && recurring && occurrence;
+    onEdit({
+      kind: "edit", event: ev, groupIds: d.groupIds, scope: sc, occurrence,
+      occStart: regular ? occurrence : occStart,
+      occEnd: regular ? new Date(Date.parse(occurrence) + dur).toISOString() : occEnd,
+      occText: { title, location: location ?? "", description: description ?? "", notes: notes ?? "" },
+    });
   };
 
   const doDelete = (sc: EditScope) => {
@@ -181,6 +190,7 @@ export default function EventPanel({
                   <dd className="whitespace-pre-line text-[color:var(--p-text)]">{description}</dd>
                 </div>
               )}
+              {!ev.all_day && <EventAttended eventId={eventId} occurrence={occurrence} />}
               <EventTraining eventId={eventId} />
               {!ev.all_day && occEnd && (
                 <div>
