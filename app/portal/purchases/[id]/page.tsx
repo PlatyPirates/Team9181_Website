@@ -5,15 +5,16 @@ import { createClient } from "@/utils/supabase/server";
 import {
   budgetInfo, canOpenInventory, fundOptions, loadFiles, loadLines, loadLinkedParts, loadOrders, loadRequest, loadRules, peopleNames, requirePur, waitingCounts,
 } from "@/lib/purchases-server";
-import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, type LineHistory } from "@/lib/purchases";
+import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, wholeArrival, type LineHistory } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { addReturn, makeGift, payOut, reclassify, receiveAll, recordGift, refundReceived, saveReceiptTotal, setCheckIn, undoGift, undoPayout, updateOrder } from "../actions";
-import { ActButton, CancelButton, DecidePanel, FileBox, LinePart, OwnerActions, ReceiveRow } from "../_components/client";
+import { ActButton, ArrivalDates, CancelButton, DecidePanel, FileBox, LinePart, OwnerActions, ReceiveRow } from "../_components/client";
 import {
   Field, Flag, errorBox, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
 } from "../_components/ui";
 import { indentLabel } from "@/lib/finance";
 import { cycleLabel, remindLabel } from "@/lib/subscriptions";
+import { countedTotal, sumReceipts } from "@/lib/receipts";
 
 export const metadata: Metadata = { title: "Purchase · Purchases" };
 
@@ -57,12 +58,14 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const { data: subRow } = r.sub_id ? await sb.from("fin_subscriptions").select("id").eq("id", r.sub_id).maybeSingle() : { data: null };
   const subVisible = !!subRow;
   const names = await peopleNames(sb, [
-    r.requested_by, r.sub_owner, order?.placed_by, payout?.paid_by,
+    r.requested_by, r.sub_owner, r.gifted_by, order?.placed_by, payout?.paid_by,
     ...(approvals ?? []).map((a) => a.approver_id as string), ...(activity ?? []).map((a) => a.actor_id as string),
     ...lines.map((l) => l.received_by),
   ]);
 
   const mine = r.requested_by === ctx.me.id;
+  // A Lead may confirm their own gift; the history says so. Anyone else's needs a second person.
+  const confirmOwn = mine && ctx.me.role === "lead";
   const vendor = ctx.vendors.find((v) => v.id === r.vendor_id);
   const fund = ctx.funds.find((f) => f.id === r.fund_id);
   const method = order?.method_id ? ctx.methods.find((m) => m.id === order.method_id) : null;
@@ -78,8 +81,14 @@ export default async function PurchasePage({ params, searchParams }: { params: P
     && (ctx.can("approve_big") || ctx.can("order") || (ctx.can("approve") && r.status === "submitted"));
   const decideMode = canApprove ? (r.status === "submitted" ? "approve" : r.overrun_pending ? "overrun" : r.review_pending ? "review" : null) : null;
   const hasReceipt = files.some((f) => f.request_id === id && f.kind === "receipt");
-  // The newest receipt that was read fills in the total and date until the buyer saves their own.
-  const scanned = files.findLast((f) => f.request_id === id && f.kind === "receipt" && f.receipt)?.receipt ?? null;
+  // The receipts fill in the total and date until the buyer saves their own: all of them together, or the newest one when that's not certain.
+  const paying = files.filter((f) => f.request_id === id && f.kind === "receipt");
+  const sum = sumReceipts(paying.map((f) => f.receipt));
+  const newest = paying.findLast((f) => f.receipt)?.receipt ?? null;
+  const scanned = paying.length && !sum.unread && !sum.twins ? { total: sum.total, bought_on: sum.boughtOn } : newest && { total: countedTotal(newest), bought_on: newest.bought_on };
+  const arrival = wholeArrival(r, order);
+  const canSetArrival = r.pays === "team" ? r.status === "ordered" && !!order && (ctx.can("order") || ctx.can("receive"))
+    : (mine || ctx.can("order") || ctx.can("receive")) && ["submitted", "approved", "reimbursed", "gifted"].includes(r.status);
   const fileProps = (f: (typeof files)[number]) => ({ id: f.id, name: f.name, kind: f.kind, bucket: f.bucket, path: f.path, url: f.url, receipt: f.receipt });
   const vendorCheck = { vendor: vendor?.name ?? null, taxExempt: !!vendor?.tax_exempt, boughtOn: r.purchased_on };
   const returnsByLine = new Map<string, Record<string, unknown>[]>();
@@ -190,6 +199,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                                 {l.received_by ? <span className={faint}> · {names[l.received_by]}, {dt(l.received_at)}</span> : null}
                                 {l.receive_note ? <span className={faint}> · {l.receive_note}</span> : null}</>
                               : <span className={faint}>Not yet</span>}
+                            {l.qty_received < l.qty && (l.expected_on ?? arrival) && (
+                              <span className={(l.expected_on ?? arrival)! < today ? "font-semibold text-[color:var(--p-error-text)]" : faint}> · expected {shortDate((l.expected_on ?? arrival)!)}</span>
+                            )}
                           </div>
                           <div className="mt-1"><ReceiveRow line={l} canReceive={receivable} /></div>
                           {r.pays === "team" && l.condition && l.condition !== "good" && (ctx.can("order") || ctx.can("receive")) && !(returnsByLine.get(l.id) ?? []).length && (
@@ -217,6 +229,18 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               </table>
             </div>
           </section>
+
+          {(canSetArrival || (r.pays === "person" && (arrival || lines.some((l) => l.expected_on)))) && !allIn && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>Arrival</h2>
+              <p className={`mt-1 text-sm ${muted}`}>{arrival ? `Expected ${shortDate(arrival, true)}` : lines.some((l) => l.expected_on && l.qty_received < l.qty) ? "No date for everything" : "No date yet"}{lines.some((l) => l.expected_on && l.qty_received < l.qty) ? ", except:" : "."}</p>
+              <ul className={`text-sm ${muted}`}>
+                {lines.filter((l) => l.expected_on && l.qty_received < l.qty).map((l) => <li key={l.id}>{l.name}: {shortDate(l.expected_on!, true)}</li>)}
+              </ul>
+              {r.pays === "person" && !r.check_in && <p className={`mt-1 text-xs ${faint}`}>It only shows on the Receiving page if checking items in is on.</p>}
+              {canSetArrival && <ArrivalDates id={id} lines={lines} whole={arrival} orderWide={!!order && (siblings ?? []).length > 0} />}
+            </section>
+          )}
 
           {canSetCheckIn && (
             <section className={panel}>
@@ -300,12 +324,12 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               <h2 className={sectionTitle}>{mine ? "Your gift to the team" : `A gift from ${names[r.requested_by ?? ""] ?? "a member"}`}</h2>
               {r.status === "gifted" ? (
                 <div className="mt-2 text-sm">
-                  {money(r.actual_total)} given{r.gifted_at ? `, recorded ${dt(r.gifted_at)}` : ""}.{mine ? " Thank you!" : ""}
+                  {money(r.actual_total)} given{r.gifted_at ? `, confirmed ${dt(r.gifted_at)}${r.gifted_by ? ` by ${names[r.gifted_by] ?? "someone"}${r.gifted_by === r.requested_by ? " (their own gift)" : ""}` : ""}` : ""}.{mine ? " Thank you!" : ""}
                   {ctx.can("pay_out") && <span className="ml-2"><ActButton action={undoGift.bind(null, id)} label="Undo" confirm="Yes, undo this gift" /></span>}
                 </div>
               ) : (
                 <div className="mt-2 grid gap-3 text-sm">
-                  <p className={muted}>{mine ? "It won't be paid back. It counts toward your total once someone confirms the receipt." : "Nothing to pay back. Confirm the receipt to count it toward their total."}</p>
+                  <p className={muted}>{mine ? `It won't be paid back. ${confirmOwn && ctx.can("pay_out") ? "You or someone else" : "Someone else"} still needs to confirm the receipt.` : "Nothing to pay back. Confirm the receipt to count it toward their total."}</p>
                   {!hasReceipt && <p className={muted}>{mine ? "Upload your receipt below." : "Waiting for the receipt."}</p>}
                   {mine && r.status === "approved" && (
                     <ActionForm action={saveReceiptTotal.bind(null, id)} submitLabel="Save receipt total" className="grid gap-3 sm:grid-cols-2">
@@ -313,8 +337,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       <Field label="Bought on"><input type="date" name="purchased_on" defaultValue={r.purchased_on ?? scanned?.bought_on ?? ""} className={inputCls} /></Field>
                     </ActionForm>
                   )}
-                  {ctx.can("pay_out") && !mine && r.status === "approved" && (
-                    <ActionForm action={recordGift.bind(null, id)} submitLabel="Confirm and record gift" className="grid gap-3 sm:grid-cols-2">
+                  {ctx.can("pay_out") && (!mine || confirmOwn) && r.status === "approved" && (
+                    <ActionForm action={recordGift.bind(null, id)} submitLabel={mine ? "Confirm my own gift" : "Confirm and record gift"} className="grid gap-3 border-t border-[color:var(--p-border)] pt-3 sm:grid-cols-2">
+                      {mine && <p className={`sm:col-span-2 ${muted}`}>As a Lead you can confirm this yourself. The history will show that you confirmed your own gift.</p>}
                       <Field label="Receipt total"><input name="amount" defaultValue={r.actual_total ?? r.approved_total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
                     </ActionForm>
                   )}

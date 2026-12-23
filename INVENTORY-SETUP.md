@@ -38,6 +38,16 @@ Leads get everything; Permissions is for Leads and the team admin. Override any 
 Inventory > Locations > Print labels. Labels are QR codes of normal portal links, so any phone
 camera opens the part or bin. Avery 5160 (small) or 5163 (large); print at 100% scale.
 
+**Label-maker tape** (Brother PT-P710BT or another 180 dpi P-touch, 18 or 24 mm TZe tape), in the same Label size list:
+- **Bin strip**: QR, part number, location at the right edge, description under it. 70 mm long by default. On 18 mm
+  tape it fits the 3 x 3/4 in. label slot of a Uline S-13396 bin; 24 mm is too tall for the slot and sticks on the front.
+- **Mini part label**: QR only, or QR with the part number sideways next to it.
+
+**Download PNG** is drawn at the printer's own 180 dpi, one pixel per printed dot. In P-touch Editor pick the tape width,
+insert the image and keep it at full tape height. **Print** opens the browser's print window with a page per label: pick the
+Brother printer, the tape width, 100% scale, no margins. Printers with another dpi (PT-P900 family, 360) still work.
+On tape the QR link leaves out the IPN and name to keep the QR squares big; it opens the same part page.
+
 ## 5. Optional
 - `INVENTORY_FROM_EMAIL` env var on Vercel (falls back to `TRAINING_FROM_EMAIL`, then `RECRUITING_FROM_EMAIL`).
 - Low-stock alerts ride on the existing background job (`/api/calendar/cron`, on the Lead's schedule); nothing new to schedule.

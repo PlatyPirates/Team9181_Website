@@ -6,9 +6,9 @@ import { viewUrls } from "@/lib/files-client";
 import { shrinkPhoto } from "@/lib/receipt-photo";
 import { readReceipt } from "@/lib/receipt-reader";
 import { money, shortDate } from "@/lib/purchases";
-import { addsUp, receiptText, sameStore, type Receipt, type ReceiptFields } from "@/lib/receipts";
+import { addsUp, countedTotal, leftOut, receiptText, sameStore, type Receipt, type ReceiptFields, type ReceiptsSum } from "@/lib/receipts";
 import { btnSmall, faint, muted } from "@/app/portal/sponsors/_components/ui";
-import { applyReceiptTotal } from "../receipt-actions";
+import { applyAllReceipts, applyReceiptTotal } from "../receipt-actions";
 import { ReceiptEdit } from "./ReceiptEdit";
 
 const errText = "text-xs text-[color:var(--p-error-text)]";
@@ -54,8 +54,60 @@ export function DownloadButton({ bucket, path, name }: { bucket: string; path: s
   );
 }
 
-/** Under a receipt or invoice: what was read from it, and anything that doesn't match the purchase. `fresh`: just added from this device, so read it now. */
-export function ReceiptDetails({ file, fresh, check, canRead }: { file: { id: string; name: string; bucket: string; path: string; receipt: Receipt | null }; fresh: File | null; check: ReceiptCheck; canRead: boolean }) {
+/** How an amount from the receipts compares with the purchase. An estimate or approved amount only matters when it's gone over. */
+function compare(amount: number, check: ReceiptCheck): "same" | "under" | "off" | null {
+  if (check.total == null) return null;
+  const diff = Math.round((amount - check.total) * 100);
+  return diff === 0 ? "same" : diff < 0 && !check.exact ? "under" : "off";
+}
+
+/** Under the files, when a purchase has several receipts: what they add up to. */
+export function ReceiptsTotal({ sum, single, check }: { sum: ReceiptsSum; single: boolean; check: ReceiptCheck }) {
+  const router = useRouter();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (sum.unread === sum.count) return null;
+  const result = sum.unread ? null : compare(sum.total, check);
+  const amounts = `${money(sum.total)}${sum.leftOut > 0 ? ` after leaving out ${money(sum.leftOut)}` : ""}`;
+  const canUse = check.canUse && !!check.requestId && !sum.unread && sum.total > 0
+    && (check.totalLabel !== "total entered" || result !== "same" || (!!sum.boughtOn && sum.boughtOn !== check.boughtOn));
+  return (
+    <div className="rounded-lg border border-[color:var(--p-border-strong)] p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="font-semibold text-[color:var(--p-text)]">All {sum.count} receipts together</span>
+        <span className="font-mono font-semibold tabular-nums text-[color:var(--p-text)]">{money(sum.total)}</span>
+      </div>
+      {sum.unread > 0 ? (
+        <p className={`text-xs ${muted}`}>{sum.unread === 1 ? "One receipt has no total yet, so it isn't counted. Read it into text or type it in." : `${sum.unread} receipts have no total yet, so they aren't counted. Read them into text or type them in.`}</p>
+      ) : result === "same" ? (
+        <p className={`text-xs ${muted}`} role="status">✓ They add up to {amounts}, which matches the {check.totalLabel}.</p>
+      ) : result === "under" ? (
+        <p className={`text-xs ${muted}`}>They add up to {amounts}. The {check.totalLabel} is {money(check.total)}.</p>
+      ) : result === "off" && (single
+        ? <p className={`text-xs ${muted}`}>They add up to {amounts}, but one of them matches the {check.totalLabel} of {money(check.total)} by itself.</p>
+        : <p className={errText}>They add up to {amounts}, but the {check.totalLabel} is {money(check.total)}.</p>)}
+      {sum.twins && <p className={`mt-0.5 ${errText}`}>Two receipts have the same date and total. If they&apos;re for the same purchase, remove one.</p>}
+      {(canUse || msg) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {canUse && (
+            <button type="button" className={btnSmall} disabled={pending} onClick={() => start(async () => {
+              const res = await applyAllReceipts(check.requestId!);
+              setMsg(res.error ?? null);
+              if (!res.error) router.refresh();
+            })}>{sum.boughtOn ? "Use the combined total and latest date" : "Use the combined total"}</button>
+          )}
+          {msg && <span className={errText} role="alert">{msg}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Under a receipt or invoice: what was read from it, and anything that doesn't match the purchase. `fresh`: just added from this device, so read it now.
+ * `sum`: it's one of several receipts, so the total is checked on all of them together (see ReceiptsTotal).
+ */
+export function ReceiptDetails({ file, fresh, check, canRead, sum }: { sum?: ReceiptsSum | null; file: { id: string; name: string; bucket: string; path: string; receipt: Receipt | null }; fresh: File | null; check: ReceiptCheck; canRead: boolean }) {
   const router = useRouter();
   const receipt = file.receipt;
   const [msg, setMsg] = useState<string | null>(null);
@@ -109,14 +161,20 @@ export function ReceiptDetails({ file, fresh, check, canRead }: { file: { id: st
   }
 
   const r = receipt;
+  const out = leftOut(r), counts = countedTotal(r);
+  const result = counts == null ? null : compare(counts, check);
   const flags = [
-    r.total != null && check.total != null && (check.exact ? Math.abs(r.total - check.total) : r.total - check.total) >= 0.01 && `The receipt says ${money(r.total)}, but the ${check.totalLabel} is ${money(check.total)}.`,
-    addsUp(r) === false && "The items that were read don't add up to the total. Check them against the photo.",
+    !sum && result === "off" && (out.total > 0
+      ? `After leaving out ${money(out.total)}, the receipt comes to ${money(counts)}, but the ${check.totalLabel} is ${money(check.total)}.`
+      : `The receipt says ${money(counts)}, but the ${check.totalLabel} is ${money(check.total)}.`),
+    // Someone may have typed in just the item to leave out.
+    !(r.edited && out.items > 0) && addsUp(r) === false && "The items that were read don't add up to the total. Check them against the photo.",
     r.store && check.vendor && !sameStore(r.store, check.vendor) && `The receipt is from ${r.store}, not ${check.vendor}.`,
     check.taxExempt && (r.tax ?? 0) > 0 && `${money(r.tax)} tax was charged, but ${check.vendor} is tax exempt on file.`,
   ].filter(Boolean) as string[];
-  const canUse = check.canUse && !!check.requestId && r.total != null && r.total > 0
-    && (check.totalLabel !== "total entered" || r.total !== check.total || (!!r.bought_on && r.bought_on !== check.boughtOn));
+  const canUse = check.canUse && !!check.requestId && counts != null && counts > 0
+    && !(sum && !sum.unread && compare(sum.total, check) === "same")
+    && (check.totalLabel !== "total entered" || result !== "same" || (!!r.bought_on && r.bought_on !== check.boughtOn));
 
   return (
     <div className="mt-1.5 rounded-lg border border-[color:var(--p-border)] p-3">
@@ -128,15 +186,20 @@ export function ReceiptDetails({ file, fresh, check, canRead }: { file: { id: st
         {[r.bought_on && shortDate(r.bought_on, true), r.order_no && `#${r.order_no}`, r.subtotal != null && `subtotal ${money(r.subtotal)}`,
           r.shipping != null && `shipping ${money(r.shipping)}`, r.discount ? `discount ${money(r.discount)}` : null, r.tax != null && `tax ${money(r.tax)}`].filter(Boolean).join(" · ")}
       </p>
+      {out.total > 0 && counts != null && (
+        <p className={`mt-0.5 text-xs ${muted}`}>
+          {money(out.total)} left out{out.tax > 0 ? `, including ${money(out.tax)} of the tax` : ""}. <b className="text-[color:var(--p-text)]">{money(counts)} counts toward this purchase{!sum && result === "same" ? `, which matches the ${check.totalLabel}` : ""}.</b>
+        </p>
+      )}
       {flags.length > 0 && <ul className="mt-1.5 grid gap-0.5">{flags.map((f) => <li key={f} className={errText}>{f}</li>)}</ul>}
       {r.items.length > 0 && (
         <details className="mt-1.5">
           <summary className="cursor-pointer text-xs text-[color:var(--p-accent)] underline">{r.items.length} {r.items.length === 1 ? "item" : "items"}</summary>
           <ul className="mt-1 grid gap-1 text-xs text-[color:var(--p-text)]">
             {r.items.map((i, k) => (
-              <li key={k} className="flex justify-between gap-3">
-                <span className="min-w-0 break-words">{i.qty !== 1 && `${i.qty} × `}{i.name}{i.part_no && <span className={`ml-1.5 font-mono ${faint}`}>{i.part_no}</span>}</span>
-                <span className="font-mono tabular-nums">{i.amount == null ? "–" : money(i.amount)}</span>
+              <li key={k} className={`flex justify-between gap-3 ${i.excluded ? faint : ""}`}>
+                <span className="min-w-0 break-words">{i.excluded && <b>Left out: </b>}{i.qty !== 1 && `${i.qty} × `}{i.name}{i.part_no && <span className={`ml-1.5 font-mono ${faint}`}>{i.part_no}</span>}</span>
+                <span className={`font-mono tabular-nums ${i.excluded ? "line-through" : ""}`}>{i.amount == null ? "–" : money(i.amount)}</span>
               </li>
             ))}
           </ul>
@@ -148,14 +211,14 @@ export function ReceiptDetails({ file, fresh, check, canRead }: { file: { id: st
             const res = await applyReceiptTotal(check.requestId!, id);
             setMsg(res.error ?? null);
             if (!res.error) router.refresh();
-          })}>{r.bought_on ? "Use this total and date" : "Use this total"}</button>
+          })}>{sum ? "Use only this receipt" : r.bought_on ? "Use this total and date" : "Use this total"}</button>
         )}
         {r.text && (
           <button type="button" className={btnSmall} onClick={() => navigator.clipboard.writeText(r.text!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => setMsg("Couldn't copy it."))}>
             {copied ? "Copied" : "Copy text"}
           </button>
         )}
-        {editButton("Correct it")}
+        {editButton("Correct it or leave items out")}
         {readButton("Read again")}
         {problem}
       </div>

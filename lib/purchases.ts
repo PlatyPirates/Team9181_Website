@@ -117,17 +117,21 @@ export interface PurRequest {
   sub_auto_renew: boolean; sub_owner: string | null; sub_remind_days: number; sub_account: string | null;
   sub_manage_url: string | null; sub_renews: string | null; sub_id: string | null;
   // Gifts (0056): paid by the requester, who doesn't want it back. Always pays = "person".
-  gift: boolean; gifted_at: string | null;
+  gift: boolean; gifted_at: string | null; gifted_by: string | null;
   /** Gifted subscription the team won't pay for later, so it needs no approval (0059). */
   gift_covers: boolean;
   // Out-of-pocket purchases only (0057): the items go through Receiving too. Team orders always do.
   check_in: boolean;
+  /** When it should arrive (0061). Team orders keep this on the order instead. */
+  expected_on: string | null;
 }
-export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gift_covers, check_in";
+export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gifted_by, gift_covers, check_in, expected_on";
 
 /** What one person has given (pur_my_gifts), and their answer about being listed as a sponsor. */
 export type GiftListing = "asked" | "published" | "no" | "removed";
 export interface MyGifts { total: number; gifts: number; sponsor_at: number; listing: GiftListing | null; display_name: string | null }
+/** The gift card is a thank-you, not a scoreboard: it stays hidden until someone is close to the sponsor amount ($900 of $1,000), or is being listed. */
+export const showGiftCard = (g: MyGifts) => g.total >= g.sponsor_at * 0.9 || g.listing === "asked" || g.listing === "published";
 export const GIFT_LISTINGS: Record<GiftListing, string> = {
   asked: "Asked to be listed", published: "On the Sponsors page", no: "Prefers not to be listed", removed: "Not listed",
 };
@@ -138,6 +142,8 @@ export interface Line {
   receive_note: string | null;
   // Inventory (0057): the linked part, and how many of these are already in its stock.
   inventory_item_id: string | null; stocked_qty: number;
+  /** Only when this item arrives on a different day than the rest (0061). */
+  expected_on: string | null;
 }
 
 /** The Inventory part a line is linked to. code is "" when this person can't open Inventory. */
@@ -156,6 +162,12 @@ export interface Order {
   subtotal: number; shipping: number; tax: number; discount: number; total: number; tracking_url: string | null; expected_on: string | null;
   notes: string | null; placed_by: string | null;
 }
+
+/** The date for the whole purchase: the order's, or the purchase's own when someone paid out of pocket. */
+export const wholeArrival = (r: Pick<PurRequest, "expected_on">, o: Pick<Order, "expected_on"> | null | undefined) => (o ? o.expected_on : r.expected_on);
+/** The next day something that hasn't arrived yet is expected. */
+export const nextArrival = (lines: Pick<Line, "qty" | "qty_received" | "expected_on">[], whole: string | null): string | null =>
+  lines.filter((l) => l.qty_received < l.qty).map((l) => l.expected_on ?? whole).filter(Boolean).sort()[0] ?? null;
 
 export const ref = (num: number) => `P-${String(num).padStart(4, "0")}`;
 

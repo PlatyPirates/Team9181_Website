@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { canApproveAny, loadRequests, myGifts, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
-import { OPEN_STATUSES, money, todayCT, workOrder } from "@/lib/purchases";
+import { OPEN_STATUSES, money, showGiftCard, todayCT, workOrder } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { saveAlertPrefs, savePayoutPrefs } from "./actions";
 import GiftCard from "./_components/GiftCard";
@@ -57,7 +57,7 @@ export default async function PurchasesHome() {
         </div>
       )}
 
-      {gifts && (gifts.total > 0 || gifts.listing) && <GiftCard g={gifts} name={names[ctx.me.id] ?? ""} />}
+      {gifts && showGiftCard(gifts) && <GiftCard g={gifts} name={names[ctx.me.id] ?? ""} />}
 
       <section className="mt-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

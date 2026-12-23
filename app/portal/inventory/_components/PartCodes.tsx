@@ -91,6 +91,7 @@ export function PartQr({ part, note }: { part: { code: string | null; ipn: strin
           <button type="button" className={btnSmall} onClick={() => downloadPng(`${fileName}.png`, qrSvg(text, caption)).catch(() => setErr("Couldn't make the PNG."))}>PNG</button>
           <button type="button" className={btnSmall} onClick={() => printQr(part.ipn ? `${name} · ${part.ipn}` : name, qrSvg(text, caption))}>Print</button>
           {part.code && <Link href={`/portal/inventory/labels?p=${encodeURIComponent(part.code)}`} className={btnSmall}>Label sheet</Link>}
+          {part.code && <Link href={`/portal/inventory/labels?p=${encodeURIComponent(part.code)}&size=strip`} className={btnSmall}>Tape label</Link>}
         </div>
         <ErrorLine>{err}</ErrorLine>
       </div>

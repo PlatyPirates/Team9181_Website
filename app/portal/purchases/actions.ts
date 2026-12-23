@@ -376,6 +376,20 @@ export async function receiveAll(id: string): Promise<ActionState> {
   }
 }
 
+/** When the items should arrive: one date for everything, plus dates for items that come separately (`line_<id>`). */
+export async function saveArrival(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const lines = [...fd.keys()].filter((k) => k.startsWith("line_") && UUID.test(k.slice(5))).map((k) => ({ id: k.slice(5), on: ymdOrNull(str(fd, k)) }));
+    const { error } = await sb.rpc("pur_set_arrival", { p_id: id, p_on: ymdOrNull(str(fd, "expected_on")), p_lines: lines });
+    if (error) return err(error);
+    refresh();
+    return { ok: true, savedAt: Date.now(), message: "✓ Saved" };
+  } catch (e) {
+    return err(e);
+  }
+}
+
 /** Out-of-pocket purchases: should the items go through Receiving? */
 export async function setCheckIn(id: string, on: boolean): Promise<ActionState> {
   try {
@@ -470,10 +484,12 @@ export async function makeGift(id: string): Promise<ActionState> {
 /** Finance confirms the receipt; the gift then counts toward the person's total. */
 export async function recordGift(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const { sb } = await need("pay_out");
+    const { me, sb } = await need("pay_out");
     const { data: reached, error } = await sb.rpc("pur_record_gift", { p_id: id, p_amount: amt(str(fd, "amount")) });
     if (error) return err(error);
-    after(() => notifyRequester(id, reached === true ? "gift_sponsor" : "gifted"));
+    const { data: r } = await sb.from("pur_requests").select("requested_by").eq("id", id).maybeSingle();
+    // Leads can confirm their own gift, and don't need a message that they just did.
+    if (reached === true || r?.requested_by !== me.id) after(() => notifyRequester(id, reached === true ? "gift_sponsor" : "gifted"));
     refresh();
     return { ok: true, savedAt: Date.now(), message: "Gift recorded" };
   } catch (e) {

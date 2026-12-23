@@ -4,17 +4,18 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { uploadFile } from "@/lib/files-client";
 import { fileType, shrinkPhoto } from "@/lib/receipt-photo";
-import { READ_KINDS, priceEach, sameStore, type Receipt, type ReceiptFields } from "@/lib/receipts";
+import { READ_KINDS, countedTotal, payingFiles, priceEach, sameStore, sumReceipts, type Receipt, type ReceiptFields } from "@/lib/receipts";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
 import { CYCLES, REMIND_OPTIONS, addMonths, cycleLabel, remindLabel, type SubPick } from "@/lib/subscriptions";
 import { CONDITIONS, FILE_KINDS, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type LinkedPart, type PartHit, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
 import {
-  addFile, cancelRequest, decide, deleteDraft, lookupPrices, receiveLine, removeFile, saveRequest, submitDraft, type ActionState,
+  addFile, cancelRequest, decide, deleteDraft, lookupPrices, receiveLine, removeFile, saveArrival, saveRequest, submitDraft, type ActionState,
 } from "../actions";
+import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { LinkSheet } from "@/app/portal/inventory/_components/LinkSheet";
 import { partHref } from "@/lib/inventory";
-import { DownloadButton, ReceiptDetails, ReceiptStart, saveReading, type ReceiptCheck } from "./Receipt";
+import { DownloadButton, ReceiptDetails, ReceiptStart, ReceiptsTotal, saveReading, type ReceiptCheck } from "./Receipt";
 import { Field, btnCta, btnGhost, btnSmall, errorBox, inputBase, inputCls, muted, faint } from "@/app/portal/sponsors/_components/ui";
 
 export type Opt = { id: string; label: string; depth?: number };
@@ -409,7 +410,7 @@ export function RequestForm(p: FormProps) {
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="person" checked={pays === "person"} onChange={() => setPays("person")} /> I paid (or will pay) and want to be paid back</label>
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="gift" checked={gift} onChange={() => setPays("gift")} /> I paid (or will pay) and it&apos;s my gift to the team</label>
           </div>
-          {gift && <p className={`mt-2 text-sm ${muted}`}>Thank you! You won&apos;t be paid back{freeGift ? ", and it doesn’t need approval" : ""}. Once your receipt is confirmed, it counts toward your total gifts to the team.</p>}
+          {gift && <p className={`mt-2 text-sm ${muted}`}>Thank you! You won&apos;t be paid back{freeGift ? ", and it doesn’t need approval" : ""}. Add your receipt so it can be confirmed.</p>}
           {gift && recurring !== "none" && (
             <div role="radiogroup" aria-labelledby="gift-next" className="mt-3 grid gap-2 text-sm text-[color:var(--p-text)]">
               <span id="gift-next" className="font-semibold">Who pays when it comes up again?</span>
@@ -679,6 +680,31 @@ export function ReceiveRow({ line, canReceive }: { line: Line; canReceive: boole
   );
 }
 
+/** When things should arrive: one date for everything, and a different one for any item that comes separately. */
+export function ArrivalDates({ id, lines, whole, orderWide }: { id: string; lines: Pick<Line, "id" | "name" | "qty" | "qty_received" | "expected_on">[]; whole: string | null; orderWide: boolean }) {
+  const open = lines.filter((l) => l.qty_received < l.qty);
+  if (!open.length) return null;
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-sm text-[color:var(--p-accent)] underline">{whole || open.some((l) => l.expected_on) ? "Change arrival dates" : "Add arrival dates"}</summary>
+      <ActionForm action={saveArrival.bind(null, id)} submitLabel="Save dates" className="mt-2 grid gap-3 text-sm">
+        <Field label="Everything arrives" hint={orderWide ? "For the whole order, including other purchases on it." : undefined}>
+          <input type="date" name="expected_on" defaultValue={whole ?? ""} className={`${inputCls} sm:max-w-48`} />
+        </Field>
+        <fieldset className="grid gap-2">
+          <legend className={`mb-1 text-xs ${muted}`}>Only for items that come on a different day</legend>
+          {open.map((l) => (
+            <label key={l.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-words">{l.name}</span>
+              <input type="date" name={`line_${l.id}`} defaultValue={l.expected_on ?? ""} className={`${inputBase} py-0.5 text-xs`} aria-label={`${l.name} arrives`} />
+            </label>
+          ))}
+        </fieldset>
+      </ActionForm>
+    </details>
+  );
+}
+
 // ---------------------------------------------------------------- files
 
 /** Shrinks a photo, uploads it and adds it to a purchase or order. */
@@ -705,6 +731,8 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt", check 
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const label = (k: string) => FILE_KINDS.find((x) => x.key === k)?.label ?? k;
+  const paying = payingFiles(files);
+  const sum = paying.length > 1 ? sumReceipts(paying.map((f) => f.receipt)) : null;
   return (
     <div className="grid gap-2 text-sm">
       {files.length ? (
@@ -717,11 +745,12 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt", check 
               {f.url && <DownloadButton bucket={f.bucket} path={f.path} name={f.name} />}
               {f.canRemove && <ActButton action={removeFile.bind(null, f.id)} label="Remove" confirm="Yes, remove" />}
               </div>
-              {READ_KINDS.includes(f.kind) && <ReceiptDetails file={f} fresh={fresh?.id === f.id ? fresh.file : null} check={check} canRead={canAdd} />}
+              {READ_KINDS.includes(f.kind) && <ReceiptDetails file={f} fresh={fresh?.id === f.id ? fresh.file : null} check={check} canRead={canAdd} sum={paying.includes(f) ? sum : null} />}
             </li>
           ))}
         </ul>
       ) : <p className={muted}>No files yet.</p>}
+      {sum && <ReceiptsTotal sum={sum} check={check} single={paying.some((f) => f.receipt && check.total != null && countedTotal(f.receipt) === check.total)} />}
       {canAdd && (
         <div className="flex flex-wrap items-center gap-2">
           <select value={kind} onChange={(e) => setKind(e.target.value)} className={`${inputBase} py-1 text-xs`} aria-label="Kind of file">

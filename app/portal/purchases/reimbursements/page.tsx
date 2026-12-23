@@ -65,6 +65,7 @@ export default async function Reimbursements() {
                         <span className="font-mono tabular-nums">{money(r.actual_total ?? r.approved_total)}</span>
                         {!hasReceipt.has(r.id) && <Flag tone="warn">No receipt yet</Flag>}
                         {r.overrun_pending && <Flag tone="bad">Over approved</Flag>}
+                        {pid === ctx.me.id && <span className={`text-xs ${muted}`}>Yours, so someone else has to pay it back</span>}
                         {age > 14 && <Flag tone="bad">{age} days waiting</Flag>}
                       </li>
                     );
@@ -87,6 +88,7 @@ export default async function Reimbursements() {
                 <Link href={`/portal/purchases/${r.id}`} className={linkCls}>{r.title}</Link>
                 <span className="font-mono tabular-nums">{money(r.actual_total ?? r.approved_total)}</span>
                 <span className={muted}>{names[r.requested_by ?? ""] ?? "Someone"}</span>
+                {r.requested_by === ctx.me.id && ctx.me.role !== "lead" && <span className={`text-xs ${muted}`}>Yours, so someone else has to confirm it</span>}
                 {!hasReceipt.has(r.id) && <Flag tone="warn">No receipt yet</Flag>}
               </li>
             ))}

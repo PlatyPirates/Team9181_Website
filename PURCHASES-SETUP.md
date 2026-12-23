@@ -92,5 +92,31 @@ No API key or outside service: the phone, tablet or computer that adds the recei
   pick out the store, date, items and totals; add stores to `STORES` there).
 - Receipts added in the Finances ledger are shrunk but not read.
 
+## Several receipts, and items to leave out
+No setup. With two or more receipts on a purchase, Files shows what they add up to and whether that matches
+the total entered. The buyer can copy the combined total and the latest date over with one click.
+- "Correct it or leave items out" has a "Leave out" tick per item, for things on the receipt that aren't part of
+  the purchase. The item's price and its share of the tax aren't counted (tax is split by price). Shipping still
+  counts in full, unless every item is left out. If the items weren't read, type in just the one to leave out.
+- Receipts count, invoices don't, unless there are only invoices.
+
+## Arrival dates
+Run `supabase/migrations/0061_arrival_dates.sql` after 0060, **before** the code is deployed (the Purchases and
+Inventory pages read its new columns).
+- One date for the whole order or purchase, plus a separate date for any item that comes on a different day.
+  Set them on the purchase page or in Receiving. "Record the order" still has its Expected date.
+- Whoever orders or receives can set them. For out-of-pocket purchases and gifts, so can the buyer.
+- Receiving is grouped by Late, Today, Next 7 days, Later and No date yet. Inventory shows the same dates.
+
+## Confirming gifts, and the history
+- "Your gifts to the team" on the Purchases home page stays hidden until someone reaches 90% of the sponsor amount
+  in Settings ($900 of $1,000), so giving isn't a contest.
+Run `supabase/migrations/0062_pay_back_badge.sql` after 0061.
+- A Lead with Pay out can confirm their own gift. Everyone else's gift needs a second person. Paying someone back
+  always needs a second person.
+- The purchase's History lists who confirmed or undid a gift (and that it was their own), who added or removed
+  files, who changed the receipt total, and who corrected a receipt or left items out of it. Nobody can edit it.
+- The Pay back badge only counts what you can act on yourself.
+
 ## Not built yet
 Card statement matching, grant spending reports, low-stock reorder.

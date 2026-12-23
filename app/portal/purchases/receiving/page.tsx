@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { canOpenInventory, loadLines, loadLinkedParts, loadOrders, loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
-import { CHECK_IN_STATUSES, ref, shortDate, todayCT } from "@/lib/purchases";
-import { ActButton, LinePart, ReceiveRow } from "../_components/client";
+import { CHECK_IN_STATUSES, nextArrival, ref, shortDate, todayCT, wholeArrival, type PurRequest } from "@/lib/purchases";
+import { ActButton, ArrivalDates, LinePart, ReceiveRow } from "../_components/client";
 import { receiveAll, setCheckIn } from "../actions";
-import { Empty, PageHead, PurNav, faint, linkCls, muted, panel } from "../_components/ui";
+import { Empty, PageHead, PurNav, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Receiving · Purchases" };
 
@@ -24,10 +24,12 @@ export default async function Receiving() {
   const linkedParts = await loadLinkedParts(sb, lines);
   const vendorName = new Map(ctx.vendors.map((v) => [v.id, v.name]));
   const today = todayCT();
-  const sorted = [...rows].sort((a, b) => {
-    const ea = (a.order_id && orders.get(a.order_id)?.expected_on) || "9999", eb = (b.order_id && orders.get(b.order_id)?.expected_on) || "9999";
-    return ea.localeCompare(eb);
-  });
+  const whole = (r: PurRequest) => wholeArrival(r, r.order_id ? orders.get(r.order_id) : null);
+  const next = new Map(rows.map((r) => [r.id, nextArrival(lines.filter((l) => l.request_id === r.id), whole(r))]));
+  const sorted = [...rows].sort((a, b) => (next.get(a.id) ?? "9999").localeCompare(next.get(b.id) ?? "9999"));
+  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
+  const groupOf = (d: string | null | undefined) => (!d ? "No date yet" : d < today ? "Late" : d === today ? "Today" : d <= soon ? "Next 7 days" : "Later");
+  const groups = ["Late", "Today", "Next 7 days", "Later", "No date yet"].map((title) => ({ title, list: sorted.filter((r) => groupOf(next.get(r.id)) === title) })).filter((g) => g.list.length);
 
   return (
     <main className="mx-auto max-w-[1600px] px-6 py-10">
@@ -35,11 +37,13 @@ export default async function Receiving() {
         Box showed up? Check each item in. If something&apos;s damaged or wrong, say so and whoever ordered it gets a heads-up.
       </PageHead>
       <PurNav active="receiving" can={ctx.can} waiting={waiting} />
-      {sorted.length ? (
-        <ul className="mt-6 grid gap-4">
-          {sorted.map((r) => {
+      {groups.length ? groups.map((g) => (
+        <section key={g.title} className="mt-6">
+        <h2 className={`${sectionTitle} ${g.title === "Late" ? "!text-[color:var(--p-error-text)]" : ""}`}>{g.title}</h2>
+        <ul className="mt-2 grid gap-4">
+          {g.list.map((r) => {
             const o = r.order_id ? orders.get(r.order_id) : null;
-            const late = o?.expected_on && o.expected_on < today;
+            const all = whole(r), late = g.title === "Late";
             return (
               <li key={r.id} className={panel}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -54,8 +58,9 @@ export default async function Receiving() {
                   </span>
                 </div>
                 <p className={`mt-1 text-xs ${late ? "font-semibold text-[color:var(--p-error-text)]" : muted}`}>
-                  {o ? <>Ordered {shortDate(o.placed_on)}{o.order_no ? ` · #${o.order_no}` : ""}{o.expected_on ? ` · expected ${shortDate(o.expected_on)}` : ""}</>
+                  {o ? <>Ordered {shortDate(o.placed_on)}{o.order_no ? ` · #${o.order_no}` : ""}</>
                     : r.pays === "person" ? <>{r.gift ? "A gift from" : "Bought by"} {names[r.requested_by ?? ""] ?? "a member"}{r.purchased_on ? ` on ${shortDate(r.purchased_on)}` : ""}</> : null}
+                  {all && ` · expected ${shortDate(all)}`}
                   {o?.tracking_url && <> · <a href={o.tracking_url} target="_blank" rel="noreferrer" className={linkCls}>tracking</a></>}
                 </p>
                 <ul className="mt-3 grid gap-2 text-sm">
@@ -63,16 +68,19 @@ export default async function Receiving() {
                     <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--p-border)] pt-2">
                       <span>{l.qty} × {l.name}{l.part_no ? <span className={`ml-1 font-mono text-xs ${faint}`}>{l.part_no}</span> : null}
                         {l.qty_received > 0 && <span className={`ml-2 text-xs ${muted}`}>{l.qty_received} in{l.condition && l.condition !== "good" ? ` · ${l.condition}` : ""}</span>}
+                        {l.expected_on && l.qty_received < l.qty && <span className={`ml-2 text-xs ${l.expected_on < today ? "font-semibold text-[color:var(--p-error-text)]" : muted}`}>expected {shortDate(l.expected_on)}</span>}
                         <LinePart line={l} part={l.inventory_item_id ? linkedParts[l.inventory_item_id] ?? null : null} canLink={inventory} /></span>
                       <ReceiveRow line={l} canReceive />
                     </li>
                   ))}
                 </ul>
+                <ArrivalDates id={r.id} lines={lines.filter((l) => l.request_id === r.id)} whole={all} orderWide={!!o && rows.some((x) => x.id !== r.id && x.order_id === r.order_id)} />
               </li>
             );
           })}
         </ul>
-      ) : <div className="mt-6"><Empty>Nothing on the way.</Empty></div>}
+        </section>
+      )) : <div className="mt-6"><Empty>Nothing on the way.</Empty></div>}
     </main>
   );
 }

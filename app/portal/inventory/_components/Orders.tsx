@@ -7,9 +7,9 @@ import { LinkSheet } from "./LinkSheet";
 import { InvPage, useInv } from "./shell";
 import { Empty, ErrorLine, Loading, btnCta, btnSmall, card, muted } from "./ui";
 
-interface Line { id: string; name: string; part_no: string | null; qty: number; qty_received: number; unit_price: number; condition: string | null; inventory_item_id: string | null }
+interface Line { id: string; name: string; part_no: string | null; qty: number; qty_received: number; unit_price: number; condition: string | null; inventory_item_id: string | null; expected_on: string | null }
 interface Req {
-  id: string; num: number; title: string; status: string; pays: string; check_in: boolean; subteam: string | null; needed_by: string | null;
+  id: string; num: number; title: string; status: string; pays: string; check_in: boolean; subteam: string | null; needed_by: string | null; expected_on: string | null;
   est_total: number; approved_total: number | null; actual_total: number | null;
   vendor: { name: string } | null; order: { po_no: string | null; expected_on: string | null; tracking_url: string | null } | null;
   lines: Line[];
@@ -17,7 +17,7 @@ interface Req {
 const VIEWS = { open: ["approved", "ordered"], received: ["received", "reimbursed", "gifted"], all: ["submitted", "approved", "ordered", "received", "reimbursed", "gifted"] } as const;
 
 const fetchOrders = (view: keyof typeof VIEWS) => sb().from("pur_requests")
-  .select("id, num, title, status, pays, check_in, subteam, needed_by, est_total, approved_total, actual_total, vendor:pur_vendors(name), order:pur_orders(po_no, expected_on, tracking_url), lines:pur_lines(id, name, part_no, qty, qty_received, unit_price, condition, inventory_item_id)")
+  .select("id, num, title, status, pays, check_in, subteam, needed_by, expected_on, est_total, approved_total, actual_total, vendor:pur_vendors(name), order:pur_orders(po_no, expected_on, tracking_url), lines:pur_lines(id, name, part_no, qty, qty_received, unit_price, condition, inventory_item_id, expected_on)")
   .in("status", [...VIEWS[view]]).order("num", { ascending: false }).limit(100);
 
 /** Purchases orders read straight from Supabase (Purchases RLS decides what each person sees). */
@@ -65,7 +65,7 @@ export default function Orders() {
               </div>
               <p className={`text-sm ${muted}`}>
                 {[r.vendor?.name, r.order?.po_no && `PO ${r.order.po_no}`, money(r.actual_total ?? r.approved_total ?? r.est_total), r.subteam,
-                  r.order?.expected_on && `expected ${shortDate(r.order.expected_on)}`].filter(Boolean).join(" · ")}
+                  (r.order ? r.order.expected_on : r.expected_on) && `expected ${shortDate((r.order ? r.order.expected_on : r.expected_on)!)}`].filter(Boolean).join(" · ")}
                 {r.order?.tracking_url && <> · <a href={r.order.tracking_url} target="_blank" rel="noreferrer" className="underline">Tracking ↗</a></>}
               </p>
               <ul className="mt-2 divide-y divide-[color:var(--p-border)] text-sm">
@@ -74,7 +74,7 @@ export default function Orders() {
                   return (
                     <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                       <span className="min-w-0">{l.name}{l.part_no ? <span className={muted}> · {l.part_no}</span> : ""}
-                        <span className={`block text-xs ${muted}`}>{r.pays === "person" && !r.check_in ? "Bought by a member, not being checked in" : `${qty(l.qty_received)} of ${qty(l.qty)} received`}</span></span>
+                        <span className={`block text-xs ${muted}`}>{r.pays === "person" && !r.check_in ? "Bought by a member, not being checked in" : `${qty(l.qty_received)} of ${qty(l.qty)} received`}{l.expected_on && l.qty_received < l.qty ? ` · expected ${shortDate(l.expected_on)}` : ""}</span></span>
                       {p ? <Link href={partHref(p.code)} className="text-xs font-semibold text-[color:var(--p-accent)] underline">→ {p.name}</Link>
                         : can("edit_parts") ? <button type="button" className={btnSmall} onClick={() => setLinking({ line: l, checkInOff: r.pays === "person" && !r.check_in })}>Link to part</button>
                         : <span className={`text-xs ${muted}`}>Not linked</span>}

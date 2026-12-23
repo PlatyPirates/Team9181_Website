@@ -27,7 +27,7 @@ export default function GiftCard({ g, name }: { g: MyGifts; name: string }) {
         <span className="font-mono text-lg font-bold tabular-nums text-[color:var(--p-text)]">{money(g.total)}</span>
       </div>
       {!eligible && !g.listing && (
-        <p className={`mt-1 text-sm ${muted}`}>Thank you! At {money(g.sponsor_at)} in total you can choose to be listed as a team sponsor.</p>
+        <p className={`mt-1 text-sm ${muted}`}>Thank you for giving so much to the team! From {money(g.sponsor_at)} on, you can be listed as a team sponsor if you&apos;d like.</p>
       )}
       {asking && (
         <form className="mt-2 grid gap-3" onSubmit={(e) => { e.preventDefault(); answer(true); }}>
