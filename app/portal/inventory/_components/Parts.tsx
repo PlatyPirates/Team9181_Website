@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { categoryPath, partHref, qty, treeOrder, type Category, type MoveReply, type PartRow, type SpecField } from "@/lib/inventory";
+import { categoryPath, frac, partHref, qty, treeOrder, type Category, type MoveReply, type PartRow, type SpecField } from "@/lib/inventory";
 import { downloadCsv, errMsg, rpc, sb } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import {
@@ -245,7 +245,8 @@ function PartsTable({ cat, f, sort, desc }: { cat: Category | null; f: Filters; 
 const fmtSpec = (x: SpecField, v: unknown) => {
   if (v == null || v === "") return <span className="text-[color:var(--p-text-faint)]">–</span>;
   if (x.type === "bool") return String(v) === "true" ? "Yes" : "No";
-  if (x.type === "number") return <span className="font-mono">{qty(Number(v))}{x.unit ? ` ${x.unit}` : ""}</span>;
+  // Inches read as fractions, like the size line (0.5 → 1/2).
+  if (x.type === "number") return <span className="font-mono">{/^in/i.test(x.unit ?? "") ? frac(v) : qty(Number(v))}{x.unit ? ` ${x.unit}` : ""}</span>;
   return String(v);
 };
 

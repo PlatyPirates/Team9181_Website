@@ -3,11 +3,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  IPN_SUFFIX_RE, PIECE_SHAPES, SHAPES, cleanIpnSuffix, cleanSize, ipnPrefix, partHref, sizeLine, treeOrder, type Part, type PartView, type Shape,
+  IPN_SUFFIX_RE, PIECE_SHAPES, SHAPES, cleanIpnSuffix, cleanSize, ipnPrefix, partHref, sizeFieldsFor, sizeKeys, sizeLine, suggestFromSiblings, treeOrder,
+  type Part, type PartView, type Shape, type SiblingPart,
 } from "@/lib/inventory";
-import { errMsg, rpc, signedUrls, uploadPhoto } from "@/lib/inventory-client";
+import { errMsg, rpc, sb, signedUrls, uploadPhoto } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import { AddCodeSheet, CodeRow, PartQr } from "./PartCodes";
+import { PhotoViewer } from "./PhotoViewer";
 import { ErrorLine, Loading, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
 
 type Draft = Omit<Part, "id" | "code" | "ipn" | "on_hand" | "allocated" | "available" | "low_level" | "uncut_left" | "archived_at" | "archive_reason" | "updated_at"
@@ -22,10 +24,18 @@ const BLANK: Draft = {
   subteam: null, tags: [], tagText: "", notes: null, photos: [], ipn_suffix: null,
 };
 
-const toDraft = (p: Part): Draft => ({
-  ...BLANK, ...p,
-  size: Object.fromEntries(Object.entries(p.size ?? {}).map(([k, v]) => [k, String(v)])),
-  specs: { ...(p.specs ?? {}) },
+const toDraft = (p: Part): Draft => {
+  // A spec value saved under a size key (older parts) moves into the size, which is the one input now.
+  const keys = sizeKeys(p.shape);
+  const size: Record<string, string> = Object.fromEntries(Object.entries(p.size ?? {}).map(([k, v]) => [k, String(v)]));
+  const specs: Record<string, string> = {};
+  for (const [k, v] of Object.entries(p.specs ?? {})) {
+    if (keys.has(k)) { if (!size[k] && v != null && String(v).trim()) size[k] = String(v); } else specs[k] = v as string;
+  }
+  return draftOf(p, size, specs);
+};
+const draftOf = (p: Part, size: Record<string, string>, specs: Record<string, string>): Draft => ({
+  ...BLANK, ...p, size, specs,
   min_qty: p.min_qty == null ? "" : String(p.min_qty), pack_qty: p.pack_qty == null ? "" : String(p.pack_qty),
   price: p.price == null ? "" : String(p.price), tagText: (p.tags ?? []).join(", "),
 });
@@ -37,7 +47,8 @@ const t = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
 function toRecord(d: Draft) {
   return {
     name: d.name.trim(), description: t(d.description), category_id: d.category_id, shape: d.shape, size: cleanSize(d.shape, d.size),
-    specs: Object.fromEntries(Object.entries(d.specs).filter(([, v]) => v !== "" && v != null)),
+    // Size keys live in size only, so a stale spec copy can't override the size in the table.
+    specs: Object.fromEntries(Object.entries(d.specs).filter(([k, v]) => v !== "" && v != null && !sizeKeys(d.shape).has(k))),
     part_no: t(d.part_no), vendor_id: d.vendor_id || null, vendor2_id: d.vendor2_id || null, url: t(d.url), unit: t(d.unit) ?? "each",
     pack_qty: n(d.pack_qty), price: n(d.price), links: d.links.filter((l) => l.url.trim()), default_location_id: d.default_location_id || null,
     min_qty: n(d.min_qty), track_pieces: d.track_pieces, keep_uncut: d.keep_uncut, is_component: d.is_component, is_assembly: d.is_assembly,
@@ -47,7 +58,25 @@ function toRecord(d: Draft) {
   };
 }
 
-export default function PartForm() {
+/**
+ * With cacheComponents, Next keeps a page you leave mounted (hidden in <Activity>), and
+ * /new?dup=… → /new reuses the same instance, so a canceled or unfinished part would come back.
+ * The key gives each URL its own form, and a plain new part starts blank on every visit.
+ * Duplicate and edit keep their state as before.
+ */
+export default function PartFormPage() {
+  const sp = useSearchParams();
+  const fresh = !sp.get("edit") && !sp.get("dup");
+  const [visit, setVisit] = useState(0);
+  // Cleanup runs when the page is hidden or left: the next visit gets a new form.
+  useEffect(() => {
+    if (!fresh) return;
+    return () => setVisit((v) => v + 1);
+  }, [fresh]);
+  return <PartForm key={`${sp.toString()}#${fresh ? visit : 0}`} />;
+}
+
+function PartForm() {
   const sp = useSearchParams();
   const router = useRouter();
   const { catalog, can, ready } = useInv();
@@ -71,6 +100,32 @@ export default function PartForm() {
   const [addingCode, setAddingCode] = useState(false);
   const [savedCode, setSavedCode] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [viewing, setViewing] = useState<number | null>(null);
+  // New parts: name, description, IPN number and tags fill in from the category, size and specs,
+  // patterned on the other parts in the category. A field stops following once it's typed in.
+  const auto = !editCode && !dupCode;
+  const [manual, setManual] = useState<Record<AutoField, boolean>>({ name: !!sp.get("name"), description: false, ipn: false, tags: false });
+  const [sibs, setSibs] = useState<{ cat: string; parts: SiblingPart[] } | null>(null);
+  const catId = d?.category_id ?? "";
+  useEffect(() => {
+    if (!auto || !ready || !catId) return;
+    let live = true;
+    sb().from("inv_parts").select("name, description, ipn_suffix, tags, shape, size, specs").eq("category_id", catId).is("archived_at", null)
+      .order("updated_at", { ascending: false }).limit(25)
+      .then(({ data }) => { if (live) setSibs({ cat: catId, parts: (data ?? []) as SiblingPart[] }); });
+    return () => { live = false; };
+  }, [auto, ready, catId]);
+  const sug = auto && d && catalog
+    ? suggestFromSiblings(catalog.categories, d.category_id, d.shape, d.size, d.specs, sibs?.cat === d.category_id ? sibs.parts : [])
+    : null;
+  // What the form shows and saves: suggestions in the fields nobody has typed in.
+  const ef: Draft | null = d && sug ? {
+    ...d,
+    name: manual.name ? d.name : sug.name,
+    description: manual.description ? d.description : sug.description || null,
+    ipn_suffix: manual.ipn ? d.ipn_suffix : sug.ipnSuffix || null,
+    tagText: manual.tags ? d.tagText : sug.tags.join(", "),
+  } : d;
 
   useEffect(() => {
     if (!ready || !(editCode || dupCode)) return;
@@ -91,7 +146,7 @@ export default function PartForm() {
 
   // IPN: category prefix + typed number, checked against the other parts as you type.
   const prefix = catalog && d?.category_id ? ipnPrefix(catalog.categories, d.category_id) : null;
-  const suffix = cleanIpnSuffix(d?.ipn_suffix ?? "");
+  const suffix = cleanIpnSuffix(ef?.ipn_suffix ?? "");
   const ipn = prefix && suffix ? `${prefix}-${suffix}` : null;
   const [taken, setTaken] = useState<{ ipn: string; by: { code: string; name: string; archived: boolean } | null } | null>(null);
   const baseId = base?.part.id ?? null;
@@ -105,20 +160,30 @@ export default function PartForm() {
   }, [ipn, suffix, baseId]);
   const ipnUser = ipn && taken?.ipn === ipn ? taken.by : null;
 
-  if (!d) return <InvPage eyebrow="Part" title="Edit part">{err ? <ErrorLine>{err}</ErrorLine> : <Loading />}</InvPage>;
+  if (!d || !ef) return <InvPage eyebrow="Part" title="Edit part">{err ? <ErrorLine>{err}</ErrorLine> : <Loading />}</InvPage>;
 
   const editing = !!base;
   const direct = editing ? can("edit_parts") && (!base.part.locked || can("manage_categories")) : can("add_parts");
   const asking = !direct && (can("request_edits") || can("edit_parts"));
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => x && { ...x, [k]: v });
-  const shapeDef = SHAPES.find((s) => s.key === d.shape)!;
+  // Typing in a suggested field keeps what's typed; "Use suggestion" hands it back.
+  const setAuto = <K extends keyof Draft>(f: AutoField, k: K, v: Draft[K]) => { if (auto) setManual((m) => ({ ...m, [f]: true })); set(k, v); };
+  const hint = (f: AutoField, suggested: string, shown: string) => !sug ? null : !manual[f]
+    ? (suggested ? <span className={`text-xs ${muted}`}>Filled in from {sug.learned ? "similar parts in this category" : "the category, size and specs"}. Type to change it.</span> : null)
+    : suggested && suggested !== shown ? (
+      <button type="button" className={`justify-self-start text-left text-xs underline ${muted}`} onClick={() => setManual((m) => ({ ...m, [f]: false }))}>
+        Use suggestion: {suggested.length > 60 ? `${suggested.slice(0, 60)}…` : suggested}
+      </button>
+    ) : null;
+  // The category may call its size fields something else (Wheels: Diameter, Bore, Width).
+  const sizeFields = sizeFieldsFor(d.shape, cat);
   const preview = sizeLine(d.shape, cleanSize(d.shape, d.size));
   const locs = treeOrder(catalog?.locations ?? []);
 
   const save = async () => {
     setBusy(true); setErr(null);
     try {
-      const rec = toRecord(d);
+      const rec = toRecord(ef);
       if (!rec.name) throw new Error("Give the part a name.");
       if (!rec.category_id) throw new Error("Pick a category.");
       if (rec.ipn_suffix && !IPN_SUFFIX_RE.test(rec.ipn_suffix)) throw new Error("The IPN number can use letters, numbers, dots and dashes (up to 20), like M3X10.");
@@ -194,7 +259,10 @@ export default function PartForm() {
     <InvPage eyebrow="Part" title={title} sub={asking ? "Your changes go to an approver before they show up." : undefined}>
       <form className="grid max-w-3xl gap-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Section title="Identity">
-          <L label="Name"><input value={d.name} onChange={(e) => set("name", e.target.value)} required className={inputCls} placeholder="Socket head cap screw" /></L>
+          <L label="Name">
+            <input value={ef.name} onChange={(x) => setAuto("name", "name", x.target.value)} required className={inputCls} placeholder="Socket head cap screw" />
+            {hint("name", sug?.name ?? "", ef.name)}
+          </L>
           <L label="Category">
             <select value={d.category_id} required className={inputCls} onChange={(e) => {
               const c = catalog?.categories.find((x) => x.id === e.target.value);
@@ -212,7 +280,7 @@ export default function PartForm() {
               <span className="flex shrink-0 items-center rounded-l border border-r-0 border-[color:var(--p-border-strong)] bg-[color:var(--p-hint-bg)] px-3 font-mono text-sm">
                 {prefix ? `${prefix}-` : "—"}
               </span>
-              <input value={d.ipn_suffix ?? ""} onChange={(e) => set("ipn_suffix", e.target.value.toUpperCase())} maxLength={20}
+              <input value={ef.ipn_suffix ?? ""} onChange={(x) => setAuto("ipn", "ipn_suffix", x.target.value.toUpperCase())} maxLength={20}
                 placeholder={prefix ? "M3X10" : "Pick a category with a code"} aria-label="IPN number" autoCapitalize="characters" autoComplete="off"
                 className={`${inputCls} min-w-0 flex-1 rounded-l-none font-mono`} />
             </div>
@@ -224,19 +292,26 @@ export default function PartForm() {
                 : ipn ? <>IPN: <b className="font-mono">{ipn}</b>{taken?.ipn === ipn ? " · free" : ""}. The part&apos;s QR code is made from it.</>
                 : "Optional. Type a unique number for this part, like M3X10 or 10K."}
             </span>
+            {hint("ipn", sug?.ipnSuffix ?? "", ef.ipn_suffix ?? "")}
           </div>
           {scanned && !direct && (
             <p className="rounded border border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] p-2 text-sm sm:col-span-2">
               Scanned code <b className="break-all font-mono">{scanned}</b> is in the note for the approver.
             </p>
           )}
-          <L label="Description" wide><textarea value={d.description ?? ""} onChange={(e) => set("description", e.target.value)} rows={2} className={inputCls} /></L>
-          <L label="Tags (comma separated: also searched)" wide><input value={d.tagText} onChange={(e) => set("tagText", e.target.value)} className={inputCls} placeholder="shcs, 10-32, drivetrain" /></L>
+          <L label="Description" wide>
+            <textarea value={ef.description ?? ""} onChange={(x) => setAuto("description", "description", x.target.value)} rows={2} className={inputCls} />
+            {hint("description", sug?.description ?? "", ef.description ?? "")}
+          </L>
+          <L label="Tags (comma separated: also searched)" wide>
+            <input value={ef.tagText} onChange={(x) => setAuto("tags", "tagText", x.target.value)} className={inputCls} placeholder="shcs, 10-32, drivetrain" />
+            {hint("tags", sug?.tags.join(", ") ?? "", ef.tagText)}
+          </L>
         </Section>
 
         <Section title="Codes">
           <div className="grid gap-3 sm:col-span-2">
-            <PartQr part={{ code: base?.part.code ?? null, ipn: ipn && !ipnUser ? ipn : base?.part.ipn ?? null, name: d.name }} />
+            <PartQr part={{ code: base?.part.code ?? null, ipn: ipn && !ipnUser ? ipn : base?.part.ipn ?? null, name: ef.name }} />
             <div className="border-t border-[color:var(--p-border)] pt-3">
               <div className="flex items-baseline justify-between gap-2">
                 <span className={monoLabel}>Linked barcodes and QR codes</span>
@@ -276,14 +351,16 @@ export default function PartForm() {
               {SHAPES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>
           </L>
-          {shapeDef.fields.map((f) => (
+          {sizeFields.map((f) => (
             <L key={f.key} label={`${f.label}${f.unit ? ` (${f.unit})` : ""}`}>
               <input value={d.size[f.key] ?? ""} onChange={(e) => set("size", { ...d.size, [f.key]: e.target.value })} className={inputCls}
-                inputMode={f.text ? "text" : "decimal"} placeholder={f.text ? "" : "1/2 or 0.5"} />
+                inputMode={f.text ? "text" : "decimal"} placeholder={f.text ? f.choices[0] ?? "" : "1/2 or 0.5"} list={f.choices.length ? `size-${f.key}` : undefined} />
+              {f.choices.length > 0 && <datalist id={`size-${f.key}`}>{f.choices.map((c) => <option key={c} value={c} />)}</datalist>}
             </L>
           ))}
           {preview && <p className={`sm:col-span-2 text-sm ${muted}`}>Shows as: <b>{preview}</b></p>}
-          {(cat?.fields ?? []).map((f) => (
+          {/* Spec fields that are a size's table column are entered once, above. */}
+          {(cat?.fields ?? []).filter((f) => !sizeKeys(d.shape).has(f.key)).map((f) => (
             <L key={f.key} label={`${f.label}${f.unit ? ` (${f.unit})` : ""}`}>
               {f.type === "choice" ? (
                 <select value={d.specs[f.key] ?? ""} onChange={(e) => set("specs", { ...d.specs, [f.key]: e.target.value })} className={inputCls}>
@@ -377,8 +454,12 @@ export default function PartForm() {
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             {d.photos.map((p) => (
               <span key={p} className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {thumbs[p] ? <img src={thumbs[p]} alt="" className="size-20 rounded border border-[color:var(--p-border)] object-cover" /> : <span className="block size-20 rounded bg-[color:var(--p-hint-bg)]" />}
+                {thumbs[p] ? (
+                  <button type="button" onClick={() => setViewing(d.photos.indexOf(p))} aria-label="Open photo" className="block cursor-zoom-in">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={thumbs[p]} alt="" className="size-20 rounded border border-[color:var(--p-border)] object-cover" />
+                  </button>
+                ) : <span className="block size-20 rounded bg-[color:var(--p-hint-bg)]" />}
                 <button type="button" onClick={() => set("photos", d.photos.filter((x) => x !== p))} aria-label="Remove photo"
                   className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-black/70 text-white">×</button>
               </span>
@@ -396,6 +477,7 @@ export default function PartForm() {
             )}
           </div>
         </Section>
+        {viewing != null && d.photos.length > 0 && <PhotoViewer paths={d.photos} start={viewing} onClose={() => setViewing(null)} />}
 
         {asking && <L label="Note for the approver" wide><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} /></L>}
         <ErrorLine>{err}</ErrorLine>
@@ -410,6 +492,8 @@ export default function PartForm() {
     </InvPage>
   );
 }
+
+type AutoField = "name" | "description" | "ipn" | "tags";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

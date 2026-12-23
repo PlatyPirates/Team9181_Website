@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { LOC_COLORS, SHAPES, defaultIpnCode, partHref, shortDate, treeOrder, type Category, type Location, type Shape, type SpecField } from "@/lib/inventory";
+import { LOC_COLORS, SHAPES, defaultIpnCode, sizeClash, sizeKeys, partHref, shortDate, treeOrder, type Category, type Location, type Shape, type SpecField } from "@/lib/inventory";
 import { dropCatalog, errMsg, rpc, sb } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
-import { Empty, ErrorLine, Loading, Sheet, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
+import { Confirm, Empty, ErrorLine, Loading, Sheet, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
 
 /** Admin settings. Each section shows only for people with that permission; RLS enforces the same rules. */
 export default function Settings() {
@@ -137,6 +137,20 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
   const [x, setX] = useState<Partial<Category>>({ ...c, fields: [...(c.fields ?? [])] });
   const [err, setErr] = useState<string | null>(null);
   const fields = x.fields ?? [];
+  const shape = x.default_shape ?? "none";
+  const shapeDef = SHAPES.find((s) => s.key === shape) ?? SHAPES[0]!;
+  const labels = x.size_labels ?? {};
+  const setLabel = (k: string, v: string) => setX({ ...x, size_labels: { ...labels, [k]: v } });
+  // A spec field that is a size (same key, or "Diameter" on a spacer = OD) becomes that size's table
+  // column when saved: parts enter it once, in the size. Bool fields are never sizes.
+  const keys = sizeKeys(shape);
+  const sizeOf = (f: SpecField) => {
+    if (f.type === "bool") return null;
+    if (keys.has(f.key)) return shapeDef.fields.find((s) => s.key === f.key) ?? null;
+    const c = f.label.trim() ? sizeClash(f.label, shape, labels, f.type) : null;
+    return c ? shapeDef.fields.find((s) => s.key === c.key) ?? null : null;
+  };
+  const asSize = fields.map(sizeOf);
   const setField = (i: number, f: Partial<SpecField>) => setX({ ...x, fields: fields.map((y, j) => (j === i ? { ...y, ...f } : y)) });
   // A category can't sit under itself or its own children.
   const below = new Set<string>();
@@ -147,14 +161,25 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
       choices: f.type === "choice" ? (f.choices ?? []).map((s) => s.trim()).filter(Boolean) : undefined }));
     if (new Set(clean.map((f) => f.key)).size !== clean.length) { setErr("Two spec fields have the same name."); return; }
     const row = { name: x.name?.trim(), icon: x.icon?.trim() || null, parent_id: x.parent_id || null, sort: Number(x.sort) || 0,
-      default_shape: x.default_shape ?? "none", fields: clean, subteam: x.subteam || null, ipn_code: x.ipn_code?.trim().toUpperCase() || null };
+      default_shape: shape, fields: clean,
+      // Only names for this shape's fields that differ from the built-in ones.
+      size_labels: Object.fromEntries(shapeDef.fields.map((f) => [f.key, labels[f.key]?.trim() ?? ""]).filter(([k, v]) => v && v !== shapeDef.fields.find((f) => f.key === k)!.label)), subteam: x.subteam || null, ipn_code: x.ipn_code?.trim().toUpperCase() || null };
     if (row.ipn_code && !/^[A-Z]{3}$/.test(row.ipn_code)) { setErr("An IPN abbreviation is 3 letters, like FAS."); return; }
-    const q = c.id ? sb().from("inv_categories").update(row).eq("id", c.id) : sb().from("inv_categories").insert(row);
-    const { error } = await q;
-    if (error) setErr(error.message); else onSaved();
+    const q = c.id ? sb().from("inv_categories").update(row).eq("id", c.id).select("id").single() : sb().from("inv_categories").insert(row).select("id").single();
+    const { data, error } = await q;
+    if (error) { setErr(error.message); return; }
+    // Turn spec fields that repeat a size into size columns, moving part values into the size.
+    const merged = await rpc("inv_merge_size_specs", { p_category: data.id }).then(() => null, (e) => errMsg(e));
+    if (merged) setErr(`Saved, but size fields weren't merged: ${merged}`); else onSaved();
   };
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const subs = all.filter((k) => k.parent_id === c.id).length;
   const remove = async () => {
+    setBusy(true);
     const { error } = await sb().from("inv_categories").delete().eq("id", c.id!);
+    setBusy(false);
+    setConfirming(false);
     if (error) setErr(error.code === "23503" ? "It still has parts or sub-categories. Move them first." : error.message); else onSaved();
   };
   return (
@@ -186,8 +211,23 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
           <select value={x.subteam ?? ""} onChange={(e) => setX({ ...x, subteam: e.target.value || null })} className={inputCls}>
             <option value="">Any</option>{(catalog?.subteams ?? []).map((s) => <option key={s}>{s}</option>)}
           </select></label>
+        {shapeDef.fields.length > 0 && (
+          <div className="grid gap-2">
+            <span className={monoLabel}>Size field names</span>
+            <p className={`text-xs ${muted}`}>Every {shapeDef.label.toLowerCase()} part already has these sizes. Rename them to what this category calls them (Wheels: OD → Diameter).</p>
+            <div className="grid grid-cols-2 gap-2">
+              {shapeDef.fields.map((f) => (
+                <label key={f.key} className="grid gap-1 text-xs"><span className={muted}>{f.label}{f.unit ? ` (${f.unit})` : ""}</span>
+                  <input value={labels[f.key] ?? ""} onChange={(e) => setLabel(f.key, e.target.value)} className={inputCls} aria-label={`Name for ${f.label}`}
+                    placeholder={fields.find((s, i) => asSize[i]?.key === f.key)?.label.trim() || f.label} />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="grid gap-2">
           <span className={monoLabel}>Spec fields</span>
+          <p className={`text-xs ${muted}`}>Anything that isn&apos;t a size: type, material, color, durometer.</p>
           {fields.map((f, i) => (
             <div key={i} className="grid gap-1 rounded border border-[color:var(--p-border)] p-2">
               <div className="flex gap-1">
@@ -201,6 +241,12 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
               {f.type === "choice" && <input value={(f.choices ?? []).join(", ")} onChange={(e) => setField(i, { choices: e.target.value.split(",") })} placeholder="Choices, comma separated" className={inputCls} />}
               {f.type === "number" && <input value={f.unit ?? ""} onChange={(e) => setField(i, { unit: e.target.value || undefined })} placeholder="Unit (in., mm, lb)" className={inputCls} />}
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={f.in_table !== false} onChange={(e) => setField(i, { in_table: e.target.checked })} /> Show as a table column</label>
+              {asSize[i] && (
+                <span className="rounded bg-[color:var(--p-hint-bg)] px-2 py-1 text-xs">
+                  Size column: parts enter it once, as the <b>{asSize[i]!.label}</b> size{asSize[i]!.text ? "" : " (inches)"}. It shows in the parts table and filters.
+                  {!keys.has(f.key) && " Saving links it and moves values already typed into it."}
+                </span>
+              )}
             </div>
           ))}
           <button type="button" className={`${btnSmall} justify-self-start`} onClick={() => setX({ ...x, fields: [...fields, { key: "", label: "", type: "choice", choices: [], in_table: true }] })}>+ Spec field</button>
@@ -209,8 +255,16 @@ function CategorySheet({ c, all, onClose, onSaved }: { c: Partial<Category>; all
         <ErrorLine>{err}</ErrorLine>
         <div className="flex gap-2">
           <button type="button" className={btnCta} onClick={save}>Save</button>
-          {c.id && <button type="button" className={btnGhost} onClick={remove}>Delete</button>}
+          {c.id && <button type="button" className={btnGhost} onClick={() => setConfirming(true)}>Delete</button>}
         </div>
+        {confirming && (
+          <Confirm title={`Delete the ${c.name} category?`} busy={busy} onConfirm={remove} onCancel={() => setConfirming(false)}>
+            This can&apos;t be undone.{" "}
+            {subs > 0
+              ? `It has ${subs} sub-categor${subs === 1 ? "y" : "ies"}, so it can't be deleted until they're moved or deleted.`
+              : "A category that still has parts can't be deleted; move them to another category first."}
+          </Confirm>
+        )}
       </div>
     </Sheet>
   );
@@ -253,8 +307,13 @@ function LocationSheet({ l, all, onClose, onSaved }: { l: Partial<Location>; all
     const { error } = l.id ? await sb().from("inv_locations").update(row).eq("id", l.id) : await sb().from("inv_locations").insert(row);
     if (error) setErr(error.code === "23505" ? "That code is taken." : error.code === "23514" ? "Codes are letters, numbers and dashes (up to 16)." : error.message); else onSaved();
   };
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const archive = async () => {
+    setBusy(true);
     const { error } = await sb().from("inv_locations").update({ archived_at: new Date().toISOString() }).eq("id", l.id!);
+    setBusy(false);
+    setConfirming(false);
     if (error) setErr(error.message); else onSaved();
   };
   return (
@@ -281,8 +340,13 @@ function LocationSheet({ l, all, onClose, onSaved }: { l: Partial<Location>; all
         <ErrorLine>{err}</ErrorLine>
         <div className="flex gap-2">
           <button type="button" className={btnCta} onClick={save}>Save</button>
-          {l.id && <button type="button" className={btnGhost} onClick={archive}>Archive</button>}
+          {l.id && <button type="button" className={btnGhost} onClick={() => setConfirming(true)}>Archive</button>}
         </div>
+        {confirming && (
+          <Confirm title={`Archive ${l.code} · ${l.name}?`} confirmLabel="Archive" busy={busy} onConfirm={archive} onCancel={() => setConfirming(false)}>
+            It disappears from the location list and from location pickers. There&apos;s no button to bring it back yet.
+          </Confirm>
+        )}
       </div>
     </Sheet>
   );

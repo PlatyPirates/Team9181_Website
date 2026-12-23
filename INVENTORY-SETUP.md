@@ -73,3 +73,20 @@ Linking needs Edit parts.
 **Scan** (bottom bar on phones, tab on desktop): reads QR and barcodes (UPC/EAN, Code 128/39/93, ITF, Data Matrix, PDF417)
 on every phone. A part code, IPN, linked code, piece or bin opens it; an unknown code offers **Create new part**
 (the code is linked to it) or **Link to existing part**. Labels: "Part QR holds" picks the portal link (default) or plain text.
+
+## v1.2: new-part suggestions and size field names (2026-12-21)
+1. Run `supabase/migrations/0055_inventory_size_labels.sql` in the Supabase SQL editor (after 0042). Safe to run again.
+   Until it runs, saving a category in Settings fails with a "size_labels" column error.
+2. Run `supabase/migrations/0056_inventory_merge_size_specs.sql` (after 0055). Safe to run again. It removes the
+   duplicates between size and spec fields in every category: a spec field that is a size (same key, or a name that
+   means it: Diameter = OD, Bore = ID, Width = Thickness on spacers, Thread / Length on screws) becomes that size's
+   **size column**. Parts enter it once, in the size; the column still shows in the Parts table, filters and sort.
+   The size takes the spec's name when it differs (Wheels: OD → Diameter), and values typed into the spec move into
+   the part's size when the size is empty. Spec fields in other units (mm) are left alone. The SQL editor's notices
+   list what moved.
+3. From then on, saving a category in Settings does the same for that category, so new duplicates can't appear.
+   Settings marks each such spec field "Size column". Rename sizes under "Size field names".
+
+**New part** fills in the name, description, IPN number and tags from the category, size and specs, following the
+pattern of the newest parts in that category (generic rules when it has none). Typing in a field keeps what you
+typed; "Use suggestion" puts the suggestion back. Edit and Duplicate don't suggest.

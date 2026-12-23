@@ -13,6 +13,7 @@ import PartCodes from "./PartCodes";
 import {
   Empty, ErrorLine, LocChip, LowBadge, Loading, Sheet, StockNum, StockSheet, Toaster, bigBtn, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, toast,
 } from "./ui";
+import { PhotoViewer } from "./PhotoViewer";
 
 export default function PartPage() {
   const { code } = useParams<{ code: string }>();
@@ -23,6 +24,7 @@ export default function PartPage() {
   const [sheet, setSheet] = useState<null | "take" | "add" | "count" | "move" | "cut" | "pieces" | "allocate" | "archive" | "build" | "parts_list">(null);
   const [menu, setMenu] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
 
   const load = useCallback(() => {
     rpc<PartView | null>("inv_part_view", { p_code: decodeURIComponent(code) }).then(setV).catch((e) => setErr(errMsg(e)));
@@ -98,9 +100,14 @@ export default function PartPage() {
           <section className={`${card} p-4`}>
             <div className="flex gap-4">
               {photo && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={photo} alt="" className="size-24 shrink-0 rounded-lg border border-[color:var(--p-border)] bg-white object-cover" />
+                <button type="button" onClick={() => setViewing(true)} aria-label={`Open photo${p.photos.length > 1 ? `s (${p.photos.length})` : ""}`}
+                  className="relative size-24 shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-[color:var(--p-border)] bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo} alt="" className="size-full object-cover" />
+                  {p.photos.length > 1 && <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1.5 font-mono text-[0.65rem] text-white">+{p.photos.length - 1}</span>}
+                </button>
               )}
+              {viewing && <PhotoViewer paths={p.photos} onClose={() => setViewing(false)} />}
               <div className="min-w-0">
                 <div className={monoLabel}>Available</div>
                 <div className="flex items-center gap-2"><StockNum p={p} big /><LowBadge level={p.low_level} /></div>
@@ -221,7 +228,7 @@ export default function PartPage() {
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               {specFields.map((f) => {
                 const val = p.specs[f.key] ?? p.size[f.key];
-                return val != null && val !== "" ? <Row key={f.key} k={f.label}>{f.type === "bool" ? (String(val) === "true" ? "Yes" : "No") : `${val}${f.unit ? ` ${f.unit}` : ""}`}</Row> : null;
+                return val != null && val !== "" ? <Row key={f.key} k={f.label}>{f.type === "bool" ? (String(val) === "true" ? "Yes" : "No") : `${f.type === "number" && /^in/i.test(f.unit ?? "") ? frac(val) : val}${f.unit ? ` ${f.unit}` : ""}`}</Row> : null;
               })}
               {v.vendor && <Row k="Vendor">{p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="underline">{v.vendor.name} ↗</a> : v.vendor.name}{v.vendor2 ? `, ${v.vendor2.name}` : ""}</Row>}
               {!v.vendor && p.url && <Row k="Supplier link"><a href={p.url} target="_blank" rel="noreferrer" className="break-all underline">{p.url}</a></Row>}
