@@ -54,6 +54,16 @@ export const HOUR_TYPES: { key: HourType; label: string; color: string }[] = [
   { key: "competition", label: "Competition", color: "#1e40af" },
 ];
 
+/** What one event's hours count as, when a Lead closes it out ("" = whatever the event type says). */
+export type HoursAs = HourType | "social" | "none";
+export const HOURS_AS: { key: HoursAs; label: string }[] = [
+  { key: "service", label: "Service hours" },
+  { key: "outreach", label: "Outreach hours" },
+  { key: "competition", label: "Competition hours" },
+  { key: "social", label: "Social (counts in total hours only)" },
+  { key: "none", label: "Not counted, just who came" },
+];
+
 export const SCOPES = [
   { key: "everyone", label: "Everyone on the team" },
   { key: "students", label: "Students (adults join as helpers)" },
@@ -227,13 +237,15 @@ export const listOpen = (l: Pick<EvtList, "opens_at" | "closes_at">, now: number
 // ---------------------------------------------------------------------------
 export type DocKind = "doc" | "sheet" | "slides" | "folder" | "file" | "link";
 export type DocAudience = "team" | "going" | "select" | "mentors" | "leads";
+/** "prep" = before the event, "after" = write-ups and files from after it. */
+export type DocStage = "prep" | "after";
 export interface EvtDoc {
-  id: string; event_id: string; name: string; kind: DocKind; template: string | null; drive_file_id: string | null; url: string;
+  id: string; event_id: string; stage: DocStage; name: string; kind: DocKind; template: string | null; drive_file_id: string | null; url: string;
   about: string | null; audience: DocAudience; include_parents: boolean; others_edit: boolean; copied_from: string | null; sort: number;
   created_by: string | null; created_at: string; updated_at: string;
   share_errors: { email: string; name?: string; error: string }[]; synced_at: string | null; needs_sync: boolean;
 }
-export const DOC_COLS = "id, event_id, name, kind, template, drive_file_id, url, about, audience, include_parents, others_edit, copied_from, sort, created_by, created_at, updated_at, share_errors, synced_at, needs_sync";
+export const DOC_COLS = "id, event_id, stage, name, kind, template, drive_file_id, url, about, audience, include_parents, others_edit, copied_from, sort, created_by, created_at, updated_at, share_errors, synced_at, needs_sync";
 export const AUDIENCE_LABEL: Record<DocAudience, string> = {
   team: "Everyone who can see the event",
   going: "People signed up",

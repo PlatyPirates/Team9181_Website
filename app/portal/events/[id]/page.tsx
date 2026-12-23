@@ -3,15 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { activeMembers, getEvtSettings, loadEvent, noMediaConsent, requireEvt } from "@/lib/events-server";
-import { PREP_TEMPLATES } from "@/lib/events-prep";
+import { AFTER_TEMPLATES, PREP_TEMPLATES } from "@/lib/events-prep";
 import { driveStatus } from "@/lib/events-drive";
-import { SCOPES, atLabel, bytesLabel, nowMs, shiftFill, timeRange, whenLabel, type Signup } from "@/lib/events";
+import { SCOPES, atLabel, nowMs, shiftFill, timeRange, whenLabel, type Signup } from "@/lib/events";
 import {
-  answerParentOk, deleteMedia, dropSignup, finishEvent, reopenEvent, setEventStatus, setMediaShare, setSignupStatus,
+  answerParentOk, dropSignup, finishEvent, reopenEvent, setEventStatus, setSignupStatus,
 } from "../actions";
 import { Act } from "../_components/Act";
 import { EventFolder } from "../_components/EventFolder";
 import { ListsView } from "../_components/lists";
+import { MediaGrid } from "../_components/MediaGrid";
 import { PrepDocs } from "../_components/PrepDocs";
 import { MediaUploader, PitchDecision, ReflectionForm, SignupBox, type SignupPerson } from "../_components/forms";
 import { PageHead, Pill, StatusChip, TypeChip, btnCta, btnGhost, btnSmall, hintBox, muted, panel, sectionTitle } from "../_components/ui";
@@ -34,6 +35,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     staff ? sb.from("evt_private").select("highlights").eq("event_id", id).maybeSingle() : Promise.resolve({ data: null }),
     manages ? activeMembers(sb) : Promise.resolve([]),
   ]);
+  const nobodyIn = !checkins.length && signups.some((s) => s.status === "going");
   const name = (uid: string | null | undefined) => (uid && names[uid]) || "Someone";
   const roleName = (rid: string | null) => roles.find((r) => r.id === rid)?.name;
   const now = nowMs();
@@ -169,32 +171,28 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
           <section>
             <h2 className={sectionTitle}>Photos and videos</h2>
-            {staff && noConsent.size > 0 && (
-              <p className={`mt-2 text-sm ${muted}`}>📷✕ {Array.from(noConsent).map(name).join(", ")} {noConsent.size === 1 ? "has" : "have"} no media consent in Profile. Don&apos;t mark photos of them OK to share.</p>
+            {(manages || mine.some((s) => s.status === "going") || checkedIn) && ev.status !== "cancelled" && (
+              <div className={`${panel} mt-3`}>
+                <MediaUploader eventId={id} ready={drive.connected} canConnect={ctx.can("settings")} />
+                {drive.connected && <EventFolder eventId={id} id={ev.drive_folder_id} path={ev.drive_folder_path} picked={ev.drive_folder_picked} manages={manages} />}
+              </div>
             )}
-            {media.length ? (
-              <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                {media.map((m) => (
-                  <li key={m.id} className="min-w-0 overflow-hidden rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
-                    <a href={m.web_link ?? "#"} target="_blank" rel="noreferrer" className="block aspect-square bg-[color:var(--p-hint-bg)]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/api/events/media/${m.id}/thumb`} alt={m.name} loading="lazy" className="size-full object-cover" />
-                    </a>
-                    <div className="space-y-1 p-2 text-xs">
-                      <div className="truncate" title={m.name}>{m.mime.startsWith("video/") ? "🎬 " : ""}{m.name}</div>
-                      <div className={muted}>{name(m.uploaded_by)} · {bytesLabel(m.size)}</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {ctx.can("share_media") ? (
-                          <Act className={btnSmall} quiet action={setMediaShare.bind(null, m.id, !m.share_ok)}>{m.share_ok ? "✓ OK to share" : "Mark OK to share"}</Act>
-                        ) : m.share_ok ? <Pill tone="ok">OK to share</Pill> : null}
-                        {(m.uploaded_by === ctx.me.id || manages) && <Act className={btnSmall} action={deleteMedia.bind(null, m.id)} confirm="Remove this file?">Remove</Act>}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className={`mt-2 text-sm ${muted}`}>No photos or videos yet.</p>}
+            <MediaGrid media={media} names={names} ctx={ctx} manages={manages} noConsent={noConsent} />
           </section>
+
+          {started && !["pitch", "declined", "cancelled"].includes(ev.status) && (
+            <PrepDocs stage="after" eventId={id} docs={docs} docPeople={docPeople} manages={manages} driveReady={drive.connected} members={members}
+              templates={AFTER_TEMPLATES.map(({ key, label, kind, about }) => ({ key, label, kind, about }))} />
+          )}
+
+          {(ev.media_links ?? []).length > 0 && (
+            <section className={panel}>
+              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Links</h2>
+              <ul className="mt-1 space-y-1 text-sm">
+                {ev.media_links.map((u) => <li key={u}><a href={u} target="_blank" rel="noreferrer" className="break-all underline">{u}</a></li>)}
+              </ul>
+            </section>
+          )}
 
           {staff && (refls ?? []).length > 0 && (
             <section>
@@ -250,13 +248,6 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             </section>
           )}
 
-          {(manages || mine.some((s) => s.status === "going") || checkedIn) && ev.status !== "cancelled" && (
-            <section className={panel}>
-              <MediaUploader eventId={id} ready={drive.connected} />
-              {drive.connected && <EventFolder eventId={id} id={ev.drive_folder_id} path={ev.drive_folder_path} picked={ev.drive_folder_picked} manages={manages} />}
-            </section>
-          )}
-
           <section className={panel}>
             <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Organizers</h2>
             <p className="text-sm">{organizers.map(name).join(", ") || "None yet"}</p>
@@ -280,10 +271,13 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   <Act className={btnSmall} action={setEventStatus.bind(null, id, "cancelled")} confirm="Cancel this event? Everyone signed up (and their parents) will be told.">Cancel event</Act>
                 )}
               </div>
+              {ended && nobodyIn && ["open", "closed"].includes(ev.status) && (
+                <p className="text-sm">Nobody checked in. {ctx.can("edit_any") ? <Link className="underline" href={`/portal/events/${id}/wrapup#hours`}>Enter their hours</Link> : "Ask a Lead to enter hours on the Wrap-up page"} before you mark it Done, or everyone is marked a no-show.</p>
+              )}
               {lists.length === 0 && ["draft", "open", "closed"].includes(ev.status) && (
                 <p className="text-sm"><Link className="underline" href={`/portal/events/${id}/edit#lists`}>+ Add a sign-up list</Link> <span className={muted}>(food, games, food orders)</span></p>
               )}
-              {ev.status === "done" && <p className={`text-sm ${muted}`}>Done{ev.done_at ? ` ${atLabel(ev.done_at)}` : ""}. Hours are in Attendance / Hours.</p>}
+              {ev.status === "done" && <p className={`text-sm ${muted}`}>Done{ev.done_at ? ` ${atLabel(ev.done_at)}` : ""}. {ctx.can("edit_any") && <Link className="underline" href={`/portal/events/${id}/wrapup#hours`}>See or change hours</Link>}</p>}
             </section>
           )}
         </aside>

@@ -53,7 +53,7 @@ export function PurNav({ active, can, waiting }: { active: PurTab; can: (p: PurP
   );
 }
 
-export function StatusChip({ r }: { r: Pick<PurRequest, "status" | "pays" | "overrun_pending" | "review_pending"> }) {
+export function StatusChip({ r }: { r: Pick<PurRequest, "status" | "pays" | "gift" | "overrun_pending" | "review_pending"> }) {
   const c = COLUMN[columnOf(r)] ?? { label: r.status, color: "#64748b" };
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -100,7 +100,7 @@ export function RequestCard({ r, vendor, who, fund, today }: { r: PurRequest; ve
         <PriorityChip p={r.priority} />
         {r.needed_by && <span className={late ? "font-semibold text-[color:var(--p-error-text)]" : ""}>{late ? "Late · " : "By "}{shortDate(r.needed_by)}</span>}
         {fund && <Flag tone="info">{fund}</Flag>}
-        {r.pays === "person" && <Flag tone="info">Out of pocket</Flag>}
+        {r.pays === "person" && <Flag tone="info">{r.gift ? "Gift" : "Out of pocket"}</Flag>}
         {r.overrun_pending && <Flag tone="bad">Over</Flag>}
         {r.review_pending && <Flag tone="warn">Emergency</Flag>}
       </div>

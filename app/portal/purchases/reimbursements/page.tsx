@@ -12,16 +12,18 @@ const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.par
 export default async function Reimbursements() {
   const ctx = await requirePur("/portal/purchases/reimbursements", "pay_out");
   const sb = await createClient();
-  const [owed, waiting, { data: recent }] = await Promise.all([
+  const [approved, waiting, { data: recent }] = await Promise.all([
     loadRequests(sb, ctx.me, { status: ["approved"] }).then((rs) => rs.filter((r) => r.pays === "person")),
     waitingCounts(),
     sb.from("pur_payouts").select("request_id, payee_id, amount, paid_on, method, reference").order("paid_on", { ascending: false }).limit(25),
   ]);
+  const owed = approved.filter((r) => !r.gift);
+  const gifts = approved.filter((r) => r.gift);
   const payeeIds = Array.from(new Set(owed.map((r) => r.requested_by).filter(Boolean) as string[]));
   const [names, { data: prefs }, { data: receipts }, recentReqs] = await Promise.all([
-    peopleNames(sb, [...payeeIds, ...(recent ?? []).map((p) => p.payee_id as string)]),
+    peopleNames(sb, [...payeeIds, ...gifts.map((r) => r.requested_by), ...(recent ?? []).map((p) => p.payee_id as string)]),
     payeeIds.length ? sb.from("pur_payout_prefs").select("user_id, method, handle").in("user_id", payeeIds) : Promise.resolve({ data: [] }),
-    owed.length ? sb.from("pur_files").select("request_id").eq("kind", "receipt").in("request_id", owed.map((r) => r.id)) : Promise.resolve({ data: [] }),
+    approved.length ? sb.from("pur_files").select("request_id").eq("kind", "receipt").in("request_id", approved.map((r) => r.id)) : Promise.resolve({ data: [] }),
     loadRequests(sb, ctx.me, { ids: (recent ?? []).map((p) => p.request_id as string) }),
   ]);
   const prefBy = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
@@ -73,6 +75,24 @@ export default async function Reimbursements() {
           })}
         </ul>
       ) : <div className="mt-6"><Empty>Nobody is waiting to be paid back.</Empty></div>}
+
+      {gifts.length > 0 && (
+        <section className="mt-10">
+          <h2 className={sectionTitle}>Gifts to confirm</h2>
+          <p className={`mt-1 text-sm ${muted}`}>Nothing to pay back. Open one, check the receipt, and record it so it counts toward their total.</p>
+          <ul className="mt-3 grid gap-1.5 text-sm">
+            {gifts.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline gap-x-3">
+                <span className={`font-mono text-xs ${faint}`}>{ref(r.num)}</span>
+                <Link href={`/portal/purchases/${r.id}`} className={linkCls}>{r.title}</Link>
+                <span className="font-mono tabular-nums">{money(r.actual_total ?? r.approved_total)}</span>
+                <span className={muted}>{names[r.requested_by ?? ""] ?? "Someone"}</span>
+                {!hasReceipt.has(r.id) && <Flag tone="warn">No receipt yet</Flag>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {(recent ?? []).length > 0 && (
         <section className="mt-10">

@@ -125,33 +125,54 @@ export default function PartForm() {
       if (rec.ipn_suffix && !prefix) throw new Error("This category has no IPN abbreviation yet. A Lead can add one in Inventory > Settings, or leave the IPN number blank.");
       if (ipnUser) throw new Error(`IPN ${ipn} is already used by ${ipnUser.name} (${ipnUser.code}). Pick a different number.`);
       if (direct) {
+        if (!editing && n(startQty) && !d.track_pieces && !d.is_virtual && !startLoc && !rec.default_location_id) {
+          throw new Error("Pick where to put the starting count (or a default location), or clear the count.");
+        }
         const code = await rpc<string>("inv_save_part", { p_id: base?.part.id ?? null, p: rec });
-        const v = !editing && (n(startQty) || adds.length) ? await rpc<PartView>("inv_part_view", { p_code: code }) : null;
-        const partId = base?.part.id ?? v?.part.id;
+        // The part exists from here on. Anything that fails below must not leave the form ready to create it
+        // again: the second try would be refused because the first one already has the IPN.
         const failed: string[] = [];
+        let partId = base?.part.id;
+        if (!editing && (n(startQty) || adds.length)) {
+          try {
+            const v = await rpc<PartView>("inv_part_view", { p_code: code });
+            partId = v.part.id;
+            if (n(startQty)) {
+              if (v.part.track_pieces) await rpc("inv_add_pieces", { p_part: partId, p_location: startLoc || null, p_count: n(startQty) });
+              else await rpc("inv_move", { p_part: partId, p_location: startLoc || rec.default_location_id, p_qty: n(startQty), p_kind: "add", p_reason: "Starting count" });
+            }
+          } catch (e) { failed.push(partId ? `Starting count: ${errMsg(e)}` : `Starting count and codes: ${errMsg(e)}`); }
+        }
         if (partId) {
           for (const id of removed) await rpc("inv_remove_code", { p_id: id }).catch((e) => failed.push(errMsg(e)));
           for (const a of adds) {
             await rpc("inv_add_code", { p_part: partId, p_code: a.code, p_format: a.format, p_label: a.label }).catch((e) => failed.push(`${a.code}: ${errMsg(e)}`));
           }
         }
-        if (v && n(startQty)) {
-          if (v.part.track_pieces) await rpc("inv_add_pieces", { p_part: v.part.id, p_location: startLoc || null, p_count: n(startQty) });
-          else await rpc("inv_move", { p_part: v.part.id, p_location: startLoc || rec.default_location_id, p_qty: n(startQty), p_kind: "add", p_reason: "Starting count" });
-        }
         if (failed.length) {
           // The part is saved; stay here so the problem is seen, with a link to the part.
-          setErr(`Saved, but some codes weren't changed. ${failed.join(" ")}`);
+          setErr(`The part is saved as ${code}, but some things weren't. ${failed.join(" ")} Open the saved part to finish.`);
           setSavedCode(code);
+          setBusy(false);
           return;
         }
         // replace, not push: Back from the part goes to where you were before the form.
+        // Stay busy until the page changes, so a second click can't create the part twice.
         router.replace(partHref(code));
       } else {
         await rpc("inv_request_edit", { p_part: base?.part.id ?? null, p_changes: rec, p_note: note });
         setSent(true);
+        setBusy(false);
       }
-    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    } catch (e) {
+      setErr(errMsg(e));
+      setBusy(false);
+      // Check the IPN again, so the line under it doesn't still say "free" from before the save.
+      if (ipn && IPN_SUFFIX_RE.test(suffix)) {
+        rpc<{ code: string; name: string; archived: boolean } | null>("inv_ipn_check", { p_ipn: ipn, p_except: baseId })
+          .then((by) => setTaken({ ipn, by })).catch(() => {});
+      }
+    }
   };
 
   if (sent) {

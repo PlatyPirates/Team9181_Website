@@ -116,7 +116,7 @@ export default async function SponsorsHome({ searchParams }: { searchParams: Pro
           </>
         }
       />
-      <SponsorsNav active="home" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="home" can={ctx.can} pending={counts.suggestions + counts.requests + counts.listings} />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi k="Received this season" v={amounts ? money(receivedTotal) : String(received.length)}

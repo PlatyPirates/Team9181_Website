@@ -316,12 +316,13 @@ export async function loadFunder(id: string) {
   };
 }
 
-export async function pendingCounts(ctx: FundingContext): Promise<{ suggestions: number; requests: number }> {
-  if (!ctx.can("approve")) return { suggestions: 0, requests: 0 };
+export async function pendingCounts(ctx: FundingContext): Promise<{ suggestions: number; requests: number; listings: number }> {
+  if (!ctx.can("approve")) return { suggestions: 0, requests: 0, listings: 0 };
   const sb = await createClient();
-  const [s, r] = await Promise.all([
+  const [s, r, l] = await Promise.all([
     sb.from("funding_items").select("id", { count: "exact", head: true }).eq("status", "suggested").is("archived_at", null),
     sb.from("funding_access_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    sb.from("gift_sponsors").select("user_id", { count: "exact", head: true }).eq("status", "asked"),
   ]);
-  return { suggestions: s.count ?? 0, requests: r.count ?? 0 };
+  return { suggestions: s.count ?? 0, requests: r.count ?? 0, listings: l.count ?? 0 };
 }

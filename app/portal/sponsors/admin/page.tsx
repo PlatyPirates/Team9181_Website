@@ -30,7 +30,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <PageHead eyebrowText="GRN · Admin" title="Permissions">
         Each role has defaults. Override any one permission for one person in the People tab. Changes apply right away.
       </PageHead>
-      <SponsorsNav active="permissions" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="permissions" can={ctx.can} pending={counts.suggestions + counts.requests + counts.listings} />
       <nav className="mt-4 flex gap-2" aria-label="Permission views">
         {(["roles", "people"] as const).map((t) => (
           <Link key={t} href={`?tab=${t}`} aria-current={tab === t ? "page" : undefined}

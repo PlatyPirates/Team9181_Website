@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
+import { uploadFile } from "@/lib/files-client";
+import { fileType, shrinkPhoto } from "@/lib/receipt-photo";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
 import { attachReceipt, deleteEntry, setEntryCategory, type ActionState } from "../actions";
@@ -72,10 +73,11 @@ export function DeleteEntry({ kind, id, after, label = "Delete" }: { kind: "expe
   );
 }
 
-async function uploadReceipt(expenseId: string, f: File): Promise<string | null> {
+async function uploadReceipt(expenseId: string, picked: File): Promise<string | null> {
+  const f = await shrinkPhoto(picked);
   const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "receipt";
   const path = `receipts/${expenseId}/${crypto.randomUUID()}-${safe}`;
-  const { error } = await createClient().storage.from("finance").upload(path, f, { contentType: f.type || "application/octet-stream" });
+  const { error } = await uploadFile("finance", path, f, { contentType: fileType(f) });
   if (error) return error.message;
   const r = await attachReceipt(expenseId, path);
   return r.error ?? null;

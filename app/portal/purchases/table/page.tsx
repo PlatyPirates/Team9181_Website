@@ -16,7 +16,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
   const { filter, season, col } = toFilter(ctx, sp);
   const sb = await createClient();
   const [rowsAll, waiting, members] = await Promise.all([loadRequests(sb, ctx.me, filter), waitingCounts(), activeMembers(sb)]);
-  const rows = rowsAll.filter((r) => (col === "to_order" ? r.pays === "team" : col === "owed" ? r.pays === "person" : true));
+  const rows = rowsAll.filter((r) => (col === "to_order" || col === "owed" || col === "gift_check" ? columnOf(r) === col : true));
   const [names, orders] = await Promise.all([peopleNames(sb, rows.map((r) => r.requested_by)), loadOrders(sb, rows.map((r) => r.order_id))]);
   const vendorName = new Map(ctx.vendors.map((v) => [v.id, v.name]));
   const fundName = new Map(ctx.funds.map((f) => [f.id, f.name]));
@@ -36,6 +36,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
       <PurNav active="table" can={ctx.can} waiting={waiting} />
 
       <form className="mt-4 flex flex-wrap items-end gap-2" method="get">
+        <input type="search" name="q" defaultValue={sp.q ?? ""} maxLength={200} placeholder="Search items, vendors, receipts" className={`${inputBase} w-60 py-1 text-xs`} aria-label="Search purchases and receipts" />
         <select name="season" defaultValue={season} className={sel} aria-label="Season">
           {seasons.map((s) => <option key={s} value={s}>{seasonLabel(s)}</option>)}
           <option value="all">All seasons</option>
@@ -98,7 +99,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
                     <td className="px-3 py-2">{r.fund_id ? fundName.get(r.fund_id) : <span className={faint}>General</span>}</td>
                     <td className="px-3 py-2">{names[r.requested_by ?? ""] ?? "—"}{r.subteam ? <span className={`block text-xs ${faint}`}>{r.subteam}</span> : null}</td>
                     <td className={`px-3 py-2 text-xs ${isLate(r, today) ? "font-semibold text-[color:var(--p-error-text)]" : ""}`}>{r.needed_by ? shortDate(r.needed_by) : "—"}</td>
-                    <td className="px-3 py-2 text-xs">{r.pays === "person" ? "Out of pocket" : o?.method_id ? methodName.get(o.method_id) : columnOf(r) === "to_order" ? <span className={faint}>not ordered</span> : "—"}</td>
+                    <td className="px-3 py-2 text-xs">{r.gift ? "Gift" : r.pays === "person" ? "Out of pocket" : o?.method_id ? methodName.get(o.method_id) : columnOf(r) === "to_order" ? <span className={faint}>not ordered</span> : "—"}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{money(r.actual_total ?? r.approved_total ?? r.est_total)}</td>
                   </tr>
                 );

@@ -1,14 +1,20 @@
 "use client";
-import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { uploadFile } from "@/lib/files-client";
+import { fileType, shrinkPhoto } from "@/lib/receipt-photo";
+import { READ_KINDS, priceEach, sameStore, type Receipt, type ReceiptFields } from "@/lib/receipts";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
 import { CYCLES, REMIND_OPTIONS, addMonths, cycleLabel, remindLabel, type SubPick } from "@/lib/subscriptions";
-import { CONDITIONS, FILE_KINDS, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
+import { CONDITIONS, FILE_KINDS, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type LinkedPart, type PartHit, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
 import {
   addFile, cancelRequest, decide, deleteDraft, lookupPrices, receiveLine, removeFile, saveRequest, submitDraft, type ActionState,
 } from "../actions";
+import { LinkSheet } from "@/app/portal/inventory/_components/LinkSheet";
+import { partHref } from "@/lib/inventory";
+import { DownloadButton, ReceiptDetails, ReceiptStart, saveReading, type ReceiptCheck } from "./Receipt";
 import { Field, btnCta, btnGhost, btnSmall, errorBox, inputBase, inputCls, muted, faint } from "@/app/portal/sponsors/_components/ui";
 
 export type Opt = { id: string; label: string; depth?: number };
@@ -90,15 +96,87 @@ export function PriceHint({ part, name, exclude, price, vendorId, onPick }: {
   );
 }
 
+// ---------------------------------------------------------------- Inventory link
+
+const partLabel = (p: LinkedPart) => `${p.name}${p.ipn || p.code ? ` (${p.ipn || p.code})` : ""}`;
+
+/** Under a request line: the Inventory part it's linked to, or parts that look like the same thing. */
+export function PartHint({ part, name, linked, onLink }: {
+  part: string; name: string; linked: LinkedPart | null; onLink: (p: LinkedPart | null) => void;
+}) {
+  const key = `${part.trim().toUpperCase()}|${name.trim().toLowerCase()}`;
+  const usable = !linked && (part.trim().length >= 2 || name.trim().length >= 3);
+  const [found, setFound] = useState<{ key: string; hits: PartHit[] } | null>(null);
+  useEffect(() => {
+    if (!usable) return;
+    let live = true;
+    // Straight to Supabase, like the Inventory app, so typing costs Vercel nothing.
+    const t = setTimeout(() => {
+      createClient().rpc("pur_part_suggest", { p_part: part.trim().slice(0, 80), p_name: name.trim().slice(0, 200) })
+        .then(({ data }) => { if (live) setFound({ key, hits: (data ?? []) as PartHit[] }); });
+    }, 450);
+    return () => { live = false; clearTimeout(t); };
+  }, [key, usable, part, name]);
+
+  if (linked) {
+    return (
+      <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${muted}`}>
+        <span>✓ Linked to {linked.code
+          ? <a href={partHref(linked.code)} target="_blank" rel="noreferrer" className="font-semibold text-[color:var(--p-accent)] underline">{partLabel(linked)}</a>
+          : linked.name}. Stock goes up when it&apos;s checked in{linked.pack_qty && linked.pack_qty > 1 ? `, ${linked.pack_qty} for each one bought` : ""}.</span>
+        <button type="button" className="underline" onClick={() => onLink(null)}>Unlink</button>
+      </p>
+    );
+  }
+  if (!usable || !found || found.key !== key || !found.hits.length) return null;
+  const exact = found.hits[0].match === "exact";
+  return (
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${muted}`}>
+      <span>{exact ? "In Inventory:" : "Maybe in Inventory:"}</span>
+      {found.hits.map((h) => (
+        <span key={h.id} className="inline-flex flex-wrap items-center gap-1.5">
+          <span><b>{partLabel(h)}</b>{h.size_line ? ` ${h.size_line}` : ""} · {Number(h.on_hand)} on hand</span>
+          <button type="button" className={btnSmall} aria-label={`Link to ${h.name}`}
+            onClick={() => onLink({ id: h.id, code: h.code, ipn: h.ipn, name: h.name, pack_qty: h.pack_qty == null ? null : Number(h.pack_qty) })}>Link</button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** On a purchase or the Receiving page: the linked part, or a button to link one (also after it arrived). */
+export function LinePart({ line, part, canLink, checkInOff }: {
+  line: Line; part: LinkedPart | null; canLink: boolean; checkInOff?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  if (line.inventory_item_id) {
+    return (
+      <span className={`block text-xs ${muted}`}>
+        Inventory: {part ? <a href={partHref(part.code)} className="text-[color:var(--p-accent)] underline">{partLabel(part)}</a> : "linked"}
+      </span>
+    );
+  }
+  if (!canLink) return null;
+  return (
+    <span className="mt-1 block">
+      <button type="button" className={btnSmall} onClick={() => setOpen(true)}>Link to Inventory</button>
+      {open && <LinkSheet line={line} checkInOff={checkInOff} onClose={() => setOpen(false)} onDone={() => { setOpen(false); router.refresh(); }} />}
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------- request form
 
-interface LineDraft { key: string; id?: string; name: string; part_no: string; url: string; qty: string; unit_price: string }
-const blank = (): LineDraft => ({ key: crypto.randomUUID(), name: "", part_no: "", url: "", qty: "1", unit_price: "" });
+interface LineDraft { key: string; id?: string; name: string; part_no: string; url: string; qty: string; unit_price: string; part: LinkedPart | null }
+const blank = (): LineDraft => ({ key: crypto.randomUUID(), name: "", part_no: "", url: "", qty: "1", unit_price: "", part: null });
 const n = (v: string) => { const x = parseFloat(v.replace(/[$,\s]/g, "")); return Number.isFinite(x) ? x : 0; };
 
 export interface FormProps {
   request?: PurRequest;
   lines?: Line[];
+  /** Inventory parts the lines are already linked to, by part id. */
+  linkedParts?: Record<string, LinkedPart>;
   vendors: Vendor[];
   categories: Opt[];
   funds: (Opt & { allowed: string[] })[];
@@ -125,7 +203,8 @@ export function RequestForm(p: FormProps) {
   const [state, submit, pending] = useKeptActionState<ActionState, FormData>(saveRequest.bind(null, r?.id ?? null), {});
   const [lines, setLines] = useState<LineDraft[]>(() =>
     p.lines?.length
-      ? p.lines.map((l) => ({ key: l.id, id: l.id, name: l.name, part_no: l.part_no ?? "", url: l.url ?? "", qty: String(l.qty), unit_price: String(l.unit_price) }))
+      ? p.lines.map((l) => ({ key: l.id, id: l.id, name: l.name, part_no: l.part_no ?? "", url: l.url ?? "", qty: String(l.qty), unit_price: String(l.unit_price),
+          part: l.inventory_item_id ? p.linkedParts?.[l.inventory_item_id] ?? { id: l.inventory_item_id, code: "", ipn: null, name: "an Inventory part", pack_qty: null } : null }))
       : p.prefillLines?.length
         ? p.prefillLines.map((l) => ({ ...blank(), name: l.name, unit_price: String(l.unit_price) }))
         : [blank()]);
@@ -133,10 +212,17 @@ export function RequestForm(p: FormProps) {
   const [category, setCategory] = useState(init?.category_id ?? "");
   const [fund, setFund] = useState(init?.fund_id ?? "");
   const [recurring, setRecurring] = useState<"none" | "subscription" | "renewal">(init?.recurring ?? "none");
-  const [pays, setPays] = useState<"team" | "person">(r?.pays ?? "team");
+  const [pays, setPays] = useState<"team" | "person" | "gift">(r?.gift ? "gift" : r?.pays ?? "team");
+  const [checkIn, setCheckIn] = useState(r?.check_in ?? false);
   const [ship, setShip] = useState(r ? String(r.est_shipping || "") : "");
   const [tax, setTax] = useState(r ? String(r.est_tax || "") : "");
   const [emergency, setEmergency] = useState(r?.emergency ?? false);
+  const [title, setTitle] = useState(init?.title ?? "");
+  const [vendorName, setVendorName] = useState("");
+  const [paid, setPaid] = useState(r?.actual_total == null ? "" : String(r.actual_total));
+  const [boughtOn, setBoughtOn] = useState(r?.purchased_on ?? "");
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const receiptText = useRef<ReceiptFields | null>(null); // what was read from it
   const vendor = p.vendors.find((v) => v.id === vendorId);
 
   const subtotal = lines.reduce((s, l) => s + lineTotal({ qty: n(l.qty), unit_price: n(l.unit_price) }), 0);
@@ -148,22 +234,58 @@ export function RequestForm(p: FormProps) {
     return null;
   }, [category, p.budgets, p.categoryAncestors]);
   const fundsForCat = p.funds.filter((f) => !f.allowed.length || (p.categoryAncestors[category] ?? []).some((a) => f.allowed.includes(a)));
-  const fl = fund ? p.fundLeft[fund] : null;
+  const gift = pays === "gift";
+  // Gifted subscription: who pays the next time? The team taking it on is what needs an approval.
+  const [giftNext, setGiftNext] = useState<"me" | "team" | "">(r?.gift && r.recurring !== "none" ? (r.gift_covers ? "me" : "team") : "");
+  const freeGift = gift && (recurring === "none" || giftNext === "me");
+  const fl = fund && !gift ? p.fundLeft[fund] : null;
 
-  // Saved: go to the purchase page.
+  // Saved: attach the receipt this request was started from, then go to the purchase page.
+  const saved = !!state.ok && !!state.id;
+  const left = useRef(false);
   useEffect(() => {
-    if (state.ok && state.id) router.push(`/portal/purchases/${state.id}`);
-  }, [state.ok, state.id, state.savedAt, router]);
+    if (!saved || left.current) return;
+    left.current = true;
+    const page = `/portal/purchases/${state.id}`;
+    if (!receipt) { router.push(page); return; }
+    addToPurchase({ requestId: state.id }, receipt, "receipt")
+      .then(async (r) => { if (r.id && receiptText.current) await saveReading(r.id, receiptText.current); return r.error; }, () => "failed")
+      .then((error) => router.push(error ? `${page}?receipt=failed` : page));
+  }, [saved, state.id, receipt, router]);
+
+  /** Fill in from a receipt. Anything already typed stays. */
+  const fromReceipt = (x: ReceiptFields) => {
+    receiptText.current = x;
+    const known = x.store ? p.vendors.find((v) => !v.archived_at && sameStore(x.store!, v.name)) : undefined;
+    if (!vendorId && !vendorName) {
+      if (known) {
+        setVendorId(known.id);
+        if (known.default_category_id && !category) setCategory(known.default_category_id);
+      } else if (x.store) setVendorName(x.store);
+    }
+    if (x.items.length && lines.every((l) => !l.name.trim() && !l.part_no.trim() && !l.unit_price.trim())) {
+      setLines(x.items.map((i) => ({ ...blank(), name: i.name, part_no: i.part_no ?? "", qty: String(i.qty), unit_price: priceEach(i)?.toFixed(2) ?? "" })));
+      if (!title.trim()) setTitle((x.items.length === 1 ? x.items[0].name : `${known?.name ?? x.store ?? "Receipt"}: ${x.items[0].name} and ${x.items.length - 1} more`).slice(0, 160));
+    }
+    if (!ship.trim() && x.shipping) setShip(x.shipping.toFixed(2));
+    if (!tax.trim() && x.tax) setTax(x.tax.toFixed(2));
+    if (!paid.trim() && x.total != null) setPaid(x.total.toFixed(2));
+    if (!boughtOn && x.bought_on) setBoughtOn(x.bought_on);
+    if (pays === "team") setPays("person");
+  };
 
   const set = (key: string, patch: Partial<LineDraft>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   return (
-    <form onSubmit={submit} className="grid gap-6">
-      <input type="hidden" name="lines" value={JSON.stringify(lines.map(({ id, name, part_no, url, qty, unit_price }) => ({ id, name, part_no, url, qty, unit_price })))} />
+    <form onSubmit={submit} className="grid grid-cols-1 gap-6">
+      <input type="hidden" name="lines" value={JSON.stringify(lines.map(({ id, name, part_no, url, qty, unit_price, part }) => ({ id, name, part_no, url, qty, unit_price, inventory_item_id: part?.id ?? null })))} />
+
+      {!r && !p.prefill && <ReceiptStart file={receipt} vendors={p.vendors.map((v) => v.name)} onRead={fromReceipt}
+        onFile={(f) => { receiptText.current = null; setReceipt(f); }} />}
 
       <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
         <Field label="What is it?" wide>
-          <input name="title" required maxLength={160} defaultValue={init?.title} placeholder={recurring === "none" ? "e.g. Swerve module spares" : recurring === "renewal" ? "e.g. team9181.org domain renewal" : "e.g. Claude Team plan"} className={inputCls} />
+          <input name="title" required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={recurring === "none" ? "e.g. Swerve module spares" : recurring === "renewal" ? "e.g. team9181.org domain renewal" : "e.g. Claude Team plan"} className={inputCls} />
         </Field>
         <Field label="Vendor" hint={vendor?.tax_exempt ? "Tax exempt on file: leave tax at $0." : vendor?.ship_days != null ? `Usually ships in ${vendor.ship_days} days.` : undefined}>
           <select name="vendor_id" value={vendorId} onChange={(e) => {
@@ -180,7 +302,7 @@ export function RequestForm(p: FormProps) {
         {!vendorId ? (
           <Field label="New vendor" hint="Only if it isn't in the list.">
             <span className="flex gap-2">
-              <input name="vendor_name" maxLength={120} placeholder="Name" className={inputCls} />
+              <input name="vendor_name" value={vendorName} onChange={(e) => setVendorName(e.target.value)} maxLength={120} placeholder="Name" className={inputCls} />
               <input name="vendor_site" maxLength={200} placeholder="website.com" className={inputCls} />
             </span>
           </Field>
@@ -192,13 +314,13 @@ export function RequestForm(p: FormProps) {
             {p.categories.map((o) => <option key={o.id} value={o.id}>{indentLabel({ label: o.label, depth: o.depth ?? 0 })}</option>)}
           </select>
         </Field>
-        <Field label="Paid from" hint={fl ? (fl.size != null ? `${money(Math.max(0, fl.size - fl.used))} left in this grant` : `${money(fl.used)} spent from it so far`) : "General team money"}>
-          <select name="fund_id" value={fund} onChange={(e) => setFund(e.target.value)} className={inputCls}>
-            <option value="">General (unrestricted)</option>
+        <Field label="Paid from" hint={gift ? "Your gift, so no team money is used" : fl ? (fl.size != null ? `${money(Math.max(0, fl.size - fl.used))} left in this grant` : `${money(fl.used)} spent from it so far`) : "General team money"}>
+          <select name="fund_id" value={gift ? "" : fund} onChange={(e) => setFund(e.target.value)} disabled={gift} className={inputCls}>
+            <option value="">{gift ? "A gift to the team" : "General (unrestricted)"}</option>
             {fundsForCat.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </select>
         </Field>
-        {budget && total > 0 && budget.used + total > budget.budget && (
+        {budget && !gift && total > 0 && budget.used + total > budget.budget && (
           <p className={`${errorBox} sm:col-span-2`}>This goes over the {money(budget.budget)} budget for that category. You can still ask: it needs a Finance sign-off.</p>
         )}
 
@@ -260,6 +382,7 @@ export function RequestForm(p: FormProps) {
                 <tr><td colSpan={7} className="pb-1.5">
                   <PriceHint part={l.part_no} name={l.name} exclude={r?.id ?? null} price={n(l.unit_price)} vendorId={vendorId}
                     onPick={(price) => set(l.key, { unit_price: price.toFixed(2) })} />
+                  <PartHint part={l.part_no} name={l.name} linked={l.part} onLink={(part) => set(l.key, { part })} />
                 </td></tr>
                 </Fragment>
               ))}
@@ -274,7 +397,7 @@ export function RequestForm(p: FormProps) {
           <label className="flex items-center justify-between gap-2"><span className={muted}>Tax (est.)</span>
             <input name="est_tax" value={tax} onChange={(e) => setTax(e.target.value)} inputMode="decimal" className={`${inputBase} w-28 text-right`} placeholder="0.00" /></label>
           <div className="flex justify-between border-t border-[color:var(--p-border)] pt-2 font-semibold"><span>Total</span><span className="font-mono tabular-nums">{money(total)}</span></div>
-          <p className={`text-xs ${faint}`}>{total <= p.smallMax ? `Up to ${money(p.smallMax)}: one approver.` : "Bigger requests need a Lead (and over the large limit, two approvers)."}</p>
+          <p className={`text-xs ${faint}`}>{gift ? (freeGift ? "A gift to the team: no approval needed." : "A gifted subscription: one approver if the team takes it on.") : total <= p.smallMax ? `Up to ${money(p.smallMax)}: one approver.` : "Bigger requests need a Lead (and over the large limit, two approvers)."}</p>
         </div>
       </section>
 
@@ -284,14 +407,34 @@ export function RequestForm(p: FormProps) {
           <div className="mt-2 flex flex-wrap gap-4 text-sm text-[color:var(--p-text)]">
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="team" checked={pays === "team"} onChange={() => setPays("team")} /> The team buys it</label>
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="person" checked={pays === "person"} onChange={() => setPays("person")} /> I paid (or will pay) and want to be paid back</label>
+            <label className="flex items-center gap-2"><input type="radio" name="pays" value="gift" checked={gift} onChange={() => setPays("gift")} /> I paid (or will pay) and it&apos;s my gift to the team</label>
           </div>
+          {gift && <p className={`mt-2 text-sm ${muted}`}>Thank you! You won&apos;t be paid back{freeGift ? ", and it doesn’t need approval" : ""}. Once your receipt is confirmed, it counts toward your total gifts to the team.</p>}
+          {gift && recurring !== "none" && (
+            <div role="radiogroup" aria-labelledby="gift-next" className="mt-3 grid gap-2 text-sm text-[color:var(--p-text)]">
+              <span id="gift-next" className="font-semibold">Who pays when it comes up again?</span>
+              <label className="flex items-start gap-2"><input type="radio" name="gift_next" value="me" required checked={giftNext === "me"} onChange={() => setGiftNext("me")} className="mt-1" />
+                <span>I will, or it just ends<span className={`block text-xs ${muted}`}>No approval, and it isn&apos;t added to the team&apos;s subscriptions.</span></span></label>
+              <label className="flex items-start gap-2"><input type="radio" name="gift_next" value="team" required checked={giftNext === "team"} onChange={() => setGiftNext("team")} className="mt-1" />
+                <span>The team takes it over<span className={`block text-xs ${muted}`}>One approver, then it&apos;s added to Subscriptions &amp; Renewals.</span></span></label>
+              <span className={`text-xs ${faint}`}>Renewing one the team already has always takes one approver.</span>
+            </div>
+          )}
         </fieldset>
-        {pays === "person" && (
+        {pays !== "team" && (
           <>
-            <Field label="Receipt total" hint="If you've already bought it. Upload the receipt on the next page.">
-              <input name="actual_total" defaultValue={r?.actual_total ?? ""} inputMode="decimal" className={inputCls} placeholder="0.00" />
+            <Field label="Receipt total" hint={receipt ? "If you've already bought it." : "If you've already bought it. Upload the receipt on the next page."}>
+              <input name="actual_total" value={paid} onChange={(e) => setPaid(e.target.value)} inputMode="decimal" className={inputCls} placeholder="0.00" />
             </Field>
-            <Field label="Bought on"><input type="date" name="purchased_on" defaultValue={r?.purchased_on ?? ""} className={inputCls} /></Field>
+            <Field label="Bought on"><input type="date" name="purchased_on" value={boughtOn} onChange={(e) => setBoughtOn(e.target.value)} className={inputCls} /></Field>
+            <label className="flex items-start gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
+              <input type="checkbox" name="check_in" checked={checkIn} onChange={(e) => setCheckIn(e.target.checked)} className="mt-1" />
+              <span>
+                <b>Check these items in through Receiving</b>
+                <span className={`block text-xs ${muted}`}>Optional. Tick it if they should add to Inventory stock. It doesn&apos;t hold up {gift ? "recording your gift" : "paying you back"}.</span>
+                {!checkIn && lines.some((l) => l.part) && <span className={`block text-xs font-semibold ${muted}`}>You linked an item to Inventory. Its stock only goes up if this is ticked.</span>}
+              </span>
+            </label>
           </>
         )}
         <label className="flex items-start gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
@@ -306,8 +449,8 @@ export function RequestForm(p: FormProps) {
       {state.error && <p className={errorBox} role="alert">{state.error}{state.message ? ` ${state.message}` : ""}</p>}
       {!p.canSubmit && <p className={errorBox}>Submitting is limited to selected students right now. You can save a draft and ask a Lead.</p>}
       <div className="flex flex-wrap gap-3">
-        {p.canSubmit && <button type="submit" name="intent" value="submit" className={btnCta} disabled={pending}>{pending ? "Saving…" : r?.status === "submitted" ? "Save changes" : "Submit for approval"}</button>}
-        {(!r || r.status === "draft") && <button type="submit" name="intent" value="save" className={btnGhost} disabled={pending}>Save draft</button>}
+        {p.canSubmit && <button type="submit" name="intent" value="submit" className={btnCta} disabled={pending || saved}>{pending || saved ? "Saving…" : r?.status === "submitted" ? "Save changes" : freeGift ? "Submit gift" : "Submit for approval"}</button>}
+        {(!r || r.status === "draft") && <button type="submit" name="intent" value="save" className={btnGhost} disabled={pending || saved}>Save draft</button>}
         <button type="button" className={btnGhost} disabled={pending}
           onClick={() => (window.history.length > 1 ? router.back() : router.push(r ? `/portal/purchases/${r.id}` : "/portal/purchases"))}>Cancel</button>
       </div>
@@ -538,12 +681,25 @@ export function ReceiveRow({ line, canReceive }: { line: Line; canReceive: boole
 
 // ---------------------------------------------------------------- files
 
-export function FileBox({ target, canAdd, files, defaultKind = "receipt" }: {
+/** Shrinks a photo, uploads it and adds it to a purchase or order. */
+async function addToPurchase(target: { requestId?: string; orderId?: string }, picked: File, kind: string): Promise<ActionState> {
+  const f = await shrinkPhoto(picked);
+  const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
+  const folder = target.requestId ? `requests/${target.requestId}` : `orders/${target.orderId}`;
+  const path = `${folder}/${crypto.randomUUID()}-${safe}`;
+  const { error } = await uploadFile("purchases", path, f, { contentType: fileType(f) });
+  if (error) return { error: error.message };
+  return addFile(target, path, f.name, kind);
+}
+
+export function FileBox({ target, canAdd, files, defaultKind = "receipt", check }: {
   target: { requestId?: string; orderId?: string };
   canAdd: boolean;
-  files: { id: string; name: string; kind: string; url?: string; canRemove: boolean }[];
+  files: { id: string; name: string; kind: string; bucket: string; path: string; url?: string; canRemove: boolean; receipt: Receipt | null }[];
   defaultKind?: string;
+  check: ReceiptCheck;
 }) {
+  const [fresh, setFresh] = useState<{ id: string; file: File } | null>(null); // just added: read it from here, at full size
   const [kind, setKind] = useState(defaultKind);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -554,10 +710,14 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt" }: {
       {files.length ? (
         <ul className="grid gap-1">
           {files.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-2">
+            <li key={f.id}>
+              <div className="flex flex-wrap items-center gap-2">
               <span className={`font-mono text-[0.6rem] uppercase ${faint}`}>{label(f.kind)}</span>
               {f.url ? <a href={f.url} target="_blank" rel="noreferrer" className="text-[color:var(--p-accent)] underline">{f.name}</a> : <span>{f.name}</span>}
+              {f.url && <DownloadButton bucket={f.bucket} path={f.path} name={f.name} />}
               {f.canRemove && <ActButton action={removeFile.bind(null, f.id)} label="Remove" confirm="Yes, remove" />}
+              </div>
+              {READ_KINDS.includes(f.kind) && <ReceiptDetails file={f} fresh={fresh?.id === f.id ? fresh.file : null} check={check} canRead={canAdd} />}
             </li>
           ))}
         </ul>
@@ -576,15 +736,12 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt" }: {
                 if (!f) return;
                 if (f.size > 25 * 1024 * 1024) { setMsg("That file is over 25 MB."); return; }
                 setBusy(true);
-                const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
-                const folder = target.requestId ? `requests/${target.requestId}` : `orders/${target.orderId}`;
-                const path = `${folder}/${crypto.randomUUID()}-${safe}`;
-                const { error } = await createClient().storage.from("purchases").upload(path, f, { contentType: f.type || "application/octet-stream" });
-                if (error) { setBusy(false); setMsg(error.message); return; }
-                const r = await addFile(target, path, f.name, kind);
+                const r = await addToPurchase(target, f, kind).catch((): ActionState => ({ error: "Upload failed. Try again." }));
                 setBusy(false);
                 setMsg(r.error ?? null);
-                if (!r.error) router.refresh();
+                if (r.error) return;
+                if (r.id) setFresh({ id: r.id, file: f });
+                router.refresh();
               }} />
           </label>
           {msg && <span className={errText} role="alert">{msg}</span>}

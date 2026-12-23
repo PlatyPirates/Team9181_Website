@@ -47,5 +47,50 @@ Run `supabase/migrations/0015_purchase_prices.sql` after 0014. It turns on the `
 Prices count once a request is ordered, received or paid back. Approved-but-not-ordered items show
 as quotes. Anyone in Purchases sees prices, vendors and request numbers, never who asked.
 
+## Gifts to the team
+Run `supabase/migrations/0056_purchase_gifts.sql` after 0055. On a request, "Who pays?" now also offers
+"I paid (or will pay) and it's my gift to the team".
+- A gift needs no approval at any amount. For a gifted subscription the form asks who pays next time: if the team
+  takes it over, or it renews one the team has, it needs one approval (run `0059_gift_subscriptions.sql`). Someone with Pay out checks the receipt and records it (Pay back tab).
+- An approved pay-back that hasn't been paid can be turned into a gift by the person who paid.
+- Gifts are never an expense: they don't change cash or budgets. Finances > Gifts has totals per person,
+  and the Sankey shows them under In-kind goods.
+- At $1,000 in total (all seasons, set in Purchases > Settings) the person is asked on the Purchases home
+  page whether to be listed as a sponsor. A Lead publishes the name in Grants & Sponsors > Requests.
+
+## Linking items to Inventory
+Run `supabase/migrations/0057_purchase_inventory.sql` after 0056, **before** the code is deployed (the
+Purchases pages read its new columns). It doesn't change any stock when it runs.
+- Request form: as you type an item or Part #, the matching Inventory part shows under it with a Link button.
+  It matches the vendor part number, IPN, P-code or a linked barcode, ignoring case and dashes. People
+  without Inventory access don't see it; someone who receives or orders can link later.
+- An item can also be linked from the purchase page, Receiving, or Inventory > Orders. If it already arrived,
+  linking adds the stock then, unless you tick that it was already counted.
+- Out-of-pocket purchases and gifts: tick "Check these items in through Receiving" (off by default), or turn it
+  on later on the purchase page. Paying back and recording the gift don't wait for it.
+
+## Receipts: smaller photos, read into text
+1. Run `npm install` (adds `onnxruntime-web` and `pdfjs-dist`).
+2. Run `supabase/migrations/0058_receipt_reading.sql` after 0057, **before** the code is deployed (the
+   Purchases pages read its new table). If you ran an earlier copy of this file, run it again.
+
+No API key or outside service: the phone, tablet or computer that adds the receipt does the reading.
+
+- Photos are shrunk in the browser to about 400 KB before upload (Purchases > Settings, 100 to 900). This
+  covers Purchases files and Finances receipts. PDFs are stored as they are. So are HEIC photos a browser
+  can't open, and those can't be read into text.
+- Receipts and invoices on a purchase are read into text: store, date, items, tax, total. The text
+  sits under the file, flags anything that doesn't match, and the buyer can copy the total and date over.
+- "Correct it" under a receipt fixes anything that was read wrong, and "Type it in" covers one that can't be
+  read. Anyone who may add files to that purchase can do it, and the text then says "Corrected by hand".
+- A new request can start from a receipt, which fills in the form. Older receipts have a "Read into text" button.
+- Purchases > Table has a search box that also looks through receipt text.
+- The reader (about 16 MB) downloads from our own site the first time a device reads a receipt. Closing the
+  page before it finishes leaves the receipt unread; "Read into text" picks it up later.
+- It reads printed receipts in English. Handwriting and badly crumpled or faded receipts often come out wrong.
+- Code: `lib/receipt-reader/` (two PaddleOCR models, Apache 2.0) and `lib/receipt-parse.ts` (the rules that
+  pick out the store, date, items and totals; add stores to `STORES` there).
+- Receipts added in the Finances ledger are shrunk but not read.
+
 ## Not built yet
 Card statement matching, grant spending reports, low-stock reorder.

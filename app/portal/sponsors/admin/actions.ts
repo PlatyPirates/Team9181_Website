@@ -1,9 +1,10 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import { getFundingContext } from "@/lib/funding-server";
 import { FUNDING_PERMS, KINDS, ROLE_KEYS, seasonFor, type FundingPerm } from "@/lib/funding";
+import { GIFT_SPONSORS_TAG } from "@/lib/gift-sponsors";
 import { SPONSORS } from "@/lib/sponsors";
 
 export type ActionState = { error?: string; ok?: boolean; savedAt?: number; message?: string };
@@ -50,6 +51,20 @@ export async function setOverride(userId: string, perm: string, value: "role" | 
           expires_on: expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(expiresOn) ? expiresOn : null, note: note?.slice(0, 300) || null,
         });
     if (error) return { error: error.message };
+    revalidatePath("/portal/sponsors", "layout");
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Publish a member who reached the sponsor amount on the public Sponsors page, or keep them off it. */
+export async function decideGiftSponsor(userId: string, publish: boolean, name: string | null): Promise<ActionState> {
+  try {
+    const { sb } = await need("approve");
+    const { error } = await sb.rpc("gift_sponsor_decide", { p_user: userId, p_publish: publish, p_name: name });
+    if (error) return { error: error.message };
+    updateTag(GIFT_SPONSORS_TAG);
     revalidatePath("/portal/sponsors", "layout");
     return { ok: true };
   } catch (e) {

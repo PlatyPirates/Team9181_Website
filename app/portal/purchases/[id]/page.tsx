@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import {
-  budgetInfo, fundOptions, loadFiles, loadLines, loadOrders, loadRequest, loadRules, peopleNames, requirePur, waitingCounts,
+  budgetInfo, canOpenInventory, fundOptions, loadFiles, loadLines, loadLinkedParts, loadOrders, loadRequest, loadRules, peopleNames, requirePur, waitingCounts,
 } from "@/lib/purchases-server";
-import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, ref, shortDate, todayCT, vendorUrl, type LineHistory } from "@/lib/purchases";
+import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, type LineHistory } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
-import { addReturn, payOut, reclassify, receiveAll, refundReceived, saveReceiptTotal, undoPayout, updateOrder } from "../actions";
-import { ActButton, CancelButton, DecidePanel, FileBox, OwnerActions, ReceiveRow } from "../_components/client";
+import { addReturn, makeGift, payOut, reclassify, receiveAll, recordGift, refundReceived, saveReceiptTotal, setCheckIn, undoGift, undoPayout, updateOrder } from "../actions";
+import { ActButton, CancelButton, DecidePanel, FileBox, LinePart, OwnerActions, ReceiveRow } from "../_components/client";
 import {
-  Field, Flag, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
+  Field, Flag, errorBox, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
 } from "../_components/ui";
 import { indentLabel } from "@/lib/finance";
 import { cycleLabel, remindLabel } from "@/lib/subscriptions";
@@ -19,8 +19,9 @@ export const metadata: Metadata = { title: "Purchase · Purchases" };
 
 const dt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }) : "");
 
-export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ receipt?: string }> }) {
   const { id } = await params;
+  const { receipt: receiptUpload } = await searchParams;
   const ctx = await requirePur(`/portal/purchases/${id}`);
   const sb = await createClient();
   const r = await loadRequest(sb, id);
@@ -43,12 +44,14 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   const lineIds = lines.map((l) => l.id);
   // Price history while the price still matters (before it's ordered).
   const showPrices = ["draft", "submitted", "approved"].includes(r.status) || r.overrun_pending;
-  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes, { data: hist }] = await Promise.all([
+  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes, { data: hist }, linkedParts, inventory] = await Promise.all([
     lineIds.length ? sb.from("pur_returns").select("*").in("line_id", lineIds).order("created_at") : Promise.resolve({ data: [] }),
     r.order_id ? sb.from("pur_requests").select("id, num, title").eq("order_id", r.order_id).neq("id", id) : Promise.resolve({ data: [] }),
     ctx.can("pay_out") && r.requested_by ? sb.from("pur_payout_prefs").select("method, handle").eq("user_id", r.requested_by).maybeSingle() : Promise.resolve({ data: null }),
     ctx.can("pay_out") ? sb.from("fin_accounts").select("id, name").is("archived_at", null).order("sort") : Promise.resolve({ data: [] }),
     showPrices && lineIds.length ? sb.rpc("pur_line_history", { p_request: id }) : Promise.resolve({ data: [] }),
+    loadLinkedParts(sb, lines),
+    ctx.can("order") || ctx.can("receive") ? canOpenInventory(sb) : Promise.resolve(false),
   ]);
   const histBy = new Map(((hist ?? []) as LineHistory[]).filter((h) => h.last_price != null).map((h) => [h.line_id, h]));
   const { data: subRow } = r.sub_id ? await sb.from("fin_subscriptions").select("id").eq("id", r.sub_id).maybeSingle() : { data: null };
@@ -65,12 +68,20 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   const method = order?.method_id ? ctx.methods.find((m) => m.id === order.method_id) : null;
   const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0);
   const today = todayCT();
-  const receivable = ctx.can("receive") && (r.status === "ordered" || r.status === "received");
+  const checkable = receivableNow(r);
+  const receivable = ctx.can("receive") && checkable;
+  const allIn = lines.length > 0 && lines.every((l) => l.qty_received >= l.qty);
+  const canLink = inventory && !["draft", "declined", "cancelled"].includes(r.status);
+  const canSetCheckIn = r.pays === "person" && (mine || ctx.can("receive") || ctx.can("order")) && ["submitted", "approved", "reimbursed", "gifted"].includes(r.status);
   const staff = ctx.can("order") || ctx.can("approve") || ctx.can("approve_big");
-  const canCancelAsStaff = !mine && !["received", "reimbursed", "declined", "cancelled"].includes(r.status)
+  const canCancelAsStaff = !mine && !["received", "reimbursed", "gifted", "declined", "cancelled"].includes(r.status)
     && (ctx.can("approve_big") || ctx.can("order") || (ctx.can("approve") && r.status === "submitted"));
   const decideMode = canApprove ? (r.status === "submitted" ? "approve" : r.overrun_pending ? "overrun" : r.review_pending ? "review" : null) : null;
   const hasReceipt = files.some((f) => f.request_id === id && f.kind === "receipt");
+  // The newest receipt that was read fills in the total and date until the buyer saves their own.
+  const scanned = files.findLast((f) => f.request_id === id && f.kind === "receipt" && f.receipt)?.receipt ?? null;
+  const fileProps = (f: (typeof files)[number]) => ({ id: f.id, name: f.name, kind: f.kind, bucket: f.bucket, path: f.path, url: f.url, receipt: f.receipt });
+  const vendorCheck = { vendor: vendor?.name ?? null, taxExempt: !!vendor?.tax_exempt, boughtOn: r.purchased_on };
   const returnsByLine = new Map<string, Record<string, unknown>[]>();
   for (const x of (returns ?? []) as Record<string, unknown>[]) returnsByLine.set(x.line_id as string, [...(returnsByLine.get(x.line_id as string) ?? []), x]);
 
@@ -90,6 +101,10 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
 
       {r.closed_note && ["declined", "cancelled"].includes(r.status) && (
         <p className={`${panel} mt-4 text-sm`}><b>{r.status === "declined" ? "Declined" : "Cancelled"}:</b> {r.closed_note}</p>
+      )}
+
+      {receiptUpload === "failed" && !hasReceipt && (
+        <p className={`${errorBox} mt-4`} role="alert">Your request was saved, but the receipt didn&apos;t upload. Add it again under Files.</p>
       )}
 
       {mine && (
@@ -119,14 +134,14 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
           <section className={panel}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className={sectionTitle}>Items</h2>
-              {receivable && r.status === "ordered" && <ActButton action={receiveAll.bind(null, id)} label="Everything arrived" />}
+              {receivable && !allIn && <ActButton action={receiveAll.bind(null, id)} label="Everything arrived" />}
             </div>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="border-b border-[color:var(--p-border)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
                     <th className="py-1.5 pr-2">Item</th><th className="py-1.5 pr-2 text-right">Qty</th><th className="py-1.5 pr-2 text-right">Each</th>
-                    <th className="py-1.5 pr-2 text-right">Total</th>{["ordered", "received"].includes(r.status) && <th className="py-1.5 pl-3">Arrived</th>}
+                    <th className="py-1.5 pr-2 text-right">Total</th>{checkable && <th className="py-1.5 pl-3">Arrived</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -135,6 +150,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
                       <td className="py-2 pr-2">
                         {l.url ? <a href={l.url} target="_blank" rel="noreferrer" className={linkCls}>{l.name}</a> : l.name}
                         {l.part_no && <span className={`ml-2 font-mono text-xs ${faint}`}>{l.part_no}</span>}
+                        <LinePart line={l} part={l.inventory_item_id ? linkedParts[l.inventory_item_id] ?? null : null} canLink={canLink} checkInOff={r.pays === "person" && !r.check_in} />
                         {(() => {
                           const h = histBy.get(l.id);
                           if (!h) return null;
@@ -166,7 +182,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
                       <td className="py-2 pr-2 text-right tabular-nums">{l.qty}</td>
                       <td className="py-2 pr-2 text-right font-mono tabular-nums">{money(l.unit_price)}</td>
                       <td className="py-2 pr-2 text-right font-mono tabular-nums">{money(lineTotal(l))}</td>
-                      {["ordered", "received"].includes(r.status) && (
+                      {checkable && (
                         <td className="py-2 pl-3">
                           <div className="text-xs">
                             {l.qty_received > 0
@@ -176,7 +192,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
                               : <span className={faint}>Not yet</span>}
                           </div>
                           <div className="mt-1"><ReceiveRow line={l} canReceive={receivable} /></div>
-                          {l.condition && l.condition !== "good" && (ctx.can("order") || ctx.can("receive")) && !(returnsByLine.get(l.id) ?? []).length && (
+                          {r.pays === "team" && l.condition && l.condition !== "good" && (ctx.can("order") || ctx.can("receive")) && !(returnsByLine.get(l.id) ?? []).length && (
                             <ActionForm action={addReturn.bind(null, l.id)} submitLabel="Start a return" className="mt-1 flex flex-wrap items-center gap-2">
                               <input name="rma_no" placeholder="RMA #" className={`${inputBase} w-24 py-0.5 text-xs`} aria-label="RMA number" />
                               <input name="refund_expected" placeholder="Refund $" inputMode="decimal" className={`${inputBase} w-24 py-0.5 text-xs`} aria-label="Expected refund" />
@@ -202,6 +218,20 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
             </div>
           </section>
 
+          {canSetCheckIn && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>Checking items in</h2>
+              <div className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${muted}`}>
+                {!r.check_in ? (
+                  <>Off for this purchase, so linked items don&apos;t add to Inventory stock. <ActButton action={setCheckIn.bind(null, id, true)} label="Check these items in" /></>
+                ) : allIn ? "Everything is checked in." : (
+                  <>{r.status === "submitted" ? "Once it's approved, the items show up on the Receiving page." : "The items are on the Receiving page until they're checked in."} Items linked to Inventory add to its stock.{" "}
+                    <ActButton action={setCheckIn.bind(null, id, false)} label="Turn off" /></>
+                )}
+              </div>
+            </section>
+          )}
+
           {r.recurring !== "none" && (
             <section className={panel}>
               <h2 className={sectionTitle}>{r.recurring === "renewal" ? "Renewal" : "Subscription"}</h2>
@@ -218,6 +248,8 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
                   ? (finDetail || subVisible
                     ? <Link href={`/portal/finances/subscriptions/${r.sub_id}`} className={linkCls}>{r.sub_renews ? "Renewed" : "Active"} in Finances › Subscriptions →</Link>
                     : `${r.sub_renews ? "Renewed" : "Added"} in Finances under Subscriptions & Renewals.`)
+                  : r.gift_covers
+                    ? "The team isn't taking this on, so it isn't added to Finances."
                   : r.sub_renews
                     ? "When approved, this renews the existing subscription in Finances."
                     : "When approved, this is added to Finances under Subscriptions & Renewals."}
@@ -263,7 +295,35 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
             <p className={`${panel} text-sm`}>Approved and ready to order. <Link href={`/portal/purchases/order${r.vendor_id ? `?vendor=${r.vendor_id}` : ""}`} className={linkCls}>Record the order →</Link></p>
           )}
 
-          {r.pays === "person" && (
+          {r.gift && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>{mine ? "Your gift to the team" : `A gift from ${names[r.requested_by ?? ""] ?? "a member"}`}</h2>
+              {r.status === "gifted" ? (
+                <div className="mt-2 text-sm">
+                  {money(r.actual_total)} given{r.gifted_at ? `, recorded ${dt(r.gifted_at)}` : ""}.{mine ? " Thank you!" : ""}
+                  {ctx.can("pay_out") && <span className="ml-2"><ActButton action={undoGift.bind(null, id)} label="Undo" confirm="Yes, undo this gift" /></span>}
+                </div>
+              ) : (
+                <div className="mt-2 grid gap-3 text-sm">
+                  <p className={muted}>{mine ? "It won't be paid back. It counts toward your total once someone confirms the receipt." : "Nothing to pay back. Confirm the receipt to count it toward their total."}</p>
+                  {!hasReceipt && <p className={muted}>{mine ? "Upload your receipt below." : "Waiting for the receipt."}</p>}
+                  {mine && r.status === "approved" && (
+                    <ActionForm action={saveReceiptTotal.bind(null, id)} submitLabel="Save receipt total" className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Receipt total"><input name="actual_total" defaultValue={r.actual_total ?? scanned?.total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
+                      <Field label="Bought on"><input type="date" name="purchased_on" defaultValue={r.purchased_on ?? scanned?.bought_on ?? ""} className={inputCls} /></Field>
+                    </ActionForm>
+                  )}
+                  {ctx.can("pay_out") && !mine && r.status === "approved" && (
+                    <ActionForm action={recordGift.bind(null, id)} submitLabel="Confirm and record gift" className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Receipt total"><input name="amount" defaultValue={r.actual_total ?? r.approved_total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
+                    </ActionForm>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {r.pays === "person" && !r.gift && (
             <section className={panel}>
               <h2 className={sectionTitle}>Paying {mine ? "you" : names[r.requested_by ?? ""] ?? "them"} back</h2>
               {payout ? (
@@ -277,9 +337,14 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
                   {!hasReceipt && <p className={muted}>{mine ? "Upload your receipt below so you can be paid back." : "Waiting for the receipt."}</p>}
                   {mine && r.status === "approved" && (
                     <ActionForm action={saveReceiptTotal.bind(null, id)} submitLabel="Save receipt total" className="grid gap-3 sm:grid-cols-2">
-                      <Field label="Receipt total"><input name="actual_total" defaultValue={r.actual_total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
-                      <Field label="Bought on"><input type="date" name="purchased_on" defaultValue={r.purchased_on ?? ""} className={inputCls} /></Field>
+                      <Field label="Receipt total"><input name="actual_total" defaultValue={r.actual_total ?? scanned?.total ?? ""} inputMode="decimal" className={inputCls} required /></Field>
+                      <Field label="Bought on"><input type="date" name="purchased_on" defaultValue={r.purchased_on ?? scanned?.bought_on ?? ""} className={inputCls} /></Field>
                     </ActionForm>
+                  )}
+                  {mine && r.status === "approved" && (
+                    <p className={`flex flex-wrap items-center gap-2 ${muted}`}>
+                      Don&apos;t need it back? <ActButton action={makeGift.bind(null, id)} label="Make it a gift to the team" confirm="Yes, it's a gift" />
+                    </p>
                   )}
                   {ctx.can("pay_out") && !mine && r.status === "approved" && (
                     <>
@@ -314,13 +379,20 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
             <div className="mt-2">
               <FileBox target={{ requestId: id }} canAdd={(mine || staff || ctx.can("pay_out") || ctx.can("receive")) && !["declined", "cancelled"].includes(r.status)}
                 defaultKind={r.pays === "person" ? "receipt" : r.status === "draft" || r.status === "submitted" ? "quote" : "receipt"}
-                files={files.filter((f) => f.request_id === id).map((f) => ({ id: f.id, name: f.name, kind: f.kind, url: f.url, canRemove: f.uploaded_by === ctx.me.id || ctx.can("order") || ctx.can("pay_out") }))} />
+                check={{
+                  ...vendorCheck, requestId: id, total: r.actual_total ?? r.approved_total ?? r.est_total,
+                  totalLabel: r.actual_total != null ? (r.pays === "person" ? "total entered" : "actual cost") : r.approved_total != null ? "approved amount" : "estimate",
+                  exact: r.actual_total != null,
+                  canUse: mine && r.pays === "person" && ["draft", "submitted", "approved"].includes(r.status),
+                }}
+                files={files.filter((f) => f.request_id === id).map((f) => ({ ...fileProps(f), canRemove: f.uploaded_by === ctx.me.id || ctx.can("order") || ctx.can("pay_out") }))} />
               {order && (ctx.can("order") || ctx.can("view_all")) && (
                 <div className="mt-4">
                   <h3 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]`}>Order invoice and receipt</h3>
                   <div className="mt-1">
                     <FileBox target={{ orderId: order.id }} canAdd={ctx.can("order")} defaultKind="invoice"
-                      files={files.filter((f) => f.order_id === order.id).map((f) => ({ id: f.id, name: f.name, kind: f.kind, url: f.url, canRemove: ctx.can("order") }))} />
+                      check={{ ...vendorCheck, total: order.total, totalLabel: "order total", exact: true, canUse: false }}
+                      files={files.filter((f) => f.order_id === order.id).map((f) => ({ ...fileProps(f), canRemove: ctx.can("order") }))} />
                   </div>
                 </div>
               )}
@@ -347,17 +419,17 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
               {vendor?.website && <> · <a href={vendorUrl(vendor.website)!} target="_blank" rel="noreferrer" className={linkCls}>site</a></>}
               {vendor?.tax_exempt && <span className={`block text-xs ${faint}`}>Tax exempt on file</span>}</Row>
             <Row k="Category">{ctx.tree.label(r.category_id, true)}</Row>
-            <Row k="Paid from">{fund ? fund.name : "General (unrestricted)"}</Row>
+            <Row k="Paid from">{r.gift ? "A gift to the team" : fund ? fund.name : "General (unrestricted)"}</Row>
             {r.subteam && <Row k="Sub-team">{r.subteam}</Row>}
             <Row k="Priority">{r.priority ? PRIORITY[r.priority]?.label : "—"}</Row>
             {r.needed_by && <Row k="Needed by"><span className={r.needed_by < today && ["draft", "submitted", "approved", "ordered"].includes(r.status) ? "font-semibold text-[color:var(--p-error-text)]" : ""}>{shortDate(r.needed_by, true)}</span></Row>}
-            <Row k="Who pays">{r.pays === "person" ? "Out of pocket, paid back" : "The team"}</Row>
+            <Row k="Who pays">{r.gift ? "Out of pocket, a gift to the team" : r.pays === "person" ? "Out of pocket, paid back" : "The team"}</Row>
             {r.reason && <Row k="Why">{r.reason}</Row>}
             {r.submitted_at && <Row k="Submitted">{dt(r.submitted_at)}</Row>}
             {r.approved_at && <Row k="Approved">{dt(r.approved_at)}</Row>}
           </div>
 
-          {(info.budget || info.fund) && (
+          {!r.gift && (info.budget || info.fund) && (
             <div className={`${panel} grid gap-2 text-sm`}>
               {info.budget && (
                 <Row k={`Budget: ${ctx.tree.label(info.budget.categoryId)}`}>

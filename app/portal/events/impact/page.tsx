@@ -17,7 +17,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: Promi
   const typeOf = (k: string) => types.find((t) => t.key === k);
   const hourType = (k: string) => typeOf(k)?.hour_type ?? null;
   const reached = events.reduce((a, e) => a + (e.reached ?? 0), 0);
-  const byType = HOUR_TYPES.map((h) => ({ ...h, hours: events.filter((e) => hourType(e.type_key) === h.key).reduce((a, e) => a + e.hours, 0) }));
+  const byType = HOUR_TYPES.map((h) => ({ ...h, hours: events.filter((e) => (e.hours_as ?? hourType(e.type_key)) === h.key).reduce((a, e) => a + e.hours, 0) }));
   const years = [season.year + 1, season.year, season.year - 1, season.year - 2];
   const showNoShows = members.some((m) => m.no_shows > 0);
   return (

@@ -5,9 +5,9 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember } from "@/lib/auth";
-import type { DocAudience, DocKind, LibraryDoc } from "@/lib/events";
+import type { DocAudience, DocKind, DocStage, LibraryDoc } from "@/lib/events";
 import { copyInto, createGoogleFile, driveIdFromUrl, getFile, kindOfMime, prepFolder, renameFile, syncGrants, trashFile, type Grants } from "@/lib/events-drive";
-import { PREP_TEMPLATES, syncDoc } from "@/lib/events-prep";
+import { AFTER_TEMPLATES, PREP_TEMPLATES, syncDoc } from "@/lib/events-prep";
 import type { ActionState } from "./actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -23,7 +23,7 @@ async function guard(eventId: string) {
   const sb = await createClient();
   if (!UUID.test(eventId)) throw new Error("Unknown event.");
   const { data } = await sb.rpc("evt_manages", { e: eventId });
-  if (data !== true) throw new Error("Only the event's organizers can change prep docs.");
+  if (data !== true) throw new Error("Only the event's organizers can change its docs.");
   const { data: { user } } = await sb.auth.getUser();
   return { sb, admin: createAdminClient(), uid: user!.id };
 }
@@ -66,19 +66,20 @@ async function finish(admin: ReturnType<typeof createAdminClient>, eventId: stri
   return { ok: true, message: message + note };
 }
 
-/** New Google Doc / Sheet / Slides / folder from a template, in the event's Prep folder. */
-export async function createPrepDoc(eventId: string, template: string, name: string, a: DocAccess): Promise<ActionState> {
+/** New Google Doc / Sheet / Slides / folder from a template, in the event's Prep (or Wrap-up) folder. */
+export async function createPrepDoc(eventId: string, template: string, name: string, a: DocAccess, stage: DocStage = "prep"): Promise<ActionState> {
   try {
     const { admin, uid } = await guard(eventId);
-    const t = PREP_TEMPLATES.find((x) => x.key === template);
+    const after = stage === "after";
+    const t = (after ? AFTER_TEMPLATES : PREP_TEMPLATES).find((x) => x.key === template);
     if (!t) return { error: "Pick a kind of doc." };
     const ev = await eventFor(admin, eventId);
     const title = name.trim().slice(0, 200) || `${t.label} – ${ev.title}`;
-    const folder = await prepFolder(ev);
+    const folder = await prepFolder(ev, after ? "after" : "prep");
     const f = await createGoogleFile(folder, title, t.kind, t.content);
     const url = f.webViewLink ?? `https://drive.google.com/open?id=${f.id}`;
     const { data, error } = await admin.from("evt_docs").insert({
-      event_id: eventId, name: title, kind: t.kind, template: t.key, drive_file_id: f.id, url, about: t.about || null,
+      event_id: eventId, stage: after ? "after" : "prep", name: title, kind: t.kind, template: t.key, drive_file_id: f.id, url, about: t.about || null,
       ...access(a), sort: await nextSort(admin, eventId), created_by: uid,
     }).select("id").single();
     if (error) throw error;
@@ -89,7 +90,7 @@ export async function createPrepDoc(eventId: string, template: string, name: str
 }
 
 /** Add a Drive file or any https link someone already has. */
-export async function linkPrepDoc(eventId: string, url: string, name: string, about: string, a: DocAccess): Promise<ActionState> {
+export async function linkPrepDoc(eventId: string, url: string, name: string, about: string, a: DocAccess, stage: DocStage = "prep"): Promise<ActionState> {
   try {
     const { admin, uid } = await guard(eventId);
     const u = url.trim();
@@ -109,7 +110,7 @@ export async function linkPrepDoc(eventId: string, url: string, name: string, ab
     }
     if (!title) return { error: "Give it a name." };
     const { data, error } = await admin.from("evt_docs").insert({
-      event_id: eventId, name: title, kind, drive_file_id: id, url: u, about: about.trim().slice(0, 500) || null,
+      event_id: eventId, stage: stage === "after" ? "after" : "prep", name: title, kind, drive_file_id: id, url: u, about: about.trim().slice(0, 500) || null,
       ...access(a), sort: await nextSort(admin, eventId), created_by: uid,
     }).select("id").single();
     if (error) throw error;

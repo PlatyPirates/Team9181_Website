@@ -82,6 +82,8 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       overrun_pct: Number.isFinite(pct) && pct >= 0 && pct < 1000 ? pct : s.overrun_pct,
       overrun_abs: dollars(fd, "overrun_abs", s.overrun_abs),
       emergency_limit: dollars(fd, "emergency_limit", s.emergency_limit),
+      gift_sponsor_at: dollars(fd, "gift_sponsor_at", s.gift_sponsor_at) || s.gift_sponsor_at,
+      receipt_max_kb: Math.min(900, Math.max(100, parseInt(str(fd, "receipt_max_kb"), 10) || s.receipt_max_kb)),
       submit_mode: str(fd, "submit_mode") === "selected" ? "selected" : "everyone",
       subteams,
       updated_by: me.id, updated_at: new Date().toISOString(),

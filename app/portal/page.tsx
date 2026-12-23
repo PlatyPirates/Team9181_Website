@@ -150,7 +150,7 @@ async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, 
     }) : 0,
     has("sponsors") ? safe(async () => {
       const c = await pendingCounts(await getFundingContext(m));
-      return c.suggestions + c.requests;
+      return c.suggestions + c.requests + c.listings;
     }) : 0,
     has("recruiting") ? safe(async () => {
       const { count } = await (await createClient()).from("recruiting_inquiries").select("id", { count: "exact", head: true }).eq("status", "new");

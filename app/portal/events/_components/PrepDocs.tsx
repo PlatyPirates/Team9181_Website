@@ -3,7 +3,7 @@
 // with the event in its Drive folder, each with its own "who can see it".
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AUDIENCE_LABEL, DOC_ICON, type DocAudience, type EvtDoc, type LibraryDoc } from "@/lib/events";
+import { AUDIENCE_LABEL, DOC_ICON, type DocAudience, type DocStage, type EvtDoc, type LibraryDoc } from "@/lib/events";
 import { createPrepDoc, linkPrepDoc, prepLibrary, removePrepDoc, resyncPrepDoc, reusePrepDoc, updatePrepDoc, type DocAccess } from "../prep-actions";
 import type { ActionState } from "../actions";
 import { Field, btnCta, btnGhost, btnSmall, inputCls, muted, panel } from "./ui";
@@ -82,28 +82,41 @@ export function AccessFields({ value: a, onChange, members }: { value: DocAccess
         <input type="checkbox" checked={a.others_edit} onChange={(e) => onChange({ ...a, others_edit: e.target.checked })} className="mt-1" />
         <span>They can edit it too <span className={muted}>(otherwise view only; organizers can always edit)</span></span>
       </label>
-      <p className={`text-xs ${muted}`}>Organizers and Leads always see every prep doc. The Drive file is shared with exactly these people.</p>
+      <p className={`text-xs ${muted}`}>Organizers and Leads always see every doc. The Drive file is shared with exactly these people.</p>
     </div>
   );
 }
 
-export function PrepDocs({ eventId, docs, docPeople, manages, driveReady, members, templates }: {
-  eventId: string; docs: EvtDoc[]; docPeople: Record<string, string[]>; manages: boolean; driveReady: boolean; members: Member[]; templates: TemplateInfo[];
+const COPY: Record<DocStage, { id: string; title: string; about: string; empty: string; hint: string }> = {
+  prep: {
+    id: "prep", title: "Prep docs", empty: "No prep docs yet.", hint: "add prep docs",
+    about: "Brainstorms, research, timelines and files for putting this event together. They stay with the event, so next year's organizers can reuse them.",
+  },
+  after: {
+    id: "writeups", title: "Write-ups and files", empty: "Nothing here yet.", hint: "add write-ups",
+    about: "What came out of the event: a write-up, news coverage, a highlight video, thank-you letters, lessons for next time.",
+  },
+};
+
+export function PrepDocs({ eventId, docs: all, docPeople, manages, driveReady, members, templates, stage = "prep" }: {
+  stage?: DocStage; eventId: string; docs: EvtDoc[]; docPeople: Record<string, string[]>; manages: boolean; driveReady: boolean; members: Member[]; templates: TemplateInfo[];
 }) {
   const [mode, setMode] = useState<null | { kind: "new"; t: TemplateInfo } | { kind: "link" } | { kind: "past" }>(null);
+  const docs = all.filter((d) => (d.stage ?? "prep") === stage);
+  const copy = COPY[stage];
   if (!docs.length && !manages) return null;
   return (
-    <section id="prep" className={`${panel} scroll-mt-20 space-y-3`}>
+    <section id={copy.id} className={`${panel} scroll-mt-20 space-y-3`}>
       <div>
-        <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Prep docs</h2>
-        <p className={`text-sm ${muted}`}>Brainstorms, research, timelines and files for putting this event together. They stay with the event, so next year&apos;s organizers can reuse them.</p>
+        <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">{copy.title}</h2>
+        <p className={`text-sm ${muted}`}>{copy.about}</p>
       </div>
       {docs.length > 0 ? (
         <ul className="divide-y divide-[color:var(--p-border)]">
           {docs.map((d) => <DocRow key={d.id} d={d} eventId={eventId} manages={manages} members={members} people={docPeople[d.id] ?? []} />)}
         </ul>
-      ) : <p className={`text-sm ${muted}`}>No prep docs yet.</p>}
-      {manages && !driveReady && <p className={`text-sm ${muted}`}>A Lead needs to connect Google Drive (Team Events → Settings) before you can add prep docs.</p>}
+      ) : <p className={`text-sm ${muted}`}>{copy.empty}</p>}
+      {manages && !driveReady && <p className={`text-sm ${muted}`}>A Lead needs to connect Google Drive (Team Events → Settings) before you can {copy.hint}.</p>}
       {manages && driveReady && (mode == null ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -111,14 +124,14 @@ export function PrepDocs({ eventId, docs, docPeople, manages, driveReady, member
             {templates.map((t) => <button key={t.key} type="button" className={btnSmall} title={t.about} onClick={() => setMode({ kind: "new", t })}>{DOC_ICON[t.kind]} {t.label}</button>)}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={btnSmall} onClick={() => setMode({ kind: "link" })}>🔗 Link a file you have</button>
-            <button type="button" className={btnSmall} onClick={() => setMode({ kind: "past" })}>🗂️ Reuse from past events</button>
+            <button type="button" className={btnSmall} onClick={() => setMode({ kind: "link" })}>🔗 {stage === "after" ? "Link a story, video or file" : "Link a file you have"}</button>
+            {stage === "prep" && <button type="button" className={btnSmall} onClick={() => setMode({ kind: "past" })}>🗂️ Reuse from past events</button>}
           </div>
         </div>
       ) : mode.kind === "new" ? (
-        <NewForm eventId={eventId} t={mode.t} members={members} onDone={() => setMode(null)} />
+        <NewForm eventId={eventId} t={mode.t} stage={stage} members={members} onDone={() => setMode(null)} />
       ) : mode.kind === "link" ? (
-        <LinkForm eventId={eventId} members={members} onDone={() => setMode(null)} />
+        <LinkForm eventId={eventId} stage={stage} members={members} onDone={() => setMode(null)} />
       ) : (
         <Library eventId={eventId} members={members} onDone={() => setMode(null)} />
       ))}
@@ -181,7 +194,7 @@ function DocRow({ d, eventId, manages, members, people }: { d: EvtDoc; eventId: 
   );
 }
 
-function NewForm({ eventId, t, members, onDone }: { eventId: string; t: TemplateInfo; members: Member[]; onDone: () => void }) {
+function NewForm({ eventId, t, stage, members, onDone }: { eventId: string; stage: DocStage; t: TemplateInfo; members: Member[]; onDone: () => void }) {
   const [name, setName] = useState("");
   const [a, setA] = useState<DocAccess>(blank);
   const { msg, pending, run } = useRun();
@@ -192,7 +205,7 @@ function NewForm({ eventId, t, members, onDone }: { eventId: string; t: Template
       <Field label="Name (optional)"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} className={inputCls} placeholder={`${t.label} – event name`} /></Field>
       <AccessFields value={a} onChange={setA} members={members} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnCta} disabled={pending} onClick={() => run(() => createPrepDoc(eventId, t.key, name, a), (r) => { if (r.ok) onDone(); })}>{pending ? "Making it in Drive…" : `Make the ${t.label}`}</button>
+        <button type="button" className={btnCta} disabled={pending} onClick={() => run(() => createPrepDoc(eventId, t.key, name, a, stage), (r) => { if (r.ok) onDone(); })}>{pending ? "Making it in Drive…" : `Make the ${t.label}`}</button>
         <button type="button" className={btnGhost} onClick={onDone}>Cancel</button>
       </div>
       <Msg m={msg} />
@@ -200,7 +213,7 @@ function NewForm({ eventId, t, members, onDone }: { eventId: string; t: Template
   );
 }
 
-function LinkForm({ eventId, members, onDone }: { eventId: string; members: Member[]; onDone: () => void }) {
+function LinkForm({ eventId, stage, members, onDone }: { eventId: string; stage: DocStage; members: Member[]; onDone: () => void }) {
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
@@ -208,8 +221,8 @@ function LinkForm({ eventId, members, onDone }: { eventId: string; members: Memb
   const { msg, pending, run } = useRun();
   return (
     <div className="space-y-3 rounded-lg border border-[color:var(--p-border)] p-3">
-      <h3 className="font-display text-base font-bold text-[color:var(--p-text)]">🔗 Link a file you have</h3>
-      <Field label="Link" hint="A Google Doc, Sheet, Slides, Drive file or folder, or any https link (Canva, Figma…)">
+      <h3 className="font-display text-base font-bold text-[color:var(--p-text)]">🔗 {stage === "after" ? "Link a story, video or file" : "Link a file you have"}</h3>
+      <Field label="Link" hint="A Google Doc, Sheet, Slides, Drive file or folder, or any https link (news story, YouTube, Canva…)">
         <input value={url} onChange={(e) => setUrl(e.target.value)} className={inputCls} placeholder="https://docs.google.com/…" inputMode="url" />
       </Field>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -218,7 +231,7 @@ function LinkForm({ eventId, members, onDone }: { eventId: string; members: Memb
       </div>
       <AccessFields value={a} onChange={setA} members={members} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnCta} disabled={pending || !url.trim()} onClick={() => run(() => linkPrepDoc(eventId, url, name, about, a), (r) => { if (r.ok) onDone(); })}>{pending ? "Adding…" : "Add it"}</button>
+        <button type="button" className={btnCta} disabled={pending || !url.trim()} onClick={() => run(() => linkPrepDoc(eventId, url, name, about, a, stage), (r) => { if (r.ok) onDone(); })}>{pending ? "Adding…" : "Add it"}</button>
         <button type="button" className={btnGhost} onClick={onDone}>Cancel</button>
       </div>
       <Msg m={msg} />

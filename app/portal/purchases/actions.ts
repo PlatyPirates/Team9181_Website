@@ -1,13 +1,14 @@
 "use server";
 import { after } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
 import { getPurContext } from "@/lib/purchases-server";
 import { parseAmount } from "@/lib/finance";
 import type { PricePoint, PurPerm } from "@/lib/purchases";
-import { notifyApprovers, notifyOrderers, notifyProblem, notifyRequester } from "@/lib/purchases-notify";
+import { GIFT_SPONSORS_TAG } from "@/lib/gift-sponsors";
+import { notifyApprovers, notifyOrderers, notifyProblem, notifyRequester, notifySponsorReviewers } from "@/lib/purchases-notify";
 
 export type ActionState = { error?: string; ok?: boolean; savedAt?: number; message?: string; id?: string };
 
@@ -57,7 +58,7 @@ export async function lookupPrices(part: string, name: string, exclude: string |
 
 // ---------------------------------------------------------------- requests
 
-interface LineIn { id?: string; name: string; part_no?: string; url?: string; qty: string | number; unit_price: string | number }
+interface LineIn { id?: string; name: string; part_no?: string; url?: string; qty: string | number; unit_price: string | number; inventory_item_id?: string | null }
 
 /** Create or update a request (draft or waiting), its lines, then optionally submit it. */
 export async function saveRequest(id: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
@@ -88,6 +89,7 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
         part_no: String(l.part_no ?? "").trim().slice(0, 80) || null,
         url: String(l.url ?? "").trim().slice(0, 1000) || null,
         qty: Number(String(l.qty).replace(/,/g, "")), unit_price: amt(String(l.unit_price)),
+        inventory_item_id: uuidOrNull(l.inventory_item_id),
       }))
       .filter((l) => l.name);
     for (const l of clean) {
@@ -96,7 +98,9 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
       if (l.url && !/^https?:\/\//i.test(l.url)) l.url = `https://${l.url}`;
     }
 
-    const pays = str(fd, "pays") === "person" ? "person" : "team";
+    const who = str(fd, "pays");
+    const gift = who === "gift";
+    const pays = gift || who === "person" ? "person" : "team";
 
     // Subscription / renewal details (0039). Approval turns them into a Finances subscription.
     const recurring = (["subscription", "renewal"] as const).find((k) => k === str(fd, "recurring")) ?? "none";
@@ -122,16 +126,23 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
       };
     }
 
+    // Gifted subscription: approval only when the team takes it on, or it renews one the team already has.
+    const giftCovers = gift && recurring !== "none" && str(fd, "gift_next") === "me" && !uuidOrNull(str(fd, "sub_renews"));
+    const freeGift = gift && (recurring === "none" || giftCovers);
+
     const row = {
       title,
       vendor_id: vendorId,
       category_id: uuidOrNull(str(fd, "category_id")),
-      fund_id: uuidOrNull(str(fd, "fund_id")),
+      fund_id: gift ? null : uuidOrNull(str(fd, "fund_id")),
       subteam: str(fd, "subteam", 60) || null,
       priority: ["low", "normal", "high", "urgent"].includes(str(fd, "priority")) ? str(fd, "priority") : null,
       needed_by: ymdOrNull(str(fd, "needed_by")),
       reason: str(fd, "reason", 2000) || null,
       pays,
+      gift,
+      gift_covers: giftCovers,
+      check_in: pays === "person" && fd.get("check_in") === "on",
       emergency: fd.get("emergency") === "on",
       est_shipping: amt(str(fd, "est_shipping")) ?? 0,
       est_tax: amt(str(fd, "est_tax")) ?? 0,
@@ -160,7 +171,7 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
       if (error) return { error: error.message, id: rid };
     }
     for (const l of clean) {
-      const data = { name: l.name, part_no: l.part_no, url: l.url, qty: l.qty, unit_price: l.unit_price, sort: l.sort };
+      const data = { name: l.name, part_no: l.part_no, url: l.url, qty: l.qty, unit_price: l.unit_price, sort: l.sort, inventory_item_id: l.inventory_item_id };
       const { error } = l.id
         ? await sb.from("pur_lines").update(data).eq("id", l.id).eq("request_id", rid)
         : await sb.from("pur_lines").insert({ ...data, request_id: rid });
@@ -168,7 +179,8 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
     }
 
     const now = await statusOf(sb, rid);
-    if (intent === "submit" && now?.status === "draft") {
+    // Switching a waiting request to a gift submits it again, since a gift needs no approval.
+    if (intent === "submit" && (now?.status === "draft" || (freeGift && now?.status === "submitted"))) {
       const { data: st, error } = await sb.rpc("pur_submit", { p_id: rid });
       if (error) return { ...err(error), id: rid, ok: false, message: "Saved as a draft." };
       const finalId = rid;
@@ -364,6 +376,19 @@ export async function receiveAll(id: string): Promise<ActionState> {
   }
 }
 
+/** Out-of-pocket purchases: should the items go through Receiving? */
+export async function setCheckIn(id: string, on: boolean): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { error } = await sb.rpc("pur_set_check_in", { p_id: id, p_on: on });
+    if (error) return err(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
 export async function addReturn(lineId: string, _: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, sb } = await need("order", "receive");
@@ -427,6 +452,63 @@ export async function undoPayout(id: string): Promise<ActionState> {
   }
 }
 
+// ---------------------------------------------------------------- gifts to the team
+
+/** The buyer turns an approved pay-back into a gift. */
+export async function makeGift(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { error } = await sb.rpc("pur_make_gift", { p_id: id });
+    if (error) return err(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Finance confirms the receipt; the gift then counts toward the person's total. */
+export async function recordGift(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need("pay_out");
+    const { data: reached, error } = await sb.rpc("pur_record_gift", { p_id: id, p_amount: amt(str(fd, "amount")) });
+    if (error) return err(error);
+    after(() => notifyRequester(id, reached === true ? "gift_sponsor" : "gifted"));
+    refresh();
+    return { ok: true, savedAt: Date.now(), message: "Gift recorded" };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function undoGift(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need("pay_out");
+    const { error } = await sb.rpc("pur_undo_gift", { p_id: id });
+    if (error) return err(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** "List me as a sponsor": yes sends the name to a Lead, no also takes a published name down. */
+export async function answerSponsor(yes: boolean, name: string): Promise<ActionState> {
+  try {
+    const { me, sb } = await need();
+    const { error } = await sb.rpc("gift_sponsor_answer", { p_yes: yes, p_name: yes ? name.slice(0, 200) : null });
+    if (error) return err(error);
+    updateTag(GIFT_SPONSORS_TAG);
+    if (yes) after(() => notifySponsorReviewers(me.id));
+    refresh();
+    revalidatePath("/portal/sponsors", "layout");
+    return { ok: true, savedAt: Date.now() };
+  } catch (e) {
+    return err(e);
+  }
+}
+
 export async function savePayoutPrefs(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, sb } = await need();
@@ -466,14 +548,14 @@ export async function saveAlertPrefs(_: ActionState, fd: FormData): Promise<Acti
 export async function addFile(target: { requestId?: string; orderId?: string }, path: string, name: string, kind: string): Promise<ActionState> {
   try {
     const { me, sb } = await need();
-    const { error } = await sb.from("pur_files").insert({
+    const { data: added, error } = await sb.from("pur_files").insert({
       request_id: uuidOrNull(target.requestId), order_id: uuidOrNull(target.orderId), bucket: "purchases",
       path, name: name.slice(0, 200), kind: ["quote", "receipt", "invoice", "photo", "other"].includes(kind) ? kind : "other",
       uploaded_by: me.id,
-    });
+    }).select("id").single();
     if (error) return err(error);
     refresh();
-    return { ok: true };
+    return { ok: true, id: added.id as string };
   } catch (e) {
     return err(e);
   }

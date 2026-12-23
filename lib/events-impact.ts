@@ -1,9 +1,12 @@
 import "server-only";
 import { DateTime } from "luxon";
 import { createClient } from "@/utils/supabase/server";
+import type { HoursAs } from "@/lib/events";
 
 export interface ImpactEvent {
   id: string; title: string; type_key: string; starts_at: string; status: string; crew: number; hours: number;
+  /** Set when a Lead chose what this event's hours count as; otherwise the event type decides. */
+  hours_as: HoursAs | null;
   reached: number | null; reached_estimate: boolean; audience: string[] | null; partners: string | null; outcome: string | null;
 }
 export interface MemberHours { member_id: string; name: string; role: string; events: number; service: number; outreach: number; competition: number; no_shows: number }
@@ -23,7 +26,9 @@ export async function loadImpact(from: string, to: string) {
   ]);
   if (e1) throw new Error(e1.message);
   if (e2) throw new Error(e2.message);
-  const events = ((ev ?? []) as ImpactEvent[]).map((e) => ({ ...e, crew: Number(e.crew), hours: Number(e.hours) }));
+  const { data: as } = await sb.from("evt_events").select("id, hours_as").eq("status", "done").not("hours_as", "is", null);
+  const hoursAs = new Map((as ?? []).map((r) => [r.id as string, r.hours_as as HoursAs]));
+  const events = ((ev ?? []) as ImpactEvent[]).map((e) => ({ ...e, hours_as: hoursAs.get(e.id) ?? null, crew: Number(e.crew), hours: Number(e.hours) }));
   const members = ((mh ?? []) as MemberHours[]).map((m) => ({
     ...m, events: Number(m.events), service: Number(m.service), outreach: Number(m.outreach), competition: Number(m.competition), no_shows: Number(m.no_shows),
   }));

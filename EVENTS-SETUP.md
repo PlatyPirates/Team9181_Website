@@ -79,3 +79,20 @@ Run `supabase/migrations/0053_team_event_prep.sql` after 0050 (safe to run twice
   their portal login email. Google sends no email. People whose email has no Google account show up as a warning on the
   doc. Changes in sign-ups and organizers are shared on the next background run.
 - The app only removes access it gave. Members of the Team 9181 Shared drive can open everything in it no matter what.
+
+## 7. Closing out an event (migration 0060)
+
+Run `supabase/migrations/0060_event_closeout.sql` after 0053 (safe to run twice). Run it before deploying the code.
+
+The **Wrap-up** page (event page → Wrap-up, once the event has started) has everything for after the event:
+
+- **Crew hours.** With check-ins, an organizer marks the crew list Done. If people forgot to check in or out, a **Lead**
+  (anyone with "Edit any event") ticks who was there, sets hours per person or for everyone, picks what the hours count
+  as, says why, and saves. That marks the event Done. It also works later, on an event that is already Done.
+  Every change is kept with the Lead's name and reason, on the Wrap-up page and in the Attendance change log.
+- **Count these hours as.** Service, Outreach and Competition go to those totals. **Social** counts in a person's total
+  hours only (shown as "Other" on the Hours board). **Not counted** just records who came. Social events have no hour
+  type of their own, so their hours only count when a Lead picks one here.
+- **Photos and videos.** Same uploader as the event page, into the event's Drive folder.
+- **Write-ups and files.** A new write-up, lessons learned or slides (made in a `Wrap-up` folder in the event's Drive
+  folder), or a link to a news story, video or file. Who can see each one works like prep docs.

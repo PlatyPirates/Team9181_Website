@@ -1,6 +1,7 @@
 "use client";
 // Small client forms used on the Team Events pages.
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { AUDIENCES, bytesLabel } from "@/lib/events";
@@ -135,11 +136,15 @@ export function WrapupForm({ id, reached, estimate, audience, outcome, partners,
   return (
     <form onSubmit={submit} className="space-y-4">
       <input type="hidden" name="id" value={id} />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="People reached" hint="Kids at the demo, meals packed for, visitors at the booth…">
-          <input type="number" name="reached" min={0} max={1000000} defaultValue={reached ?? ""} className={inputCls} />
-        </Field>
-        <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="reached_estimate" defaultChecked={estimate} /> That&apos;s an estimate</label>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="reached" className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">People reached</label>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="w-36"><input id="reached" type="number" name="reached" min={0} max={1000000} defaultValue={reached ?? ""} className={inputCls} /></div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--p-text)]">
+            <input type="checkbox" name="reached_estimate" defaultChecked={estimate} className="size-4 accent-[color:var(--p-cta-bg)]" /> This is an estimate
+          </label>
+        </div>
+        <span className="text-xs text-[color:var(--p-text-faint)]">Kids at the demo, meals packed for, visitors at the booth…</span>
       </div>
       <fieldset>
         <legend className="mb-2 text-sm font-semibold">Who we reached</legend>
@@ -192,7 +197,7 @@ function putFile(url: string, file: File, onPct: (n: number) => void): Promise<s
   });
 }
 
-export function MediaUploader({ eventId, ready }: { eventId: string; ready: boolean }) {
+export function MediaUploader({ eventId, ready, canConnect = false }: { eventId: string; ready: boolean; canConnect?: boolean }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -219,12 +224,18 @@ export function MediaUploader({ eventId, ready }: { eventId: string; ready: bool
     router.refresh();
   }
 
-  if (!ready) return <p className={`text-sm ${muted}`}>Photo and video uploads start once a Lead connects the team Google Drive in Settings.</p>;
+  if (!ready) {
+    return (
+      <p className={`text-sm ${muted}`}>
+        Photo and video uploads start once a Lead connects the team Google Drive{canConnect ? <> in <Link className="underline" href="/portal/events/admin/settings">Settings</Link></> : " in Settings"}.
+      </p>
+    );
+  }
   return (
     <div>
       <input ref={input} type="file" accept="image/*,video/*" multiple className="sr-only" aria-label="Add photos and videos"
         onChange={(e) => { if (e.target.files?.length) void upload(e.target.files); e.target.value = ""; }} />
-      <button type="button" className={`${btnGhost} w-full sm:w-auto`} disabled={busy} onClick={() => input.current?.click()}>
+      <button type="button" className={`${btnCta} w-full sm:w-auto`} disabled={busy} onClick={() => input.current?.click()}>
         {busy ? "Uploading…" : "+ Add photos and videos"}
       </button>
       <p className={`mt-1 text-xs ${muted}`}>They go straight into the team Google Drive.</p>

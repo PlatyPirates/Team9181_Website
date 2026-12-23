@@ -53,7 +53,7 @@ export default async function AnswersPage({ searchParams }: { searchParams: Prom
       <PageHead eyebrowText="GRN · Grants & Sponsors" title="Answer Library">
         Final answers from past applications, searchable. Start a new application from what worked before.
       </PageHead>
-      <SponsorsNav active="answers" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="answers" can={ctx.can} pending={counts.suggestions + counts.requests + counts.listings} />
 
       {target && (
         <p className="mt-4 rounded-lg border border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] p-3 text-sm">

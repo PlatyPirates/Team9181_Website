@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     ["Date", "Event", "Type", "Hour type", "Crew checked in", "Crew hours", "People reached", "Estimate", "Audience", "Partners", "What happened"],
     ...events.map((e) => [
       new Date(e.starts_at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }), e.title, t.get(e.type_key)?.name ?? e.type_key,
-      t.get(e.type_key)?.hour_type ?? "", e.crew, e.hours, e.reached ?? "", e.reached_estimate ? "yes" : "", e.audience ?? [], e.partners ?? "", e.outcome ?? "",
+      e.hours_as ?? t.get(e.type_key)?.hour_type ?? "", e.crew, e.hours, e.reached ?? "", e.reached_estimate ? "yes" : "", e.audience ?? [], e.partners ?? "", e.outcome ?? "",
     ]),
   ];
   const csv = rows.map((r) => r.map(cell).join(",")).join("\r\n");

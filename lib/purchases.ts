@@ -14,27 +14,29 @@ export const PUR_PERMS = [
 export type PurPerm = (typeof PUR_PERMS)[number];
 
 export const STATUSES = [
-  "draft", "submitted", "approved", "ordered", "received", "reimbursed", "declined", "cancelled",
+  "draft", "submitted", "approved", "ordered", "received", "reimbursed", "gifted", "declined", "cancelled",
 ] as const;
 export type Status = (typeof STATUSES)[number];
 
-/** Board columns. "approved" splits into To order (team buys) and Owed to buyer (out of pocket). */
+/** Board columns. "approved" splits into To order (team buys), Owed to buyer (out of pocket) and Gift to confirm. */
 export const COLUMNS = [
   { key: "draft", label: "Draft", color: "#64748b" },
   { key: "submitted", label: "Needs approval", color: "#b45309" },
   { key: "to_order", label: "To order", color: "#1f4e86" },
   { key: "owed", label: "Owed to buyer", color: "#7c3aed" },
+  { key: "gift_check", label: "Gift to confirm", color: "#a16207" },
   { key: "ordered", label: "Ordered", color: "#0e7490" },
   { key: "received", label: "Received", color: "#2f6b3a" },
   { key: "reimbursed", label: "Paid back", color: "#2f6b3a" },
+  { key: "gifted", label: "Gift to the team", color: "#a16207" },
   { key: "declined", label: "Declined", color: "#9f1d1d" },
   { key: "cancelled", label: "Cancelled", color: "#64748b" },
 ] as const;
 export type ColumnKey = (typeof COLUMNS)[number]["key"];
 export const COLUMN: Record<string, { label: string; color: string }> = Object.fromEntries(COLUMNS.map((c) => [c.key, c]));
 
-export function columnOf(r: { status: string; pays: string }): ColumnKey {
-  if (r.status === "approved") return r.pays === "person" ? "owed" : "to_order";
+export function columnOf(r: { status: string; pays: string; gift: boolean }): ColumnKey {
+  if (r.status === "approved") return r.gift ? "gift_check" : r.pays === "person" ? "owed" : "to_order";
   return r.status as ColumnKey;
 }
 
@@ -88,6 +90,9 @@ export interface PurSettings {
   overrun_abs: number;
   emergency_limit: number;
   submit_mode: "everyone" | "selected";
+  gift_sponsor_at: number;
+  /** Receipt photos are shrunk to about this size before upload. */
+  receipt_max_kb: number;
   subteams: string[];
 }
 
@@ -111,14 +116,40 @@ export interface PurRequest {
   recurring: "none" | "subscription" | "renewal"; sub_cycle_months: number | null; sub_next_due: string | null;
   sub_auto_renew: boolean; sub_owner: string | null; sub_remind_days: number; sub_account: string | null;
   sub_manage_url: string | null; sub_renews: string | null; sub_id: string | null;
+  // Gifts (0056): paid by the requester, who doesn't want it back. Always pays = "person".
+  gift: boolean; gifted_at: string | null;
+  /** Gifted subscription the team won't pay for later, so it needs no approval (0059). */
+  gift_covers: boolean;
+  // Out-of-pocket purchases only (0057): the items go through Receiving too. Team orders always do.
+  check_in: boolean;
 }
-export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id";
+export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gift_covers, check_in";
+
+/** What one person has given (pur_my_gifts), and their answer about being listed as a sponsor. */
+export type GiftListing = "asked" | "published" | "no" | "removed";
+export interface MyGifts { total: number; gifts: number; sponsor_at: number; listing: GiftListing | null; display_name: string | null }
+export const GIFT_LISTINGS: Record<GiftListing, string> = {
+  asked: "Asked to be listed", published: "On the Sponsors page", no: "Prefers not to be listed", removed: "Not listed",
+};
 
 export interface Line {
   id: string; request_id: string; sort: number; name: string; part_no: string | null; url: string | null; qty: number; unit_price: number;
   qty_received: number; condition: "good" | "damaged" | "wrong" | null; received_by: string | null; received_at: string | null;
   receive_note: string | null;
+  // Inventory (0057): the linked part, and how many of these are already in its stock.
+  inventory_item_id: string | null; stocked_qty: number;
 }
+
+/** The Inventory part a line is linked to. code is "" when this person can't open Inventory. */
+export interface LinkedPart { id: string; code: string; ipn: string | null; name: string; pack_qty: number | null }
+/** A part that may be the same thing as a request line (pur_part_suggest). */
+export interface PartHit extends LinkedPart { size_line: string | null; on_hand: number; unit: string | null; match: "exact" | "starts" | "name" }
+
+/** Statuses an out-of-pocket purchase can be checked in at. Its status is about the money, so it doesn't change. */
+export const CHECK_IN_STATUSES: Status[] = ["approved", "reimbursed", "gifted"];
+/** Can this purchase's items be checked in right now? */
+export const receivableNow = (r: Pick<PurRequest, "pays" | "status" | "check_in">) =>
+  r.pays === "person" ? r.check_in && CHECK_IN_STATUSES.includes(r.status) : r.status === "ordered" || r.status === "received";
 
 export interface Order {
   id: string; vendor_id: string | null; method_id: string | null; placed_on: string; order_no: string | null; po_no: string | null;

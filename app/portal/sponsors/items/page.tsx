@@ -45,7 +45,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
       >
         Every grant, sponsorship and in-kind ask. Switch between status blocks and a sortable table; filters stay in the address so you can share a view.
       </PageHead>
-      <SponsorsNav active="items" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="items" can={ctx.can} pending={counts.suggestions + counts.requests + counts.listings} />
       <Suspense>
         <ItemsView
           items={items}

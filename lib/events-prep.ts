@@ -56,6 +56,31 @@ export const PREP_TEMPLATES: PrepTemplate[] = [
   { key: "blank_sheet", label: "Blank Sheet", kind: "sheet", about: "", content: "" },
 ];
 
+/** Write-ups made after the event (wrap-up page). */
+export const AFTER_TEMPLATES: PrepTemplate[] = [
+  {
+    key: "recap", label: "Write-up", kind: "doc", about: "The story of the event, for the blog, awards and sponsors",
+    content: h("Write-up", [
+      ["What happened", "Who came, what we did, the best moments."],
+      ["Why it mattered", "What it did for the people we reached and for the team."],
+      ["Quotes", "Ask first, and say who said it."],
+      ["Photos to use", "Only ones marked OK to share."],
+      ["Thank-yous", "Hosts, sponsors, volunteers."],
+    ]),
+  },
+  {
+    key: "lessons", label: "Lessons learned", kind: "doc", about: "What to keep and what to change next time",
+    content: h("Lessons learned", [
+      ["What worked", ""],
+      ["What didn't", ""],
+      ["What to do differently next time", ""],
+      ["Numbers", "Cost, turnout, how much food or swag we used."],
+    ]),
+  },
+  { key: "after_slides", label: "Slides", kind: "slides", about: "Photo recap or presentation" },
+  { key: "after_doc", label: "Blank Doc", kind: "doc", about: "", content: "<html><body></body></html>" },
+];
+
 /** Share one doc's Drive file with exactly the people the portal lets see it. */
 export async function syncDoc(id: string): Promise<{ shared: number; failed: number }> {
   const admin = createAdminClient();

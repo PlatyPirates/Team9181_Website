@@ -20,7 +20,7 @@ export default async function SettingsPage() {
   return (
     <main className="mx-auto max-w-[1100px] px-6 py-10">
       <PageHead eyebrowText="GRN · Admin" title="Settings" />
-      <SponsorsNav active="settings" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="settings" can={ctx.can} pending={counts.suggestions + counts.requests + counts.listings} />
 
       <section className={`${panel} mt-6`}>
         <h2 className={sectionTitle}>Season and goal</h2>

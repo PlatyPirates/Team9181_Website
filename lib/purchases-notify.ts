@@ -60,7 +60,7 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
 async function info(id: string) {
   const admin = createAdminClient();
   const { data: r } = await admin.from("pur_requests")
-    .select("id, num, title, est_total, approved_total, actual_total, requested_by, vendor_id, reason, order_id, status, pays, recurring, sub_cycle_months")
+    .select("id, num, title, est_total, approved_total, actual_total, requested_by, vendor_id, reason, order_id, status, pays, gift, recurring, sub_cycle_months")
     .eq("id", id).maybeSingle();
   if (!r) return null;
   const [{ data: who }, { data: v }] = await Promise.all([
@@ -100,22 +100,42 @@ export async function notifyApprovers(id: string, why: "new" | "second" | "overr
 }
 
 /** Tell the requester what happened. */
-export async function notifyRequester(id: string, what: "approved" | "declined" | "sent_back" | "ordered" | "received" | "problem" | "paid", note?: string | null) {
+export async function notifyRequester(id: string, what: "approved" | "declined" | "sent_back" | "ordered" | "received" | "problem" | "paid" | "gifted" | "gift_sponsor", note?: string | null) {
   try {
     const i = await info(id);
     if (!i?.r.requested_by) return;
     const word = {
-      approved: i.r.pays === "person" ? "Approved. Add your receipt so you can be paid back" : "Approved and waiting to be ordered",
+      approved: i.r.gift ? "Approved. Add your receipt so your gift can be recorded" : i.r.pays === "person" ? "Approved. Add your receipt so you can be paid back" : "Approved and waiting to be ordered",
       declined: "Declined", sent_back: "Sent back for changes", ordered: "Ordered", received: "Arrived",
       problem: "Arrived with a problem", paid: "You've been paid back",
+      gifted: "Thank you for your gift to the team", gift_sponsor: "Thank you! You can now be listed as a team sponsor",
     }[what];
     await deliver([i.r.requested_by as string], {
       title: `${word}: ${i.name}`,
-      message: [note && `Note: ${note}`, what === "paid" ? money(Number(i.r.actual_total ?? i.r.approved_total)) : null].filter(Boolean).join("\n") || i.name,
-      path: i.path,
+      message: [note && `Note: ${note}`, ["paid", "gifted", "gift_sponsor"].includes(what) ? money(Number(i.r.actual_total ?? i.r.approved_total)) : null,
+        what === "gift_sponsor" ? "Open Purchases to choose whether to be listed, and under what name." : null].filter(Boolean).join("\n") || i.name,
+      path: what === "gift_sponsor" ? "/portal/purchases" : i.path,
     }, { email: what !== "received" });
   } catch (e) {
     console.error("[purchases] notifyRequester failed", e);
+  }
+}
+
+/** Someone who gave enough asked to be listed as a sponsor: tell the people who can publish it. */
+export async function notifySponsorReviewers(userId: string) {
+  try {
+    const admin = createAdminClient();
+    const { data: g } = await admin.from("gift_sponsors").select("status, display_name").eq("user_id", userId).maybeSingle();
+    if (g?.status !== "asked") return;
+    const { data } = await admin.rpc("gift_sponsor_reviewers");
+    const ids = ((data ?? []) as unknown[]).map((x) => (typeof x === "string" ? x : (x as { gift_sponsor_reviewers: string }).gift_sponsor_reviewers));
+    await deliver(ids, {
+      title: `List as a sponsor? ${g.display_name as string}`,
+      message: "Their gifts to the team reached the sponsor amount and they'd like to be on the Sponsors page.",
+      path: "/portal/sponsors/requests",
+    });
+  } catch (e) {
+    console.error("[purchases] notifySponsorReviewers failed", e);
   }
 }
 

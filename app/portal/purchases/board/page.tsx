@@ -8,7 +8,7 @@ import { PageHead, PurNav, RequestCard, faint, muted } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Board · Purchases" };
 
-const SHOWN: ColumnKey[] = ["draft", "submitted", "to_order", "owed", "ordered", "received", "reimbursed"];
+const SHOWN: ColumnKey[] = ["draft", "submitted", "to_order", "owed", "gift_check", "ordered", "received", "reimbursed", "gifted"];
 
 export default async function Board({ searchParams }: { searchParams: Promise<{ season?: string; drafts?: string }> }) {
   const ctx = await requirePur("/portal/purchases/board", "view_all");
@@ -16,7 +16,7 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
   const season = sp.season && /^\d{4}-\d{2}$/.test(sp.season) ? sp.season : ctx.currentSeason;
   const sb = await createClient();
   const [rows, waiting] = await Promise.all([
-    loadRequests(sb, ctx.me, { season, status: ["draft", "submitted", "approved", "ordered", "received", "reimbursed"] }),
+    loadRequests(sb, ctx.me, { season, status: ["draft", "submitted", "approved", "ordered", "received", "reimbursed", "gifted"] }),
     waitingCounts(),
   ]);
   // Other people's drafts stay private to them; show only mine.
@@ -43,7 +43,7 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
       <div className="mt-4 flex gap-3 overflow-x-auto pb-4">
         {COLUMNS.filter((c) => SHOWN.includes(c.key)).map((c) => {
           const list = (by.get(c.key) ?? []).sort(workOrder);
-          const closed = c.key === "received" || c.key === "reimbursed";
+          const closed = c.key === "received" || c.key === "reimbursed" || c.key === "gifted";
           const shown = closed ? list.slice(0, 15) : list;
           const sum = list.reduce((s, r) => s + Number(r.actual_total ?? r.approved_total ?? r.est_total), 0);
           return (

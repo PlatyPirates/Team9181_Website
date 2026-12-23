@@ -6,8 +6,9 @@ import { requireMember, type Member } from "@/lib/auth";
 import { seasonFor } from "@/lib/funding";
 import { CATEGORY_COLS, CategoryTree, FUND_COLS, type Category, type Fund } from "@/lib/finance";
 import type { SubPick } from "@/lib/subscriptions";
+import type { Receipt } from "@/lib/receipts";
 import {
-  REQUEST_COLS, VENDOR_COLS, type Line, type Method, type Order, type PurPerm, type PurRequest, type PurSettings, type Vendor,
+  REQUEST_COLS, VENDOR_COLS, type Line, type LinkedPart, type Method, type MyGifts, type Order, type PurPerm, type PurRequest, type PurSettings, type Vendor,
 } from "@/lib/purchases";
 
 export type SB = Awaited<ReturnType<typeof createClient>>;
@@ -46,6 +47,8 @@ export const getPurContext = cache(async (me: Member): Promise<PurContext> => {
     overrun_pct: num(s?.overrun_pct, 10),
     overrun_abs: num(s?.overrun_abs, 25),
     emergency_limit: num(s?.emergency_limit, 100),
+    gift_sponsor_at: num(s?.gift_sponsor_at, 1000),
+    receipt_max_kb: num(s?.receipt_max_kb, 400),
     submit_mode: s?.submit_mode === "selected" ? "selected" : "everyone",
     subteams: (s?.subteams as string[] | undefined) ?? [],
   };
@@ -83,6 +86,13 @@ export const waitingCounts = cache(async (): Promise<Waiting> => {
   return row ?? { approvals: 0, to_order: 0, to_receive: 0, to_pay: 0 };
 });
 
+/** My confirmed gifts across all seasons, and where my sponsor listing stands. */
+export async function myGifts(sb: SB): Promise<MyGifts | null> {
+  const { data } = await sb.rpc("pur_my_gifts");
+  const row = (Array.isArray(data) ? data[0] : data) as MyGifts | undefined;
+  return row ? { ...row, total: Number(row.total), sponsor_at: Number(row.sponsor_at) } : null;
+}
+
 const normalize = (r: PurRequest): PurRequest => ({
   ...r,
   est_shipping: Number(r.est_shipping), est_tax: Number(r.est_tax), est_total: Number(r.est_total),
@@ -93,6 +103,10 @@ const normalize = (r: PurRequest): PurRequest => ({
 export interface ListFilter {
   season?: string; status?: string[]; categoryIds?: string[]; fund?: string; vendor?: string; requester?: string;
   subteam?: string; method?: string; mine?: boolean; ids?: string[]; limit?: number;
+  /** Out-of-pocket purchases still waiting to be checked in. */
+  toCheckIn?: boolean;
+  /** Words to find in the request, its items, its vendor or the text of its receipts. */
+  q?: string;
 }
 
 export async function loadRequests(sb: SB, me: Member, f: ListFilter = {}): Promise<PurRequest[]> {
@@ -107,6 +121,13 @@ export async function loadRequests(sb: SB, me: Member, f: ListFilter = {}): Prom
   if (f.subteam) q = q.eq("subteam", f.subteam);
   if (f.mine) q = q.eq("requested_by", me.id);
   if (f.ids) q = q.in("id", f.ids.length ? f.ids : ["00000000-0000-0000-0000-000000000000"]);
+  if (f.q) {
+    const { data: hits, error } = await sb.rpc("pur_search", { p_q: f.q });
+    if (error) throw new Error(error.message);
+    const ids = (hits ?? []) as string[];
+    q = q.in("id", ids.length ? ids.slice(0, 300) : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  if (f.toCheckIn) q = q.eq("check_in", true).is("received_at", null);
   if (f.method) {
     const { data: orders } = await sb.from("pur_orders").select("id").eq("method_id", f.method);
     const ids = (orders ?? []).map((o) => o.id as string);
@@ -125,7 +146,20 @@ export async function loadRequest(sb: SB, id: string): Promise<PurRequest | null
 export async function loadLines(sb: SB, requestIds: string[]): Promise<Line[]> {
   if (!requestIds.length) return [];
   const { data } = await sb.from("pur_lines").select("*").in("request_id", requestIds).order("sort").order("created_at");
-  return ((data ?? []) as Line[]).map((l) => ({ ...l, qty: Number(l.qty), unit_price: Number(l.unit_price), qty_received: Number(l.qty_received) }));
+  return ((data ?? []) as Line[]).map((l) => ({ ...l, qty: Number(l.qty), unit_price: Number(l.unit_price), qty_received: Number(l.qty_received), stocked_qty: Number(l.stocked_qty) }));
+}
+
+/** The Inventory parts these lines are linked to, by part id. Missing when this person can't open Inventory. */
+export async function loadLinkedParts(sb: SB, lines: Pick<Line, "inventory_item_id">[]): Promise<Record<string, LinkedPart>> {
+  const ids = Array.from(new Set(lines.map((l) => l.inventory_item_id).filter(Boolean) as string[]));
+  if (!ids.length) return {};
+  const { data } = await sb.from("inv_parts").select("id, code, ipn, name, pack_qty").in("id", ids);
+  return Object.fromEntries(((data ?? []) as LinkedPart[]).map((p) => [p.id, { ...p, pack_qty: p.pack_qty == null ? null : Number(p.pack_qty) }]));
+}
+
+export async function canOpenInventory(sb: SB): Promise<boolean> {
+  const { data } = await sb.rpc("inv_can", { want: "open_app" });
+  return data === true;
 }
 
 export async function loadOrders(sb: SB, ids: (string | null)[]): Promise<Map<string, Order>> {
@@ -149,13 +183,20 @@ export async function activeMembers(sb: SB): Promise<{ id: string; label: string
   return (data ?? []).map((m) => ({ id: m.id as string, label: (m.full_name as string) || (m.username as string) }));
 }
 
-export interface FileRow { id: string; request_id: string | null; order_id: string | null; bucket: string; path: string; name: string; kind: string; uploaded_by: string | null; created_at: string; url?: string }
+export interface FileRow { id: string; request_id: string | null; order_id: string | null; bucket: string; path: string; name: string; kind: string; uploaded_by: string | null; created_at: string; url?: string; receipt: Receipt | null }
 
 export async function loadFiles(sb: SB, opts: { requestId?: string; orderId?: string | null }): Promise<FileRow[]> {
   const ors = [opts.requestId && `request_id.eq.${opts.requestId}`, opts.orderId && `order_id.eq.${opts.orderId}`].filter(Boolean).join(",");
   if (!ors) return [];
   const { data } = await sb.from("pur_files").select("*").or(ors).order("created_at");
   const rows = (data ?? []) as FileRow[];
+  if (!rows.length) return rows;
+  const { data: read } = await sb.from("pur_receipts").select("*").in("file_id", rows.map((r) => r.id));
+  const num = (v: unknown) => (v == null ? null : Number(v));
+  const receipts = new Map(((read ?? []) as Receipt[]).map((x) => [x.file_id, {
+    ...x, subtotal: num(x.subtotal), shipping: num(x.shipping), discount: num(x.discount), tax: num(x.tax), total: num(x.total),
+  }]));
+  for (const r of rows) r.receipt = receipts.get(r.id) ?? null;
   for (const bucket of ["purchases", "finance"]) {
     const paths = rows.filter((r) => r.bucket === bucket).map((r) => r.path);
     if (!paths.length) continue;

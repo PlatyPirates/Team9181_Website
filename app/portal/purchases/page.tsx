@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
-import { canApproveAny, loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
+import { canApproveAny, loadRequests, myGifts, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
 import { OPEN_STATUSES, money, todayCT, workOrder } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { saveAlertPrefs, savePayoutPrefs } from "./actions";
+import GiftCard from "./_components/GiftCard";
 import { Empty, Field, PageHead, PurNav, RequestCard, btnCta, faint, inputCls, muted, panel, sectionTitle } from "./_components/ui";
 import { Tile } from "@/app/portal/finances/_components/ui";
 
@@ -13,18 +14,19 @@ export const metadata: Metadata = { title: "Purchases" };
 export default async function PurchasesHome() {
   const ctx = await requirePur("/portal/purchases");
   const sb = await createClient();
-  const [mine, waiting, { data: prefs }, { data: payout }] = await Promise.all([
+  const [mine, waiting, { data: prefs }, { data: payout }, gifts] = await Promise.all([
     loadRequests(sb, ctx.me, { mine: true, limit: 60 }),
     waitingCounts(),
     sb.from("notification_prefs").select("pur_email, pur_push, ntfy_enabled, ntfy_topic").eq("user_id", ctx.me.id).maybeSingle(),
     sb.from("pur_payout_prefs").select("method, handle").eq("user_id", ctx.me.id).maybeSingle(),
+    myGifts(sb),
   ]);
   const vendorName = new Map(ctx.vendors.map((v) => [v.id, v.name]));
   const fundName = new Map(ctx.funds.map((f) => [f.id, f.name]));
   const today = todayCT();
   const open = mine.filter((r) => (OPEN_STATUSES as string[]).includes(r.status)).sort(workOrder);
   const done = mine.filter((r) => !(OPEN_STATUSES as string[]).includes(r.status)).slice(0, 12);
-  const owed = mine.filter((r) => r.pays === "person" && r.status === "approved").reduce((s, r) => s + Number(r.actual_total ?? r.approved_total ?? 0), 0);
+  const owed = mine.filter((r) => r.pays === "person" && !r.gift && r.status === "approved").reduce((s, r) => s + Number(r.actual_total ?? r.approved_total ?? 0), 0);
   const approver = canApproveAny(ctx);
   const names = await peopleNames(sb, [ctx.me.id]);
 
@@ -32,7 +34,7 @@ export default async function PurchasesHome() {
     approver && { label: "Waiting for your approval", value: waiting.approvals, href: "/portal/purchases/approvals" },
     ctx.can("order") && { label: "Approved, to order", value: waiting.to_order, href: "/portal/purchases/order" },
     ctx.can("receive") && { label: "On the way", value: waiting.to_receive, href: "/portal/purchases/receiving" },
-    ctx.can("pay_out") && { label: "People to pay back", value: waiting.to_pay, href: "/portal/purchases/reimbursements" },
+    ctx.can("pay_out") && { label: "To pay back or record", value: waiting.to_pay, href: "/portal/purchases/reimbursements" },
   ].filter(Boolean) as { label: string; value: number; href: string }[];
 
   return (
@@ -54,6 +56,8 @@ export default async function PurchasesHome() {
           ))}
         </div>
       )}
+
+      {gifts && (gifts.total > 0 || gifts.listing) && <GiftCard g={gifts} name={names[ctx.me.id] ?? ""} />}
 
       <section className="mt-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

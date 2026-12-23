@@ -39,7 +39,7 @@ export default async function FundersPage({ searchParams }: { searchParams: Prom
       <PageHead eyebrowText="GRN · Grants & Sponsors" title="Funders">
         Every organization we&apos;ve asked, kept across years. Open one to see contacts and every past ask.
       </PageHead>
-      <SponsorsNav active="funders" can={ctx.can} pending={counts.suggestions + counts.requests} />
+      <SponsorsNav active="funders" can={ctx.can} pending={counts.suggestions + counts.requests + counts.listings} />
 
       <form className="mt-6 flex flex-wrap items-center gap-2" action="/portal/sponsors/funders">
         <input name="q" defaultValue={sp.q ?? ""} placeholder="Search funders" aria-label="Search funders"

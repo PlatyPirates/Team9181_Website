@@ -76,7 +76,7 @@ export default async function Approvals() {
                     {r.vendor_id && <span>{vendorName.get(r.vendor_id)}</span>}
                     <span>{ctx.tree.label(r.category_id, true)}</span>
                     {r.needed_by && <span className={isLate(r, today) ? "font-semibold text-[color:var(--p-error-text)]" : ""}>needed {shortDate(r.needed_by)}</span>}
-                    {r.pays === "person" && <Flag tone="info">Out of pocket</Flag>}
+                    {r.pays === "person" && <Flag tone="info">{r.gift ? "Gift to the team" : "Out of pocket"}</Flag>}
                     {r.fund_id && <Flag tone="info">{fundName.get(r.fund_id)}</Flag>}
                     {prior.length > 0 && <span>Already approved by {prior.map((a) => approverNames[a.approver_id as string]).join(", ")}</span>}
                   </div>
@@ -85,7 +85,7 @@ export default async function Approvals() {
                     <p className={`mt-1 text-xs ${faint}`}>{ls.slice(0, 6).map((l) => `${l.qty} × ${l.name}`).join(" · ")}{ls.length > 6 ? ` · +${ls.length - 6} more` : ""}</p>
                   )}
                   <p className="mt-2 text-xs">
-                    {b ? <>Budget {b.label}: {money(Math.max(0, Number(b.budget) - Number(b.used)))} left of {money(Number(b.budget))}
+                    {r.gift ? <span className={faint}>A gift: no team money or budget is used.</span> : b ? <>Budget {b.label}: {money(Math.max(0, Number(b.budget) - Number(b.used)))} left of {money(Number(b.budget))}
                       {Number(b.used) + (r.status === "submitted" ? amount : 0) > Number(b.budget) && <> <Flag tone="bad">Goes over</Flag></>}</> : <span className={faint}>No budget line for this category.</span>}
                     {f && <> · Fund: {f.size != null ? `${money(Math.max(0, Number(f.size) - Number(f.used)))} left` : `${money(Number(f.used))} spent so far`}</>}
                   </p>

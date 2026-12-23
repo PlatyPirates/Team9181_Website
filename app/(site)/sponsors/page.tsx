@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { asset } from "@/lib/asset";
 import { SPONSOR_SEASON, SPONSOR_TIERS, type SponsorTier } from "@/lib/sponsor-tiers";
+import { getGiftSponsors } from "@/lib/gift-sponsors-public";
 import { SPONSORS, type Fade, type Sponsor } from "@/lib/sponsors";
 import { ButtonLink, Card, Eyebrow, Grid, PageHero, Role, Section, externalLink } from "@/components/ui";
 
@@ -84,7 +85,8 @@ function OpenSlot({ tier }: { tier: SponsorTier }) {
   );
 }
 
-export default function SponsorsPage() {
+export default async function SponsorsPage() {
+  const people = await getGiftSponsors();
   return (
     <>
       <PageHero eyebrow="Backing the Voyage" title="Our Sponsors">
@@ -110,6 +112,21 @@ export default function SponsorsPage() {
             </div>
           );
         })}
+        {people.length > 0 && (
+          <div id="individual" className="mb-10 scroll-mt-24">
+            <h3 className="theme-fixed inline-block rounded bg-maroon-deep px-3.5 py-1.5 font-mono text-[0.9rem] uppercase tracking-[0.12em] text-gold">
+              Individual Sponsors
+            </h3>
+            <p className="mt-3 mb-0">These people keep the ship sailing with their own generous gifts to the team.</p>
+            <ul className="m-0 mt-4 flex list-none flex-wrap gap-3 p-0">
+              {people.map((name, i) => (
+                <li key={`${i}-${name}`} className="theme-fixed max-w-full rounded-lg border border-maroon-deep/15 bg-cream px-4 py-2.5 font-display text-[1.05rem] font-bold break-words text-maroon-deep shadow-sm">
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Section>
 
       <Section alt>

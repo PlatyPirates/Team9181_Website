@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { encrypt, decrypt } from "@/lib/calendar/crypto";
 import { GoogleError, googleConfig, googleReady, refreshAccessToken } from "@/lib/calendar/google";
-import { folderSegments } from "@/lib/events";
+import { folderSegments, type DocStage } from "@/lib/events";
 
 // Team Events photos and videos live in the team's Google Drive (the Team 9181
 // Shared drive), not Supabase. A Lead connects the team Google account once
@@ -269,11 +269,11 @@ export function kindOfMime(mime: string): "doc" | "sheet" | "slides" | "folder" 
   return hit ? hit[0] : "file";
 }
 
-/** The event's Prep folder (made on first use). */
-export async function prepFolder(ev: Parameters<typeof eventFolder>[0]): Promise<string> {
+/** The event's Prep folder, or Wrap-up for docs from after the event (made on first use). */
+export async function prepFolder(ev: Parameters<typeof eventFolder>[0], stage: DocStage = "prep"): Promise<string> {
   const folder = await eventFolder(ev);
   const token = await driveToken();
-  return findOrMakeFolder(token, "Prep", folder);
+  return findOrMakeFolder(token, stage === "after" ? "Wrap-up" : "Prep", folder);
 }
 
 /**

@@ -6,7 +6,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireMember } from "@/lib/auth";
 import { getEvtContext } from "@/lib/events-server";
-import { AUDIENCES, EVT_PERMS, EVT_ROLE_KEYS, SCOPES, fromWall, whenLabel, type EvtEvent, type EvtPerm } from "@/lib/events";
+import { AUDIENCES, HOURS_AS, EVT_PERMS, EVT_ROLE_KEYS, SCOPES, fromWall, whenLabel, type EvtEvent, type EvtPerm } from "@/lib/events";
 import { SUBTEAMS } from "@/lib/profile";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
 import { crewOf, notifyEvt, organizersOf, parentsOf, withEvtPerm } from "@/lib/events-notify";
@@ -495,22 +495,50 @@ export async function selfCheck(eventId: string, code: string, action: "in" | "o
   }
 }
 
+/** After an event is marked Done: refresh the hours pages, ask for reflections, say what happened. */
+async function finished(admin: ReturnType<typeof createAdminClient>, eventId: string, r: { sessions: number; counted?: boolean }, askReflections = true): Promise<ActionState> {
+  updateTag(ATT_BOARD_TAG);
+  revalidatePath("/portal/attendance", "layout");
+  const ev = await loadEv(admin, eventId);
+  if (askReflections && ev?.reflection_required) {
+    const { data: ch } = await admin.from("evt_checkins").select("member_id").eq("event_id", eventId);
+    after(() => notifyEvt((ch ?? []).map((x) => x.member_id as string), { title: `Reflection: ${ev.title}`, message: "Write a few lines about what you did at the event and what you took away.", path: `/portal/events/${eventId}#reflection` }));
+  }
+  refresh(eventId);
+  if (r.counted === false) return { ok: true, message: "Done. This event's hours aren't counted in Attendance / Hours." };
+  const n = r.sessions;
+  return { ok: true, message: `Done. ${n} ${n === 1 ? "person's" : "people's"} hours went into Attendance / Hours.` };
+}
+
 export async function finishEvent(eventId: string): Promise<ActionState> {
   try {
     const { sb, admin } = await ctx();
     if (!UUID.test(eventId)) return { error: "Unknown event." };
     const { data, error } = await sb.rpc("evt_finish", { p_event: eventId });
     if (error) return { error: error.message };
-    updateTag(ATT_BOARD_TAG);
-    revalidatePath("/portal/attendance", "layout");
-    const ev = await loadEv(admin, eventId);
-    if (ev?.reflection_required) {
-      const { data: ch } = await admin.from("evt_checkins").select("member_id").eq("event_id", eventId);
-      after(() => notifyEvt((ch ?? []).map((x) => x.member_id as string), { title: `Reflection: ${ev.title}`, message: "Write a few lines about what you did at the event and what you took away.", path: `/portal/events/${eventId}#reflection` }));
-    }
-    refresh(eventId);
-    const n = (data as { sessions: number }).sessions;
-    return { ok: true, message: `Done. ${n} ${n === 1 ? "person's" : "people's"} hours went into Attendance / Hours.` };
+    return await finished(admin, eventId, data as { sessions: number; counted?: boolean });
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/**
+ * Lead override: type in hours for people who never checked in or out, and mark
+ * the event Done. `rows` holds only the people to change; 0 hours takes someone
+ * off. The database checks the permission and logs every change.
+ */
+export async function closeWithHours(eventId: string, rows: { member_id: string; hours: number }[], hoursAs: string, reason: string): Promise<ActionState> {
+  try {
+    const { sb, admin } = await ctx();
+    if (!UUID.test(eventId) || !Array.isArray(rows) || rows.length > 500 || !rows.every((r) => UUID.test(r.member_id))) return { error: "Something's off with that list. Reload the page and try again." };
+    if (!rows.every((r) => Number.isFinite(r.hours) && r.hours >= 0 && r.hours <= 100)) return { error: "Hours have to be between 0 and 100." };
+    if (!HOURS_AS.some((h) => h.key === hoursAs)) return { error: "Pick what these hours count as." };
+    const before = await loadEv(admin, eventId);
+    const { data, error } = await sb.rpc("evt_lead_hours", {
+      p_event: eventId, p_rows: rows.map((r) => ({ member_id: r.member_id, hours: r.hours })), p_hours_as: hoursAs, p_reason: reason.trim().slice(0, 500),
+    });
+    if (error) return { error: error.message };
+    return await finished(admin, eventId, data as { sessions: number; counted?: boolean }, before?.status !== "done");
   } catch (e) {
     return err(e);
   }
