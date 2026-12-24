@@ -149,7 +149,7 @@ export function ColumnsMenu({ b, plus }: { b: Board; plus?: boolean }) {
         )}
       </Pop>
       {edit && createPortal(<div onClick={stop}><ColumnSheet b={b} col={edit} onClose={() => setEdit(null)} onDelete={() => { setGone(edit as ColumnDef); setEdit(null); }} /></div>, root())}
-      {gone && createPortal(<HoldConfirm title={`Delete the ${gone.name} column?`} onCancel={() => setGone(null)} onConfirm={() => { run("tsk_delete_column", { p_column: gone.id }, `${gone.name} deleted.`); setGone(null); }}>Everything typed in it on this board goes too. This can&apos;t be undone.</HoldConfirm>, root())}
+      {gone && createPortal(<HoldConfirm title={`Delete the ${gone.name} column?`} onCancel={() => setGone(null)} onConfirm={() => { run("tsk_delete_column", { p_column: gone.id }, `${gone.name} deleted.`); setGone(null); }}>Everything typed in it on this board goes too. You can restore it for 30 days, under Deleted on the board.</HoldConfirm>, root())}
     </>
   );
 }

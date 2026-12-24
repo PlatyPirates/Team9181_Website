@@ -11,6 +11,7 @@ import {
 } from "../actions";
 import { Act } from "../_components/Act";
 import { EventFolder } from "../_components/EventFolder";
+import { EventTasks } from "../_components/EventTasks";
 import { ListsView } from "../_components/lists";
 import { MediaGrid } from "../_components/MediaGrid";
 import { PrepDocs } from "../_components/PrepDocs";
@@ -163,6 +164,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               </div>
             </section>
           )}
+
+          {!["pitch", "declined"].includes(ev.status) && <EventTasks eventId={id} me={ctx.me.id} closed={ended || ev.status === "done" || ev.status === "cancelled"} />}
 
           {!["pitch", "declined"].includes(ev.status) && (
             <PrepDocs eventId={id} docs={docs} docPeople={docPeople} manages={manages} driveReady={drive.connected} members={members}

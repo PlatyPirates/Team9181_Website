@@ -142,8 +142,11 @@ export function MoveSheet({ c, onClose, onMove, onBlock, onHelp, onPlace, onDele
 
 /** "Are you sure?" for a task, and deleting it. */
 export function DeleteTask({ c, onClose, onDone }: { c: Card; onClose: () => void; onDone?: () => void }) {
-  const { refresh } = useTasks();
+  const { uid, board, person, refresh } = useTasks();
   const [busy, setBusy] = useState(false);
+  const name = (id: string) => person(id)?.name ?? "a former member";
+  const maker = c.created_by && c.created_by !== uid ? name(c.created_by) : null;
+  const helpers = (c.subs_by ?? []).filter((id) => id !== uid).map(name);
   const go = async () => {
     setBusy(true);
     const r = await deleteTask(c.id).catch(() => ({ error: "No connection. Nothing was deleted; try again." }));
@@ -156,7 +159,15 @@ export function DeleteTask({ c, onClose, onDone }: { c: Card; onClose: () => voi
   };
   return (
     <HoldConfirm title={`Delete ${tsk(c.n)}?`} busy={busy} onConfirm={go} onCancel={onClose}>
-      <b className="block">{c.title}</b>{c.subs > 0 && <b>Its {c.subs === 1 ? "subtask is" : `${c.subs} subtasks are`} deleted with it. </b>}Its checklist, comments and files go too. This can&apos;t be undone.
+      <b className="block">{c.title}</b>{c.subs > 0 && <b>Its {c.subs === 1 ? "subtask is" : `${c.subs} subtasks are`} deleted with it. </b>}
+      {(maker || helpers.length > 0) && (
+        <span className="my-2 block rounded-[10px] bg-[#fef3c7] px-3 py-2 text-[#92400e]">
+          <b className="block">⚠{"\uFE0E"} This includes someone else&apos;s work.</b>
+          {maker && <span className="block">{maker} made this task, not you.</span>}
+          {helpers.length > 0 && <span className="block">{helpers.join(", ")} added subtasks to it.</span>}
+        </span>
+      )}
+      Its checklist, comments and files go too. {board(c.board)?.manages ? "You can restore it for 30 days, under Deleted on the board." : "Someone who runs the board can restore it for 30 days."}
     </HoldConfirm>
   );
 }

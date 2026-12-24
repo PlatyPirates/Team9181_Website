@@ -4,6 +4,7 @@ import { addDays, firstOf, kindOf, nextDow, parseQuick, PRIORITIES, SIZE_HINTS, 
 import { bigBtn, btnCta, chipBtn, ErrorLine, inputCls, monoLabel, muted, PeoplePicker, Sheet, toast } from "./bits";
 import { change, errMsg } from "@/lib/tasks-client";
 import { useTasks } from "./shell";
+import { useTemplates } from "./Templates";
 
 export interface AddDefaults { board?: string; status?: string; title?: string; group?: string }
 
@@ -32,6 +33,8 @@ export function AddSheet({ defaults, onClose }: { defaults: AddDefaults; onClose
   const [size, setSize] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [tpl, setTpl] = useState("");
+  const { data: templates } = useTemplates();
   const b = board(bid);
   const mgr = !!b && (b.manages || b.groups.some((g) => g.id === gid && g.leads?.includes(boot.me)));
   const stat = defaults.status && kindOf(boot.statuses, defaults.status) !== "blocked" ? defaults.status : undefined;
@@ -42,9 +45,20 @@ export function AddSheet({ defaults, onClose }: { defaults: AddDefaults; onClose
   const quickDates: [string, string][] = [["Today", today], ["Tomorrow", addDays(today, 1)], ["Saturday", nextDow(addDays(today, 2), 6)], ["In a week", addDays(today, 7)]];
   const people = boot.people.filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase()) && (!b?.staff_only || p.role !== "student"));
 
+  const offered = mgr ? (templates ?? []).filter((x) => x.kind === "task" && (!x.board || x.board === bid)) : [];
+  const from = offered.find((x) => x.id === tpl);
+
   const save = async () => {
     setBusy(true); setErr(null);
     try {
+      if (from) {
+        const { id, n } = await change<{ id: string; n: number }>("tsk_use_template", { p_template: from.id, p_board: bid, p_group: b?.groups.some((g) => g.id === gid) ? gid : null, p_title: q.title || null, p_due: dueOn || null });
+        for (const m of everyone) await change("tsk_assign", { p_task: id, p_member: m, p_on: true });
+        toast({ text: `Added ${tsk(n)} to ${b?.name}.` });
+        refresh();
+        onClose();
+        return;
+      }
       const r = await change<{ n: number; idea: boolean }>("tsk_create", { p: { board: bid, group: b?.groups.some((g) => g.id === gid) ? gid : "", title: q.title, status: mgr ? stat ?? null : null, who: mgr ? everyone : [], labels: q.labels, due: dueOn, priority: pri, size } });
       toast({ text: r.idea ? `Suggested ${tsk(r.n)}. Someone who runs ${b?.name} will look at it.` : `Added ${tsk(r.n)} to ${b?.name}.` });
       refresh();
@@ -59,7 +73,7 @@ export function AddSheet({ defaults, onClose }: { defaults: AddDefaults; onClose
     <Sheet title={mgr ? "New task" : "Suggest a task"} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }} className="grid gap-4">
         <div>
-          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required placeholder="What needs doing?" aria-label="Task" className={`${inputCls} text-base`} />
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required={!from} placeholder={from?.kind === "task" ? from.payload.title : "What needs doing?"} aria-label="Task" className={`${inputCls} text-base`} />
           <p className={`mt-1 text-xs ${muted}`}>{mgr ? "Shortcuts: @leo assigns, #machining labels, !fri or !high sets it." : "Shortcuts: !fri sets a due date, !high the priority."}</p>
         </div>
         <fieldset><legend className={monoLabel}>Board</legend>
@@ -94,16 +108,20 @@ export function AddSheet({ defaults, onClose }: { defaults: AddDefaults; onClose
             </div>}
           </fieldset>
         )}
-        <div className="grid grid-cols-2 gap-3">
+        {offered.length > 0 && (
+          <label className="grid gap-1.5"><span className={monoLabel}>Template</span>
+            <select value={from ? tpl : ""} onChange={(e) => setTpl(e.target.value)} className={inputCls}><option value="">None: a blank task</option>{offered.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        )}
+        {!from && <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1.5"><span className={monoLabel}>Priority</span>
             <select value={pri} onChange={(e) => setPriority(e.target.value as Priority)} className={inputCls}>{PRIORITIES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
           <label className="grid gap-1.5"><span className={monoLabel}>Task size</span>
             <select value={size} onChange={(e) => setSize(e.target.value)} className={inputCls}><option value="">Not set</option>{SIZES.map((s) => <option key={s} value={s}>{s} · {SIZE_HINTS[s]}</option>)}</select></label>
-        </div>
+        </div>}
         <ErrorLine>{err}</ErrorLine>
-        <button type="submit" disabled={busy || !q.title || !b} className={`${btnCta} ${bigBtn}`}>{busy ? "Saving…" : mgr ? "Add task" : "Suggest it"}</button>
+        <button type="submit" disabled={busy || (!q.title && !from) || !b} className={`${btnCta} ${bigBtn}`}>{busy ? "Saving…" : mgr ? "Add task" : "Suggest it"}</button>
         <p className={`text-center text-xs ${muted}`}>
-          {mgr ? `Goes to ${(stat && status(stat)?.name) || firstOf(boot.statuses, "ready")?.name}. Add a description, checklist and files after it's saved.` : `It goes to ${firstOf(boot.statuses, "idea")?.name ?? "the board"} for someone who runs ${b?.name ?? "the board"} to accept.`}
+          {from ? "Comes with the template's checklist, subtasks and description." : mgr ? `Goes to ${(stat && status(stat)?.name) || firstOf(boot.statuses, "ready")?.name}. Add a description, checklist and files after it's saved.` : `It goes to ${firstOf(boot.statuses, "idea")?.name ?? "the board"} for someone who runs ${b?.name ?? "the board"} to accept.`}
         </p>
       </form>
     </Sheet>

@@ -1,12 +1,14 @@
 "use client";
 // A board as a list: a section per group, each with its progress and status, tasks and subtasks.
+import Link from "next/link";
 import { useState, type DragEvent, type ReactNode } from "react";
-import { COLORS, extraValue, groupState, LINKS, NOTES, todayCT, tsk, type Board, type Card, type GroupInfo } from "@/lib/tasks";
+import { boardHref, COLORS, extraValue, groupState, LINKS, NOTES, todayCT, tsk, type Board, type Card, type GroupInfo } from "@/lib/tasks";
 import { errMsg, readCache, rpc, writeCache } from "@/lib/tasks-client";
 import { bigBtn, box, btnCta, btnGhost, btnSmall, ColorPick, inputCls, lbl, PeoplePicker, Sheet, tint, toast } from "./bits";
 import { ColumnsMenu } from "./extras";
 import { Choice, Pop } from "./fields";
 import { HoldConfirm } from "./hold";
+import { ProjectChip, ProjectPicker } from "./Project";
 import { useTasks } from "./shell";
 import { AddRow, ColsProvider, RowsHead, TaskRow } from "./TaskRow";
 
@@ -22,10 +24,11 @@ function useSaved<T>(uid: string, key: string, first: T) {
 const dayCT = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-export function GroupList({ b, cards, shown, filtered, older, selected, open, onMore, onPlace }: {
-  b: Board; cards: Card[]; shown: Card[]; filtered: boolean; older: Record<string, number>; selected: number | null; open: (n: number) => void; onMore: (c: Card) => void; onPlace: (c: Card, to: Place) => void;
+/** `project`: these groups are linked from `b` and shown on that project, so the board itself isn't set up from here. */
+export function GroupList({ b, project, cards, shown, filtered, older, selected, open, onMore, onPlace }: {
+  b: Board; project?: Board; cards: Card[]; shown: Card[]; filtered: boolean; older: Record<string, number>; selected: number | null; open: (n: number) => void; onMore: (c: Card) => void; onPlace: (c: Card, to: Place) => void;
 }) {
-  const { uid, boot, person, run, version, can } = useTasks();
+  const { uid, boot, board, person, run, version, can } = useTasks();
   const [shut, setShut] = useSaved<string[]>(uid, `shut:${b.id}`, []);
   const [wide, setWide] = useSaved<string[]>(uid, `open:${b.id}`, []);
   const [showDone, setShowDone] = useState<string[]>([]);
@@ -36,6 +39,7 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
   const [over, setOver] = useState<Over | null>(null);
   const [edit, setEdit] = useState<Partial<GroupInfo> | null>(null);
   const [gone, setGone] = useState<GroupInfo | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
   const today = todayCT();
   const mayAdd = !b.archived && (b.manages || can("propose"));
   const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -67,7 +71,7 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
   const mayGoIn = (c: Card, up: Card) => !inside(up, c) && depth(up) + 1 + tall(c) <= 2 && (!up.closed_at || !!c.closed_at) && (b.manages || up.runs || up.who.includes(uid));
   const leads = (id: string | null) => !!id && b.groups.some((g) => g.id === id && g.leads?.includes(uid));
   /** As a main task in that group. */
-  const mayPut = (c: Card, group: string | null) => b.manages || (leads(c.group) && leads(group));
+  const mayPut = (c: Card, group: string | null) => (!project || b.groups.some((g) => g.id === group)) && (b.manages || (leads(c.group) && leads(group)));
   /** Top and bottom edge of a row: beside it. Middle: under it, as a subtask. */
   const overRow = (e: DragEvent, c: Card) => {
     if (!drag) return;
@@ -145,8 +149,9 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
     const past1 = tops.filter((c) => c.closed_at && dayCT(c.closed_at) < today);
     const now = tops.filter((c) => !past1.includes(c));
     const loaded = past.by[key];
-    const left = loaded ? 0 : older[key] ?? 0;
-    if (!g && b.groups.length > 0 && !tops.length && !left && !drag) return null;
+    const left = loaded || (project && !g) ? 0 : older[key] ?? 0;
+    if (!g && b.groups.length > 0 && !tops.length && !left && (!drag || project)) return null;
+    if (!g && project && !tops.length) return null;
     const st = groupState(mine, older[key] ?? 0, boot.statuses, today);
     const isShut = shut.includes(key || "none") && !filtered;
     const finished = past1.filter(visible).sort((x, y) => y.closed_at!.localeCompare(x.closed_at!));
@@ -155,7 +160,7 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
     const howMany = count(mine.length - nSubs, "task") + (nSubs ? ` · ${count(nSubs, "subtask")}` : "");
     const loose = !g && b.groups.length > 0;  // a mix of everyone's work, so one status for it would mean nothing
     const target = drag && over?.group === (g?.id ?? null) && !over.row;
-    const label = g?.name ?? (b.groups.length ? "Not in a group" : "Tasks");
+    const label = g?.name ?? (project ? "Linked tasks" : b.groups.length ? "Not in a group" : "Tasks");
     const isDone = showDone.includes(key);
     return (
       <section key={key} aria-label={label} onDragOver={(e) => { if (!drag || !mayPut(drag, g?.id ?? null)) return; e.preventDefault(); if (!target) setOver({ group: g?.id ?? null, row: null, how: "after" }); }} onDrop={drop}
@@ -166,6 +171,7 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
               <span aria-hidden className={`grid w-5 shrink-0 place-items-center transition-transform motion-reduce:transition-none ${isShut ? "" : "rotate-90"}`}>›</span><span className="min-w-0 break-words">{label}</span></button>
           </h2>
           <span className="whitespace-nowrap text-xs text-[color:var(--t-muted)] @max-lg:hidden">{howMany}</span>
+          {!project && (g?.projects ?? []).map((id) => { const p = board(id); return p && <ProjectChip key={id} p={p} />; })}
           <span className="hidden flex-1 @lg:block" />
           {!loose && st.total > 0 && (
             <span className="flex items-center gap-2 @max-lg:order-last @max-lg:w-full" title={`${st.done} of ${st.total} done. ${st.why}.`}>
@@ -177,11 +183,22 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
             </span>
           )}
           {!loose && <span className="tsk-tint whitespace-nowrap rounded-[10px] px-2.5 py-1 text-[11.5px] font-bold" style={tint(st.color)} title={st.why}>{st.label}</span>}
-          {g && b.manages && !b.archived && (
+          {g && project && (
+            <Pop label={`${g.name}: group options`} title={g.name} width={220} trigger={<span aria-hidden className="grid size-8 place-items-center text-xl font-bold leading-none text-[color:var(--p-accent)]">⋯</span>}>
+              {(close) => (
+                <>
+                  <Link href={boardHref(b.slug)} className="flex min-h-12 items-center rounded-lg px-2.5 text-[color:var(--p-text)]! no-underline hover:bg-[color:var(--p-hint-bg)] md:min-h-8">Open {b.name}</Link>
+                  {(project.manages || b.manages) && <Choice onClick={() => { close(); run("tsk_link", { p_project: project.id, p_group: g.id, p_on: false }, `${g.name} is no longer on ${project.name}. It's still on ${b.name}.`); }}>Unlink from this project</Choice>}
+                </>
+              )}
+            </Pop>
+          )}
+          {g && !project && b.manages && !b.archived && (
             <Pop label={`${g.name}: group options`} title={g.name} width={180} trigger={<span aria-hidden className="grid size-8 place-items-center text-xl font-bold leading-none text-[color:var(--p-accent)]">⋯</span>}>
               {(close) => (
                 <>
                   <Choice onClick={() => { close(); setEdit(g); }}>Name, color and people</Choice>
+                  {boot.boards.some((p) => p.kind === "project" && p.id !== b.id && !p.archived) && <Choice onClick={() => { close(); setLinking(g.id); }}>Link to a project</Choice>}
                   {i > 0 && <Choice onClick={() => { close(); shift(i, -1); }}>Move up</Choice>}
                   {i < b.groups.length - 1 && <Choice onClick={() => { close(); shift(i, 1); }}>Move down</Choice>}
                   <Choice danger onClick={() => { close(); setGone(g); }}>Delete group</Choice>
@@ -199,7 +216,7 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
             <ul>{rows(now)}</ul>
             </div>
             {!now.length && !mayAdd && <p className="px-4 py-3 text-[13px] text-[color:var(--t-muted)]">Nothing open here.</p>}
-            {(mayAdd || (!b.archived && leads(g?.id ?? null))) && !filtered && <AddRow board={b.id} group={g?.id} />}
+            {(mayAdd || (!b.archived && leads(g?.id ?? null))) && !filtered && (g || !project) && <AddRow board={b.id} group={g?.id} />}
             {(finished.length > 0 || (left > 0 && !filtered)) && (
               <div>
                 <button type="button" aria-expanded={isDone} onClick={() => setShowDone(flip(showDone, key))} className="flex min-h-10 w-full items-center gap-1.5 px-2.5 text-left text-[13px] font-semibold text-[color:var(--t-muted)] hover:bg-[color:var(--p-hint-bg)]">
@@ -223,15 +240,16 @@ export function GroupList({ b, cards, shown, filtered, older, selected, open, on
     <ColsProvider b={b}>
     <div className="grid gap-4">
       {sections.some(Boolean) ? sections : <p className={`${box} p-4 text-sm text-[color:var(--t-muted)]`}>No tasks match the filter.</p>}
-      {!filtered && (
+      {!filtered && !project && (
         <div className="flex flex-wrap items-center gap-3">
           {b.manages && !b.archived && <button type="button" onClick={() => setEdit({ name: "", color: COLORS[(b.groups.length * 3 + 4) % COLORS.length] })} className={btnGhost}>+ Add a group</button>}
           <ColumnsMenu b={b} />
           {b.manages && !b.groups.length && <span className="text-[13px] text-[color:var(--t-muted)]">Groups split the board by what each team is building, like Intake or Drivetrain.</span>}
         </div>
       )}
+      {linking && (() => { const g = b.groups.find((x) => x.id === linking); return g && <ProjectPicker b={b} name={g.name} group={g.id} on={g.projects ?? []} onClose={() => setLinking(null)} />; })()}
       {edit && <GroupSheet board={b.id} g={edit} onClose={() => setEdit(null)} />}
-      {gone && <HoldConfirm title={`Delete the ${gone.name} group?`} onCancel={() => setGone(null)} onConfirm={() => { run("tsk_delete_group", { p_group: gone.id }, `${gone.name} deleted.`); setGone(null); }}>Its tasks stay on the board, under “Not in a group”.</HoldConfirm>}
+      {gone && <HoldConfirm title={`Delete the ${gone.name} group?`} onCancel={() => setGone(null)} onConfirm={() => { run("tsk_delete_group", { p_group: gone.id }, `${gone.name} deleted.`); setGone(null); }}>Its tasks stay on the board, under “Not in a group”. You can restore it for 30 days, under Deleted.</HoldConfirm>}
     </div>
     </ColsProvider>
   );

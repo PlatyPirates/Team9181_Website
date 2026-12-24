@@ -5,8 +5,8 @@ Tasks replaces the "Coming soon" placeholder at `/portal/tasks`. Design doc: `de
 ## 1. Database
 
 Run `supabase/migrations/0066_tasks.sql` in the Supabase SQL editor (after 0065). It is safe to run twice.
-Then run `supabase/migrations/0067_tasks_groups.sql` (groups and subtasks), also safe to run twice. Then run `supabase/migrations/0068_tasks_columns.sql` (Notes, Links and added columns, and unticking), also safe to run twice. Then run `supabase/migrations/0069_tasks_delete_boards.sql` (deleting boards for good, and how long delete buttons are held), also safe to run twice. Then run `supabase/migrations/0070_tasks_delete_rules.sql` (who can delete tasks, and people who run one group), also safe to run twice. If you ever run 0066 again, run 0067 to 0070 again after it.
-**Run both before the new code goes live**: until then the Tasks pages only show an error.
+Then run `supabase/migrations/0067_tasks_groups.sql` (groups and subtasks), also safe to run twice. Then run `supabase/migrations/0068_tasks_columns.sql` (Notes, Links and added columns, and unticking), also safe to run twice. Then run `supabase/migrations/0069_tasks_delete_boards.sql` (deleting boards for good, and how long delete buttons are held), also safe to run twice. Then run `supabase/migrations/0070_tasks_delete_rules.sql` (who can delete tasks, and people who run one group), also safe to run twice. Then run `supabase/migrations/0071_tasks_restore.sql` (restoring deleted things, and who can delete), also safe to run twice. Then run `supabase/migrations/0072_tasks_projects.sql` (projects that link groups from other boards), also safe to run twice. Then run `supabase/migrations/0073_tasks_more.sql` (templates, repeating tasks, shop TV, links to the other apps, reports), also safe to run twice. If you ever run 0066 again, run 0067 to 0073 again after it.
+**Run all of them before the new code goes live**: until then the Tasks pages only show an error.
 
 It adds the `tsk_*` tables and functions, three columns on `notification_prefs` (`tsk_email`, `tsk_push`, `tsk_muted`),
 a private `tasks` storage bucket (25 MB a file), and a trigger on `pur_requests` that unblocks tasks when their order arrives.
@@ -18,6 +18,23 @@ The five sub-team boards for the season are made the first time someone opens Ta
 - `TASKS_FROM_EMAIL`: sender for Tasks emails. Falls back to `TRAINING_FROM_EMAIL`, then `RECRUITING_FROM_EMAIL`.
 - Nothing new to schedule. Due and late reminders run once a day with the existing background schedule, after the hour set
   in Tasks → Admin → Settings (default 4 PM).
+
+### Shop TV
+
+1. In Tasks → Admin → Shop TV, add a screen, pick its boards and get a 6-digit code.
+2. On the TV's browser, open `/tv` and type the code. It stays paired until someone removes or re-pairs the screen.
+
+A paired screen can only read the boards picked for it. It shows first names with a last initial, and never boards kept to mentors and Leads.
+
+### GitHub commits on tasks
+
+A commit message that names a task, like `Fix odometry TSK-142`, puts a link to the commit on that task.
+
+1. Make up a long random secret. In Vercel, add it as `GITHUB_WEBHOOK_SECRET` and redeploy.
+2. In the robot code repo on GitHub, go to Settings → Webhooks → Add webhook.
+3. Payload URL: `https://www.team9181.org/api/tasks/github`. Content type: `application/json`. Secret: the same one. Events: just the push event.
+
+Until the secret is set, that address refuses everything.
 
 ## 3. When alerts go out
 

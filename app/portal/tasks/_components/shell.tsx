@@ -92,14 +92,17 @@ export function ErrorBox({ children }: { children: ReactNode }) {
 
 type Tab = "mine" | "boards" | "blocked" | "search" | "admin";
 const BASE = "/portal/tasks";
-const ADMIN: { href: string; label: string; perm?: TskPerm }[] = [
+const ADMIN: { href: string; label: string; perm?: TskPerm; /** Also for anyone who runs a board. */ runs?: boolean }[] = [
+  { href: `${BASE}/admin/templates`, label: "Templates", perm: "boards", runs: true },
   { href: `${BASE}/admin/statuses`, label: "Statuses", perm: "statuses" },
   { href: `${BASE}/admin/access`, label: "Permissions", perm: "manage_permissions" },
   { href: `${BASE}/admin/settings`, label: "Settings", perm: "settings" },
+  { href: `${BASE}/admin/tv`, label: "Shop TV", perm: "boards" },
+  { href: `${BASE}/admin/report`, label: "Season report" },  // Leads
   { href: `${BASE}/admin/deleted`, label: "Deleted boards" },  // Leads
 ];
 /** The Admin pages this person can open. */
-const useAdmin = () => { const { can, boot } = useTasks(); return ADMIN.filter((t) => (t.perm ? can(t.perm) : boot.lead)); };
+const useAdmin = () => { const { can, boot } = useTasks(); return ADMIN.filter((t) => (t.perm ? can(t.perm) || (!!t.runs && boot.boards.some((b) => b.manages && !b.archived)) : boot.lead)); };
 
 function useActive(): Tab | null {
   const rest = usePathname().replace(/^\/portal\/tasks\/?/, "");

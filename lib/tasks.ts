@@ -1,5 +1,5 @@
 // Tasks app: types and small helpers shared by its pages. Rules here mirror the tsk_* SQL
-// functions (0066_tasks.sql, 0067_tasks_groups.sql, 0068_tasks_columns.sql) so buttons match what's allowed; the database has the last word.
+// functions (0066_tasks.sql up to 0073_tasks_more.sql) so buttons match what's allowed; the database has the last word.
 export const TSK_PERMS = ["view", "propose", "self_assign", "manage_subteam", "manage_all", "delete_tasks", "boards", "statuses", "settings", "manage_permissions"] as const;
 export type TskPerm = (typeof TSK_PERMS)[number];
 
@@ -28,7 +28,7 @@ export const COLORS = ["#b91c1c", "#b45309", "#15803d", "#0f766e", "#0891b2", "#
 
 export interface Status { id: string; name: string; color: string; kind: Kind }
 /** A section of a board. Its progress and status come from its tasks (groupState). */
-export interface GroupInfo { id: string; name: string; color: string; /** People picked to run this group. Missing in a copy saved before 0070. */ leads?: string[] }
+export interface GroupInfo { id: string; name: string; color: string; /** People picked to run this group. Missing in a copy saved before 0070. */ leads?: string[]; /** Projects it's linked to. */ projects?: string[] }
 export type ColKind = "text" | "number" | "date" | "check" | "choice" | "links";
 export const COL_KINDS: { key: ColKind; label: string; hint: string }[] = [
   { key: "text", label: "Text", hint: "Notes, a machine, a location" },
@@ -58,6 +58,9 @@ export interface Board {
   /** Finished work gets checked (off while the team has no "Waiting for a check" status). */
   review: boolean; review_setting: boolean; staff_only: boolean; archived: boolean; manages: boolean; managers: string[]; groups: GroupInfo[]; columns: ColumnDef[];
   open: number; blocked: number; late: number; help: number;
+  /** Projects: what's linked from other boards. `sum` counts those tasks in too; on a sub-team board it's just its own. */
+  links?: { board: string; group: string | null; task: string | null }[] | null;
+  sum?: { open: number; blocked: number; late: number; help: number; done: number; total: number } | null;
 }
 export interface Person { id: string; name: string; username: string; role: string; subteams: string[] | null }
 export interface Counts { open: number; overdue: number; review: number; help: number; blocked: number; next: { n: number; title: string; due: string | null } | null }
@@ -73,10 +76,20 @@ export interface DeletedBoard {
 }
 export interface Label { id: string; name: string; color: string }
 export interface Blocker { id: string; kind: "task" | "purchase" | "text"; label: string; at: string; n: number | null }
+/** Training a task asks for: a module or a badge. */
+export interface Need { module?: string; badge?: string; name: string; slug?: string }
+export interface Repeat { every: "day" | "week" | "month"; n: number }
+export const repeatText = (r: Repeat) => (r.n === 1 ? `Every ${r.every}` : `Every ${r.n} ${r.every}s`);
 export interface Card {
   id: string; n: number; board: string; status: string; title: string; priority: Priority; size: string | null; start: string | null; due: string | null;
   /** `runs`: you run its group, or it's a subtask of something you're on, so you can change it. `lead`: you run its group. `del`: you may delete it. `up` is the task above it. */
   group: string | null; gname: { name: string; color: string } | null; parent: string | null; up: { n: number; title: string } | null; rank: number; runs: boolean; lead: boolean; del: boolean; subs: number; subs_done: number;
+  /** Other people who added subtasks to it. */
+  subs_by?: string[];
+  /** Projects it's linked to by itself, not through its group. */
+  projects?: string[];
+  /** Missing in a copy saved before 0073. */
+  needs?: Need[]; repeat?: Repeat | null;
   /** While finished or in review: the status it had before, which unticking puts back. */
   was: string | null;
   /** What's in the Notes, Links and added columns, by column id. */
@@ -87,13 +100,35 @@ export interface Card {
 export interface Step { id: string; text: string; done: boolean; by: string | null }
 export interface Comment { id: string; by: string | null; body: string; at: string; edited: boolean }
 export interface Attachment { id: string; path: string; name: string; mime: string | null; size: number | null; by: string | null }
+/** A part from Inventory. `free` is null for people who can't open Inventory. */
+export interface PartOption { id: string; code: string; ipn: string | null; name: string; unit: string; free: number | null }
+export interface TaskPart extends PartOption { qty: number }
+export interface EventOption { id: string; title: string; at: string }
+/** One task inside a template. `due` is days after the start. Season tasks also name a sub-team and a group. */
+export interface TemplateTask { title: string; body?: string; priority?: Priority; size?: string; due?: number; steps?: string[]; labels?: string[]; needs?: { module?: string; badge?: string }[]; parts?: { part: string; qty: number }[]; subs?: TemplateTask[]; board?: string; group?: string; extra?: Record<string, unknown> }
+export type Template = { id: string; name: string; /** Null: the whole team's. */ board: string | null; edits: boolean } & ({ kind: "task"; payload: TemplateTask } | { kind: "season"; payload: { tasks: TemplateTask[] } });
+export interface Screen { id: string; name: string; boards: string[]; seconds: number; paired: boolean; seen: string | null }
+export interface FundingStep { id: string; item: string; title: string; label: string; due: string | null }
 export interface TaskDetail extends Card {
   body: string; created_at: string; closed_by: string | null; works: boolean; depth: number; subtasks: Card[]; board_labels: Label[]; checklist: Step[];
+  /** Who hasn't done the training it asks for, by person. Missing in a copy saved before 0073, like the next three. */
+  missing?: Record<string, string[]>; parts?: TaskPart[]; event?: EventOption | null;
+  commits?: { sha: string; url: string; repo: string; author: string; message: string; at: string }[];
   blocks: { n: number; title: string; who: string | null }[]; thread: Comment[]; attachments: Attachment[]; activity: { at: string; by: string | null; what: string }[];
+}
+/** Something deleted from a board, kept for a while so it can be put back. */
+export interface TrashItem {
+  id: string; kind: "task" | "group" | "column" | "label" | "file"; name: string; by: string | null; at: string;
+  /** A task's number (or the number and title of the task a file was on), its subtasks and who made it. */
+  n: number | null; subs: number | null; task: string | null; made: string | null;
+  /** How many tasks a group held, or a column or label was used on. */
+  tasks: number | null;
 }
 export type BlockerInput = { kind: "task"; task: number } | { kind: "purchase"; purchase: string } | { kind: "text"; text: string };
 
 export const tsk = (n: number) => `TSK-${n}`;
+/** "TSK-142", or the link on a printed task card. */
+export const taskFromScan = (raw: string) => { const m = raw.trim().match(/^tsk-?\s*(\d{1,9})$/i) ?? raw.match(/\/portal\/tasks\/t\/(\d{1,9})(?:[/?#]|$)/); return m ? Number(m[1]) : null; };
 export const taskHref = (n: number) => `/portal/tasks/t/${n}`;
 export const boardHref = (slug: string) => `/portal/tasks/b/${slug}`;
 export const kindOf = (statuses: Status[], id: string): Kind => statuses.find((s) => s.id === id)?.kind ?? "ready";

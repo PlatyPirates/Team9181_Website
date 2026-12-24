@@ -11,8 +11,10 @@ import { blockerText, btnGhost, btnSmall, DueText, Face, inputCls, LabelChip, lb
 import { HoldConfirm } from "./hold";
 import { ExtraField } from "./extras";
 import { PatchContext, useUntick } from "./fields";
+import { ProjectChip, ProjectPicker, useProjects } from "./Project";
 import { HelpButtons } from "./Stuck";
 import { AddRow, ColsProvider, TaskRow } from "./TaskRow";
+import { Commits, MoreRows } from "./TaskMore";
 import { BlockSheet, DeleteTask, HelpSheet, MoveSheet } from "./sheets";
 import { ErrorBox, TaskPage, useTasks } from "./shell";
 
@@ -62,15 +64,18 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
   const { boot, uid, can, board, status, person, run } = useTasks();
   const router = useRouter();
   const untick = useUntick();
-  const [sheet, setSheet] = useState<{ what: "move" | "block" | "help" | "people" | "edit" | "delete"; status?: string } | null>(null);
+  const [sheet, setSheet] = useState<{ what: "move" | "block" | "help" | "people" | "edit" | "delete" | "project"; status?: string } | null>(null);
   const [showLog, setShowLog] = useState(false);
   const b = board(t.board);
+  const viaGroup = b?.groups.find((g) => g.id === t.group)?.projects ?? [];
+  const projects = useProjects(Array.from(new Set([...viaGroup, ...(t.projects ?? [])])));
   const s = status(t.status);
   if (!b || !s) return <Loading />;
   const runs = b.manages || t.runs;
   const edits = !b.archived && (runs || (t.created_by === uid && s.kind === "idea"));
   const mine = t.who.includes(uid) || (t.runs && !t.lead);
   const heads = b.manages || t.lead;
+  const mayLink = !b.archived && !t.parent && boot.boards.some((p) => p.kind === "project" && p.id !== b.id && !p.archived && (p.manages || b.manages));
   const reviewed = b.review && !t.parent;
   const openSubs = t.subtasks.filter((x) => !x.closed_at).length;
   const go = (n: number) => (onOpen ? onOpen(n) : router.push(taskHref(n)));
@@ -146,6 +151,9 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
               : t.gname ? <span className="tsk-ink font-semibold" style={tint(t.gname.color)}>{t.gname.name}</span> : <span className="text-[color:var(--t-muted)]">No group</span>}
           </Row>
         )}
+        {(projects.length > 0 || mayLink) && (
+          <Row label="Project">{projects.map((p) => <ProjectChip key={p.id} p={p} />)}{mayLink && <button type="button" onClick={() => setSheet({ what: "project" })} className={linkBtn}>{projects.length ? "Change" : "+ link to a project"}</button>}</Row>
+        )}
         <Row label="Assignees">
           {t.who.map((id, i) => (
             <span key={id} className="flex items-center gap-1.5">
@@ -179,6 +187,7 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
           </Row>
         )}
         {[NOTES, LINKS, ...b.columns].map((d) => (t.extra[d.id] != null || (t.works && !b.archived)) && <Row key={d.id} label={d.name}><ExtraField c={t} col={d} full /></Row>)}
+        <MoreRows t={t} b={b} runs={runs} Row={Row} />
       </dl>
 
       {(t.body || edits) && <Description t={t} edits={edits} save={(v) => update({ body: v }, "Description saved.")} />}
@@ -188,6 +197,7 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
         <section className="mt-4"><h2 className={`mb-1.5 font-body ${lbl}`}>Blocks</h2>
           {t.blocks.map((x) => <p key={x.n} className="text-[13px]">⛓{"\uFE0E"} <Link href={taskHref(x.n)}><b>{tsk(x.n)}</b> {x.title}</Link>{x.who && <span className="text-[color:var(--t-muted)]"> · {short(person(x.who)?.name)} is waiting</span>}</p>)}</section>
       )}
+      <Commits t={t} />
       <Files t={t} works={t.works && !b.archived} manages={heads} />
       <Comments t={t} manages={heads} />
 
@@ -204,6 +214,7 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
       {sheet?.what === "block" && <BlockSheet c={t} status={sheet.status} onClose={close} />}
       {sheet?.what === "help" && <HelpSheet c={t} onClose={close} />}
       {sheet?.what === "people" && <PeopleSheet t={t} onClose={close} />}
+      {sheet?.what === "project" && <ProjectPicker b={b} name={tsk(t.n)} task={t.id} on={t.projects ?? []} via={viaGroup} onClose={close} />}
       {sheet?.what === "edit" && <EditSheet t={t} onClose={close} />}
       {sheet?.what === "delete" && <DeleteTask c={t} onClose={close} onDone={() => { if (panel) onClose?.(); else router.push(boardHref(b.slug)); }} />}
     </>
@@ -435,7 +446,7 @@ function PeopleSheet({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
           <select value={t.who[0]} onChange={(e) => run("tsk_assign", { p_task: t.id, p_member: e.target.value, p_on: true, p_lead: true })} className={inputCls}>{t.who.map((id) => <option key={id} value={id}>{person(id)?.name ?? "Former member"}</option>)}</select></label>
       )}
       <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find someone" aria-label="Find someone" className={inputCls} />
-      <PeoplePicker people={people} picked={t.who} onToggle={(id) => run("tsk_assign", { p_task: t.id, p_member: id, p_on: !t.who.includes(id) })} />
+      <PeoplePicker people={people} picked={t.who} missing={t.missing} onToggle={(id) => run("tsk_assign", { p_task: t.id, p_member: id, p_on: !t.who.includes(id) })} />
     </Sheet>
   );
 }

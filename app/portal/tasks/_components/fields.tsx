@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from "react-dom";
 import { addDays, canMove, nextDow, PRIORITIES, SIZE_HINTS, SIZES, tickTo, todayCT, tsk, type Card, type GroupState, type Status } from "@/lib/tasks";
 import { DueText, Faces, inputCls, PeoplePicker, PriorityChip, Sheet, SizeChip, StatusChip, tint, toast } from "./bits";
+import { rpc } from "@/lib/tasks-client";
 import { BlockSheet } from "./sheets";
 import { useTasks } from "./shell";
 
@@ -151,6 +152,9 @@ export function WhoField({ c, size = 22 }: { c: Card; size?: number }) {
   const patch = useContext(PatchContext);
   const { b, live, runs } = useMay(c);
   const [find, setFind] = useState("");
+  const [missing, setMissing] = useState<Record<string, string[]>>();
+  // Who still needs the training this task asks for, looked up when the list opens.
+  const look = () => { if (runs && c.needs?.length) rpc<Record<string, string[]>>("tsk_missing", { p_task: c.id }).then(setMissing).catch(() => {}); };
   const mine = c.who.includes(uid);
   const take = live && !runs && !c.who.length && status(c.status)?.kind === "ready" && can("self_assign");
   if (!runs && !take && !(live && mine && !c.closed_at)) return <Faces ids={c.who} size={size} />;
@@ -164,11 +168,11 @@ export function WhoField({ c, size = 22 }: { c: Card; size?: number }) {
   const q = find.trim().toLowerCase();
   const rank = (p: (typeof boot.people)[number]) => (c.who.includes(p.id) ? 0 : p.id === uid ? 1 : b?.subteam && p.subteams?.includes(b.subteam) ? 2 : 3);
   return (
-    <Pop label={`Assignee: ${names || "nobody yet"}. Change`} title="Who's on it?" trigger={face} width={runs ? 280 : 200}>
+    <Pop label={`Assignee: ${names || "nobody yet"}. Change`} title="Who's on it?" trigger={face} width={runs ? 280 : 200} onOpen={look}>
       {(close) => runs ? (
         <>
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find someone" aria-label="Find someone" className={`${inputCls} mb-1 md:!py-1.5 md:text-[13px]`} />
-          <PeoplePicker people={boot.people.filter((p) => p.name.toLowerCase().includes(q) && (!b?.staff_only || p.role !== "student")).sort((x, y) => rank(x) - rank(y))} picked={c.who} onToggle={(id) => set(id, !c.who.includes(id))} />
+          <PeoplePicker people={boot.people.filter((p) => p.name.toLowerCase().includes(q) && (!b?.staff_only || p.role !== "student")).sort((x, y) => rank(x) - rank(y))} picked={c.who} onToggle={(id) => set(id, !c.who.includes(id))} missing={missing} />
         </>
       ) : take ? <Choice onClick={() => { close(); set(uid, true); }}>I&apos;ll take it</Choice> : <Choice onClick={() => { close(); set(uid, false); }}>Step off this task</Choice>}
     </Pop>

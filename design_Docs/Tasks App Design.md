@@ -52,9 +52,13 @@ Team Captains get mentor-level task rights here, matching the Team Events decisi
 
 **Columns.** The list shows status, assignee, due, priority, size, Notes and Links on every board. People who run a board can add up to 15 more of their own: text, number, date, checkbox, a choice from a list, or links. Anyone working on a task can fill them in. Each person can drag columns into their own order and hide ones they don’t use; that’s remembered on their device.
 
+**Project.** A board that isn’t a sub-team’s. It has its own tasks and groups, and can link groups and single tasks from any number of other boards, or none. Nothing is copied: linked work stays on its own board, is run by that board’s people, and shows on the project too. The project shows progress and a status for the whole and for each board’s share. The people who run the project can link anything they can see; the people who run a board can link its groups and tasks to any project. Deleting a project leaves linked work alone.
+
 **Deleting.** Every delete button in Tasks has to be held down until it fills. The team admin sets how long (half a second to 10, 2 to start) under Admin → Settings. Leads can delete boards for good, one or several at once. A record of the board and its task names stays under Admin → Deleted boards until the team admin erases it; the team admin can also delete a board without leaving a record. A deleted sub-team board doesn’t come back that season.
 
-**Who can delete tasks.** Everyone who runs the board can delete any task on it: Leads, mentors, Team Captains, its Sub-Team Leads and people picked for that board. People picked for a group run every task in that group, deleting included. A “Delete tasks” permission lets someone delete any task they can see. Everyone else can delete the tasks they made, unless someone else added subtasks to them.
+**Who can delete tasks.** Everyone who runs the board can delete any task on it: Leads, mentors, Team Captains, its Sub-Team Leads and people picked for that board. People picked for a group run every task in that group, deleting included. A “Delete tasks” permission lets someone delete any task they can see. Everyone else can delete ideas, the tasks they made, and subtasks of tasks they’re on. The page warns them first when that includes something another person made.
+
+**Restoring.** Deleted tasks, groups, columns, labels and files stay under Deleted on their board for 30 days. Anyone who runs the board can put them back with everything that was in them. A Lead can erase them sooner. Boards, comments, checklist steps and statuses can’t be restored.
 
 **Status.** Every board uses the same statuses, starting with the six below. Leads can add, rename, recolor, reorder and delete them under Admin → Statuses, up to 12. Each status has a meaning (suggested, ready, being worked on, blocked, waiting for a check, finished) that drives reminders and permissions. Deleting one asks where its tasks should go, and there is always at least one Ready and one Finished status.
 
@@ -92,7 +96,7 @@ Tasks is phone-first, built like Inventory: most students will use it on a phone
 
 **Quick add.** A one-line box at the top of each column and on My tasks. Typing `@name`, `#label`, and `!fri` sets assignee, label, and due date.
 
-**Shop TV view.** /portal/tasks/b/\[slug\]?tv=1 shows a read-only, auto-refreshing board in large type for the shop screen, using the same paired-device approach as the Attendance kiosk so it needs no sign-in.
+**Shop TV view.** /tv on a paired screen, or /portal/tasks/b/\[slug\]?tv=1 for someone signed in, shows a read-only, auto-refreshing board in large type for the shop screen, using the same paired-device approach as the Attendance kiosk so it needs no sign-in.
 
 **Phones.** The board shows one column at a time with status chips across the top; a long press on a card moves it.
 
@@ -107,7 +111,7 @@ The phone layout copies Inventory’s shell (`app/portal/inventory/_components/s
 - **Floating + button** above the bottom bar on My tasks and boards, which tucks into the right edge while scrolling down, like Inventory’s Parts list.
 - **Task page** is a full page on phones (not a side panel): title, status button row, checklist with 44 px tap targets, then details, blockers, and comments. The comment box sticks above the bottom bar.
 - **Fast and offline-tolerant**: data loads in the browser through `tsk_` RPCs and the last lists are cached in local storage, so My tasks shows at once in a shop with weak Wi-Fi. Checklist ticks and status moves update the screen right away and retry in the background.
-- **Scan to open**: printed task cards or bin labels can carry a QR of the task link; the Inventory scanner recognises TSK-n codes too (v1.1).
+- **Scan to open**: printed task cards or bin labels can carry a QR of the task link; the Inventory scanner recognises TSK-n codes too.
 
 ### Previews
 
@@ -152,10 +156,10 @@ Tasks reads from the other apps and links back to them; it never writes into ano
 | Attendance / Hours | After check-in, the confirmation screen and “Here” page show “Your tasks today” with a link | v1 |
 | Purchases | A task can be blocked by a purchase request; the request page lists the tasks waiting on it; marking it received unblocks them | v1 |
 | Profile | Profile shows open task count and a link to My tasks | v1 |
-| Inventory | A task can link parts by IPN (“needs 4x FST-M3X10”); the part page lists open tasks using it | v1.1 |
-| Training | A task can require a module or badge (“Lathe sign-off”) before someone can be assigned; the picker warns instead of blocking | v1.1 |
-| Team Events | An event can hold a task checklist (“bring banner”, “print flyers”) that shows on its sign-up page | v1.1 |
-| GitHub | Commit messages with TSK-142 add a link to the task’s activity (webhook) | Later |
+| Inventory | A task can link parts by IPN (“needs 4x FST-M3X10”); the part page lists open tasks using it. It lists parts only; stock isn't reserved | Built |
+| Training | A task can require a module or badge (“Lathe sign-off”) before someone can be assigned; the picker warns instead of blocking | Built (sign-off badges and modules) |
+| Team Events | An event can hold a task checklist (“bring banner”, “print flyers”) that shows on its sign-up page. Organizers can add to it and run those tasks | Built |
+| GitHub | Commit messages with TSK-142 add a link to the task (webhook) | Built, needs `GITHUB_WEBHOOK_SECRET` |
 
 ## Notifications and reminders
 
@@ -204,8 +208,10 @@ RPCs: `tsk_move(task, status, position)` (checks perms, writes activity, clears 
 | v1, third part (`0068_tasks_columns.sql`) | Notes, Links and added columns, drag to reorder columns, progress and status on tasks with subtasks, unticking restores the old status |
 | v1, fourth part (`0069_tasks_delete_boards.sql`) | Deleting boards for good, Deleted boards page, hold-to-delete buttons |
 | v1, fifth part (`0070_tasks_delete_rules.sql`) | Who can delete tasks, people who run one group, Delete tasks permission |
-| v1.1 | Templates (task and season), Shop TV view, Grants & Sponsors steps in My tasks, Inventory part links, Training prerequisites, Team Events checklists |
-| Later | GitHub commit links, recurring tasks, per-board burndown chart, CSV export, end-of-season report of who finished what |
+| v1, sixth part (`0071_tasks_restore.sql`) | Restoring deleted things, warning before deleting other people’s work |
+| v1, seventh part (`0072_tasks_projects.sql`) | Projects that link groups and tasks from other boards |
+| v1.1, built (`0073_tasks_more.sql`) | Boards list view, templates (task and season), Shop TV view, Grants & Sponsors steps in My tasks, Inventory part links, Training prerequisites, Team Events checklists |
+| Later, built (`0073_tasks_more.sql`) | GitHub commit links, recurring tasks, per-board burndown chart, CSV export, end-of-season report of who finished what |
 
 ## Decisions
 

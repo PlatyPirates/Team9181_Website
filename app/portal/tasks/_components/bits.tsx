@@ -95,7 +95,7 @@ export function HelpNote({ c }: { c: Card }) {
 }
 
 /** Pick people from a searchable list. */
-export function PeoplePicker({ people, picked, onToggle }: { people: { id: string; name: string; subteams: string[] | null }[]; picked: string[]; onToggle: (id: string) => void }) {
+export function PeoplePicker({ people, picked, onToggle, missing }: { people: { id: string; name: string; subteams: string[] | null }[]; picked: string[]; onToggle: (id: string) => void; /** Training each person still needs for the task. A warning only. */ missing?: Record<string, string[]> }) {
   return (
     <ul className="max-h-[45vh] divide-y divide-[color:var(--p-border)] overflow-y-auto">
       {people.map((p) => {
@@ -105,7 +105,8 @@ export function PeoplePicker({ people, picked, onToggle }: { people: { id: strin
             <button type="button" aria-pressed={on} onClick={() => onToggle(p.id)} className="flex min-h-12 w-full items-center gap-3 px-1 py-1.5 text-left text-[color:var(--p-text)]">
               <Face id={p.id} size={30} />
               <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{p.name}</span>
-                {!!p.subteams?.length && <span className="block truncate text-xs text-[color:var(--p-text-muted)]">{p.subteams.join(", ")}</span>}</span>
+                {!!p.subteams?.length && <span className="block truncate text-xs text-[color:var(--p-text-muted)]">{p.subteams.join(", ")}</span>}
+                {missing?.[p.id] && <span className="block text-xs font-semibold text-[color:var(--t-soon)]">⚠ No {missing[p.id]!.join(" or ")} yet</span>}</span>
               <span className={`text-lg font-bold ${on ? "text-[#15803d]" : "text-transparent"}`} aria-hidden>✓</span>
             </button>
           </li>

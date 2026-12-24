@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CODE_FORMATS, codeFromScan, locHref, partHref, type PartRow } from "@/lib/inventory";
 import { errMsg, rpc } from "@/lib/inventory-client";
+import { taskFromScan, taskHref } from "@/lib/tasks";
 import { InvPage, useInv } from "./shell";
 import { ErrorLine, btnCta, btnGhost, card, inputCls, monoLabel, muted } from "./ui";
 
@@ -27,6 +28,8 @@ export default function Scan() {
 
   const go = async (raw: string, format: string) => {
     setErr(null); setUnknown(null);
+    const task = taskFromScan(raw);
+    if (task) { router.push(taskHref(task)); return; }
     const c = codeFromScan(raw);
     if (!c) { setErr("That code is empty or too long."); return; }
     if (c.kind === "p") { router.push(partHref(c.code)); return; }
@@ -44,7 +47,7 @@ export default function Scan() {
   const canLink = can("edit_parts");
 
   return (
-    <InvPage eyebrow="Scan" title="Scan a code" sub="Inventory labels, IPN QR codes, or the barcode / QR code already on a part's package.">
+    <InvPage eyebrow="Scan" title="Scan a code" sub="Inventory labels, IPN QR codes, the barcode / QR code already on a part's package, or a printed task card.">
       <div className="grid max-w-md gap-4">
         {!unknown && <CameraScanner key={round} onScan={go} />}
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) go(typed, "typed"); }}>

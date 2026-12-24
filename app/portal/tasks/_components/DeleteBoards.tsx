@@ -44,7 +44,7 @@ export function DeleteBoards({ b, onClose }: { b?: Board; onClose: () => void })
             ))}
           </ul>
         )}
-        <p>{b ? "Its" : "Their"} groups, tasks, comments and files go too, finished tasks included. <b>This can&apos;t be undone.</b> To put a board away and keep its tasks, archive it instead.</p>
+        <p>{b ? "Its" : "Their"} groups, tasks, comments and files go too, finished tasks included. <b>This can&apos;t be undone.</b> To put a board away and keep its tasks, archive it instead.{going.some((x) => x.links?.length) && " Groups and tasks linked from other boards stay on those boards."}</p>
         {boot.admin
           ? <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={!keep} onChange={(e) => setKeep(!e.target.checked)} /><span><b className="block">Don&apos;t keep a record</b>For test boards. Otherwise the names of the board{going.length === 1 ? "" : "s"} and tasks stay under Admin → Deleted boards.</span></label>
           : <p className="text-[color:var(--t-muted)]">A record of the board and its task names stays under Admin → Deleted boards.</p>}

@@ -2,18 +2,18 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { GridEvent } from "@/lib/calendar/types";
-import { addDays, boardHref, GROUPS, groupOf, sortCards, taskHref, todayCT, tsk, type Card } from "@/lib/tasks";
+import { addDays, boardHref, GROUPS, groupOf, sortCards, taskHref, todayCT, tsk, type Card, type FundingStep } from "@/lib/tasks";
 import { rpc, useList } from "@/lib/tasks-client";
 import { Alerts } from "./Alerts";
 import { QuickAdd } from "./AddSheet";
-import { BoardChip, blockerText, box, HelpNote, lbl, Loading, panelClick, redText } from "./bits";
+import { DueText, BoardChip, blockerText, box, HelpNote, lbl, Loading, panelClick, redText } from "./bits";
 import { DueField, PatchContext, StatusField, Tick } from "./fields";
 import { TaskCard } from "./TaskCard";
 import { usePanel } from "./panel";
 import { AddFab, ErrorBox, h1Cls, Seg, TaskPage, useTasks } from "./shell";
 import { MoreButton, useCardSheets } from "./sheets";
 
-interface MineData { cards: Card[]; review: Card[]; next: Card[]; season_done: number }
+interface MineData { cards: Card[]; review: Card[]; next: Card[]; season_done: number; /** Steps from Grants & Sponsors. Missing in a copy saved before 0073. */ funding?: FundingStep[] }
 type View = "open" | "review" | "done";
 
 export default function Mine() {
@@ -36,6 +36,8 @@ export default function Mine() {
 
   const patch = useMemo(() => (id: string, p: Partial<Card>) => set((d) => d && { ...d, cards: d.cards.map((x) => (x.id === id ? { ...x, ...p } : x)), review: d.review.map((x) => (x.id === id ? { ...x, ...p } : x)) }), [set]);
 
+  const steps = data?.funding ?? [];
+  const tickStep = (x: FundingStep) => { set((d) => d && { ...d, funding: d.funding?.filter((y) => y.id !== x.id) }); run("tsk_funding_done", { p_id: x.id }, "Step done."); };
   const rows = (list: Card[]) => (
     <>
       <ul className={`${box} hidden md:block`}>
@@ -93,7 +95,16 @@ export default function Mine() {
                 const list = open.filter((c) => groupOf(c.due, today) === g);
                 return list.length > 0 && <section key={g}><h2 className={`mb-1.5 mt-4 font-body ${lbl} ${g === "Overdue" ? "!text-[color:var(--t-late)]" : ""}`}>{g}</h2>{rows(list)}</section>;
               })}
-              {!open.length && <div className="mt-4">{none(next ? "Nothing on your list. Pick up the one that's next, or look through the boards." : "Nothing on your list right now.")}</div>}
+              {steps.length > 0 && (
+                <section aria-label="Grants and sponsors"><h2 className={`mb-1.5 mt-4 font-body ${lbl}`}>Grants &amp; Sponsors</h2>
+                  <ul className={box}>{steps.map((x) => (
+                    <li key={x.id} className="flex items-center gap-3 border-b border-[color:var(--t-row-line)] px-3.5 py-2.5 text-[13.5px] last:border-b-0">
+                      <input type="checkbox" checked={false} onChange={() => tickStep(x)} aria-label={`Done: ${x.label}`} className="size-5 shrink-0 accent-[#15803d]" />
+                      <span className="min-w-0 flex-1 break-words font-semibold">{x.label} <Link href={`/portal/sponsors/items/${x.item}`} className="text-xs font-normal">{x.title}</Link></span><DueText due={x.due} />
+                    </li>
+                  ))}</ul></section>
+              )}
+              {!open.length && !steps.length && <div className="mt-4">{none(next ? "Nothing on your list. Pick up the one that's next, or look through the boards." : "Nothing on your list right now.")}</div>}
             </>
           )}
           {data && view === "review" && (

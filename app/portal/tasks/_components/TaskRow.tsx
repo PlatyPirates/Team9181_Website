@@ -2,7 +2,7 @@
 // A task as a row: a table line where there's room, two stacked lines where there isn't.
 import Link from "next/link";
 import { createContext, useContext, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import { LINKS, NOTES, parseQuick, subState, taskHref, todayCT, tsk, type Board, type Card, type ColKind, type ColumnDef } from "@/lib/tasks";
+import { LINKS, NOTES, parseQuick, repeatText, subState, taskHref, todayCT, tsk, type Board, type Card, type ColKind, type ColumnDef } from "@/lib/tasks";
 import { readCache, writeCache } from "@/lib/tasks-client";
 import { blockerText, inputCls, panelClick, redText, short, SubBar, toast } from "./bits";
 import { ColumnsMenu, ExtraField } from "./extras";
@@ -69,6 +69,7 @@ export function TaskRow({ c, depth, selected, open, under, onToggle, onOpen, onM
         <span className={`min-w-0 flex-1 py-1 ${done ? "opacity-55" : ""}`}>
           <Link href={taskHref(c.n)} draggable={false} onClick={panelClick(onOpen)}
             className={`break-words text-[color:var(--p-text)]! no-underline after:absolute after:inset-0 after:content-[''] ${depth ? "font-medium" : "font-semibold"} ${done ? "line-through!" : ""}`}>{c.title}</Link>
+          {c.repeat && <span title={`Repeats: ${repeatText(c.repeat).toLowerCase()}`} aria-label={`Repeats ${repeatText(c.repeat).toLowerCase()}`} role="img" className="ml-1.5 text-xs text-[color:var(--t-muted)]">↻</span>}
           {total > 0 && <span className="ml-2"><SubBar done={finished} total={total} /></span>}
           {onAdd && <button type="button" onClick={onAdd} title="Add a subtask" aria-label={`Add a subtask to ${c.title}`} className="relative z-10 ml-1.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] focus-visible:opacity-100 group-hover/r:opacity-100 max-md:py-1.5 [@media(hover:hover)]:opacity-0">+ subtask</button>}
           {c.help && <span className="ml-1.5 whitespace-nowrap text-[11.5px] font-semibold text-[color:var(--t-soon)]">✋ {c.help.taker ? `${short(person(c.help.taker)?.name)} is helping` : "Needs help"}</span>}

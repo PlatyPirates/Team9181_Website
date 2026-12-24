@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
+import { remove } from "@/lib/files";
 import { taskHref } from "@/lib/tasks";
 
 // Tasks alerts. Postgres queues them (tsk_alerts) already limited to who should hear and what they
@@ -20,6 +21,13 @@ export async function runTaskAlerts(): Promise<number | "skipped"> {
   if (due === true) {
     const { error: e } = await admin.rpc("tsk_daily");
     if (e) console.error("[tasks] daily reminders failed", e.message);
+    // Deleted things can be restored for 30 days; after that they go for good, files included.
+    const { data: old, error: x } = await admin.rpc("tsk_trash_expire");
+    if (x) console.error("[tasks] emptying Deleted failed", x.message);
+    else if ((old as string[]).length) {
+      const { error: f } = await remove(admin, "tasks", old as string[]);
+      if (f) console.error("[tasks] file delete failed", f.message);
+    }
   }
   return sendTaskAlerts();
 }

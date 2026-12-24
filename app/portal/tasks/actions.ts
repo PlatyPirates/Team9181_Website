@@ -84,6 +84,20 @@ export async function deleteBoards(ids: string[], keepRecord: boolean): Promise<
   }
 }
 
+/** Erases things from a board's Deleted list before their 30 days are up. The database lets only Leads do it. */
+export async function eraseTrash(ids: string[]): Promise<ActionState> {
+  try {
+    if (!ids.length || ids.length > 1000 || !ids.every((id) => UUID.test(id))) return { error: "Unknown item." };
+    await requireMember("/portal/tasks");
+    const { data, error } = await (await createClient()).rpc("tsk_trash_erase", { p_ids: ids });
+    if (error) return { error: error.message };
+    await dropFiles((data as string[] | null) ?? []);
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
 export async function deleteTask(id: string): Promise<ActionState> {
   try {
     if (!UUID.test(id)) return { error: "Unknown task." };
