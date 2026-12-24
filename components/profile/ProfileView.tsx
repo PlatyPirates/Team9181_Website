@@ -23,6 +23,7 @@ import SignInEmailCard from "./SignInEmailCard";
 import UsernameCard from "./UsernameCard";
 import StudentsCard from "./StudentsCard";
 import { card, chip, muted } from "./styles";
+import TasksCard from "./TasksCard";
 import TrainingCard from "@/components/training/TrainingCard";
 
 interface Props {
@@ -323,6 +324,7 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
           {role !== "parent" && !p.isParentAccount && !guiding ? (
             <div className={`[&>*]:h-full ${dim(true)}`}><TrainingCard subjectId={subject.id} isSelf={viewer.isSelf} /></div>
           ) : null}
+          {viewer.isSelf && !guiding ? <TasksCard /> : null}
 
           {viewer.isLead && !viewer.isSelf ? <LeadGrantsNote me={me} subjectRole={role} /> : null}
         </div>

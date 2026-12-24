@@ -14,6 +14,7 @@ import {
 } from "../_components/ui";
 import { indentLabel } from "@/lib/finance";
 import { cycleLabel, remindLabel } from "@/lib/subscriptions";
+import { taskHref, tsk } from "@/lib/tasks";
 import { countedTotal, sumReceipts } from "@/lib/receipts";
 
 export const metadata: Metadata = { title: "Purchase · Purchases" };
@@ -28,7 +29,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const r = await loadRequest(sb, id);
   if (!r) notFound();
 
-  const [lines, orders, files, waiting, rules, { data: canApprove }, { data: approvals }, { data: activity }, { data: payout }, info, { data: finDetail }] = await Promise.all([
+  const [lines, orders, files, waiting, rules, { data: canApprove }, { data: approvals }, { data: activity }, { data: payout }, info, { data: finDetail }, { data: held }] = await Promise.all([
     loadLines(sb, [id]),
     loadOrders(sb, [r.order_id]),
     loadFiles(sb, { requestId: id, orderId: r.order_id }),
@@ -40,7 +41,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
     sb.from("pur_payouts").select("*").eq("request_id", id).maybeSingle(),
     budgetInfo(sb, r.category_id, r.season ?? ctx.currentSeason, r.fund_id),
     sb.rpc("fin_can", { want: "view_detail" }),
+    sb.rpc("tsk_waiting_on", { p_purchase: id }),
   ]);
+  const waitingTasks = (held ?? []) as { n: number; title: string; board: string }[];
   const order = r.order_id ? orders.get(r.order_id) ?? null : null;
   const lineIds = lines.map((l) => l.id);
   // Price history while the price still matters (before it's ordered).
@@ -114,6 +117,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
 
       {receiptUpload === "failed" && !hasReceipt && (
         <p className={`${errorBox} mt-4`} role="alert">Your request was saved, but the receipt didn&apos;t upload. Add it again under Files.</p>
+      )}
+
+      {waitingTasks.length > 0 && (
+        <p className={`${panel} mt-4 text-sm`}><b>Waiting on this order:</b> {waitingTasks.map((t, i) => <span key={t.n}>{i > 0 && ", "}<Link href={taskHref(t.n)} className={linkCls}>{tsk(t.n)} {t.title}</Link> ({t.board})</span>)}</p>
       )}
 
       {mine && (

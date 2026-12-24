@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
+import TasksToday from "@/components/TasksToday";
 import Avatar from "@/components/profile/Avatar";
 import { clock, duration, stopwatch, subteamColor, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import { NeedsNoteList, NoteForm, type NeedsNote, type PhotoMode } from "./track";
@@ -110,6 +111,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [online, setOnline] = useState(false);
   const [writeUp, setWriteUp] = useState<NeedsNote | null>(null);
+  const [justIn, setJustIn] = useState(false);
   const windowOpen = useWindowOpen(meeting);
   const blocked = me.isStudent && kioskOnly && windowOpen && !onlineToday && !online;
 
@@ -120,6 +122,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
     setBusy(false);
     if (error) { setMsg({ text: error.message, bad: true }); return; }
     const r = data as { kind?: "meeting" | "tracked"; session?: { id: string; started_at: string; ended_at: string | null; online: boolean }; closed_tracked?: { id: string; started_at: string; ended_at: string } | null; dropped?: boolean; minutes?: number; meeting?: string | null };
+    setJustIn(action === "in");
     if (action === "in") {
       setOptimistic(r.session ? { id: r.session.id, started_at: r.session.started_at, online: r.session.online, kind: r.kind ?? "meeting" } : null);
       setMsg({ text: r.kind === "tracked" ? "Tracking your hours. Press Stop tracking when you're done." : `Welcome aboard${r.meeting ? `, you're checked in to ${r.meeting}` : ""}!` });
@@ -205,6 +208,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
           ))}
         </div>
         {msg && <p role="status" className={`w-full text-sm ${msg.bad ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{msg.text}</p>}
+        {justIn && current && <TasksToday />}
         {writeUp && (
           <div className="w-full border-t border-[color:var(--p-border)] pt-4">
             <NoteForm uid={me.id} session={writeUp} photoMode={photoMode} autoFocus fmt={fmt} />

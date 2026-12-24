@@ -4,6 +4,8 @@ Dec 17, 2026 · @SirFelix
 
 > Source of truth: the Claude Doc at https://claude.ai/artifact/Q6Wnz3keFifrcpCKx2zrMs (exported 2026-12-17). Mockup sources in project files tasks/mockups/.
 
+**Built Dec 24, 2026.** v1 is written as described here, on migration `0066_tasks.sql`. Since the first draft: statuses can be edited, a Need help button was added, and Timeline moved into v1.
+
 ## Summary and goals
 
 Tasks replaces the “Coming soon” placeholder at /portal/tasks (tag TSK) with one place to see who is doing what for the robot and the team, what is due, and what is blocked. It is built for a shop: a student checking in at a meeting should see their own next task in one tap, and a sub-team lead should see their whole board on a laptop or the shop TV.
@@ -40,9 +42,21 @@ Team Captains get mentor-level task rights here, matching the Team Events decisi
 
 **Board.** A named set of tasks with an owner sub-team (optional), a season, and a color. Two kinds share one table: a sub-team board (one per sub-team, made automatically each season) and a project board (“Intake v2”, “Kickoff prep”, “Chairman’s award”) that can pull in people from any sub-team. Boards archive at season end and stay searchable.
 
-**Task.** Title, description (the Training rich-text editor, minus quizzes), board, status, priority, assignees (one or more members), an optional lead assignee, start and due dates, a size estimate (S / M / L / XL, not hours), labels, a checklist, attachments, and comments. A task can have sub-tasks one level deep; a parent shows “3 of 5 done”.
+**Task.** Title, description (the Training rich-text editor, minus quizzes), board, status, priority, assignees (one or more members), an optional lead assignee, start and due dates, a size estimate (S / M / L / XL, not hours), labels, a checklist, attachments, and comments. A task can have subtasks up to two levels deep; a parent shows “3/5”.
 
-**Status.** Every board uses the same six statuses so the home tile and reports read the same everywhere. Boards can rename the columns but not add new statuses.
+**Group.** A section of a board for one module or team (Mechanical: Intake, Drivetrain, Climber). It holds tasks and their subtasks. Its progress is finished tasks and subtasks out of all of them, not counting unaccepted ideas. Its status is worked out from its tasks, first match wins: Done (nothing open), Behind (something is late), On hold (everything left is blocked), Ready for review (everything left is waiting for a check), In progress, Not started. The people who run the board add, reorder and delete groups; deleting one keeps its tasks.
+
+**Subtask.** A normal task with its own status, people and dates, in its parent’s group. People on a task run its subtasks: they can add, assign, change and finish them. Subtasks close without a check; the main task still gets one, and can’t close while a subtask is open.
+
+**Finished tasks.** A ticked task stays where it is, greyed out, for the rest of the day. After that it’s in its group’s Completed dropdown. Finished subtasks stay under their parent. Unticking puts a task back exactly how it was: status, place, blockers and a call for help.
+
+**Columns.** The list shows status, assignee, due, priority, size, Notes and Links on every board. People who run a board can add up to 15 more of their own: text, number, date, checkbox, a choice from a list, or links. Anyone working on a task can fill them in. Each person can drag columns into their own order and hide ones they don’t use; that’s remembered on their device.
+
+**Deleting.** Every delete button in Tasks has to be held down until it fills. The team admin sets how long (half a second to 10, 2 to start) under Admin → Settings. Leads can delete boards for good, one or several at once. A record of the board and its task names stays under Admin → Deleted boards until the team admin erases it; the team admin can also delete a board without leaving a record. A deleted sub-team board doesn’t come back that season.
+
+**Who can delete tasks.** Everyone who runs the board can delete any task on it: Leads, mentors, Team Captains, its Sub-Team Leads and people picked for that board. People picked for a group run every task in that group, deleting included. A “Delete tasks” permission lets someone delete any task they can see. Everyone else can delete the tasks they made, unless someone else added subtasks to them.
+
+**Status.** Every board uses the same statuses, starting with the six below. Leads can add, rename, recolor, reorder and delete them under Admin → Statuses, up to 12. Each status has a meaning (suggested, ready, being worked on, blocked, waiting for a check, finished) that drives reminders and permissions. Deleting one asks where its tasks should go, and there is always at least one Ready and one Finished status.
 
 | Status | Meaning | Who moves it here |
 | --- | --- | --- |
@@ -54,6 +68,8 @@ Team Captains get mentor-level task rights here, matching the Team Events decisi
 | Done | Closed | Manager (or assignee when the board has no review step) |
 
 **Blockers.** A Blocked task names what it waits on: another task (“needs the CAD from #142”), a Purchases request (unblocks itself when the order is marked received), or free text. Tasks blocked by another task show a chain icon, and finishing the blocker sends the waiting assignee a nudge.
+
+**Need help.** A button for when someone is stuck and needs a person, separate from Blocked. The task keeps its status, gets a “Needs help” tag and goes to the top of its column. The Sub-Team Leads and mentors for that board get an alert, and one of them taps “I’m on it”. The Blocked tab lists who is waiting, longest first.
 
 **Numbers.** Tasks get a short team-wide number, shown as TSK-142, so people can say it out loud in the shop and link it from Purchases, Inventory, or a GitHub commit message.
 
@@ -67,7 +83,7 @@ Tasks is phone-first, built like Inventory: most students will use it on a phone
 | --- | --- | --- |
 | My tasks | /portal/tasks | Your open tasks grouped Overdue, Today, This week, Later, plus “Up next” (top Ready task on your sub-team boards you could pick up) |
 | Boards | /portal/tasks/boards | Board cards with open, blocked, and overdue counts; filter by sub-team and season |
-| Board | /portal/tasks/b/\[slug\] | Kanban columns by status, drag to move; switch to List (sortable table) or Timeline (start to due bars by week) |
+| Board | /portal/tasks/b/\[slug\] | List: a section per group, drag tasks between groups or onto a task to make a subtask. Switch to Board (Kanban columns by status) or Timeline (start to due bars by week) |
 | Task | /portal/tasks/t/\[number\] | Full task: description, checklist, sub-tasks, blockers, attachments, comments, activity history |
 | Blocked | /portal/tasks/blocked | Every blocked task across boards with its reason and age, for the weekly leads meeting |
 | Admin | /portal/tasks/admin | Role defaults, overrides, settings, season templates (Leads only) |
@@ -159,7 +175,7 @@ Due and overdue alerts run in the existing background schedule (the Lead-control
 
 ## Data model and migration
 
-One migration, `0051_tasks.sql` (after 0050\_team\_events), with the `tsk_` prefix. RLS on every table; checks go through `tsk_can(perm)` and `tsk_can_board(board_id, perm)` SQL helpers like `evt_` and `trn_` use.
+As first planned (the built version is in the migration file): one migration, `0066_tasks.sql` (after 0050\_team\_events), with the `tsk_` prefix. RLS on every table; checks go through `tsk_can(perm)` and `tsk_can_board(board_id, perm)` SQL helpers like `evt_` and `trn_` use.
 
 | Table | Key columns |
 | --- | --- |
@@ -183,13 +199,17 @@ RPCs: `tsk_move(task, status, position)` (checks perms, writes activity, clears 
 
 | Phase | Contents |
 | --- | --- |
-| v1 | Boards (sub-team and project), tasks with all six statuses, assignees, due dates, priority, size, labels, checklist, comments, attachments, blockers (task, purchase, text), My tasks, Board (Kanban + List), Task panel, Blocked tab, quick add, permissions + Admin, alerts, home tile badge, Calendar due dates, Attendance check-in “Your tasks today”, Profile count |
-| v1.1 | Sub-tasks, templates (task and season), Timeline view, Shop TV view, Inventory part links, Training prerequisites, Team Events checklists |
+| v1 | Boards (sub-team and project), tasks with all six statuses, assignees, due dates, priority, size, labels, checklist, comments, attachments, blockers (task, purchase, text), My tasks, Board (Kanban, List and Timeline), editable statuses, Need help, Task panel, Blocked tab, quick add, permissions + Admin, alerts, home tile badge, Calendar due dates, Attendance check-in “Your tasks today”, Profile count |
+| v1, second part (`0067_tasks_groups.sql`) | Groups with progress and status, subtasks two levels deep, Completed dropdown, changing status, assignee, due, priority and size in place |
+| v1, third part (`0068_tasks_columns.sql`) | Notes, Links and added columns, drag to reorder columns, progress and status on tasks with subtasks, unticking restores the old status |
+| v1, fourth part (`0069_tasks_delete_boards.sql`) | Deleting boards for good, Deleted boards page, hold-to-delete buttons |
+| v1, fifth part (`0070_tasks_delete_rules.sql`) | Who can delete tasks, people who run one group, Delete tasks permission |
+| v1.1 | Templates (task and season), Shop TV view, Grants & Sponsors steps in My tasks, Inventory part links, Training prerequisites, Team Events checklists |
 | Later | GitHub commit links, recurring tasks, per-board burndown chart, CSV export, end-of-season report of who finished what |
 
-## Open questions
+## Decisions
 
-Each has a default the build will use unless you say otherwise.
+v1 was built on the defaults below. Also: students can’t approve their own finished tasks on boards that check work, even if they run the board.
 
 1. Can students self-assign from Ready, or must a lead assign? Default: students can self-assign.
 2. Should “Review before done” be on by default for new boards? Default: on for sub-team boards, off for project boards.
