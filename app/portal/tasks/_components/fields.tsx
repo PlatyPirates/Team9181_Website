@@ -3,7 +3,7 @@
 // People who can't change one just see it.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { addDays, canMove, nextDow, PRIORITIES, SIZE_HINTS, SIZES, tickTo, todayCT, tsk, type Card, type GroupState, type Status } from "@/lib/tasks";
+import { addDays, canMove, nextDow, PRIORITIES, SIZE_HINTS, SIZES, tickTo, todayCT, tsk, waitText, type Card, type GroupState, type Status } from "@/lib/tasks";
 import { DueText, Faces, inputCls, PeoplePicker, PriorityChip, Sheet, SizeChip, StatusChip, tint, toast } from "./bits";
 import { rpc } from "@/lib/tasks-client";
 import { BlockSheet } from "./sheets";
@@ -69,7 +69,7 @@ export function Pop({ label, title, trigger, children, className = "", width = 2
     // Clicks and touches in the menu would otherwise reach the card or row it belongs to.
     <span className="relative z-10 inline-flex min-w-0 max-w-full" onClick={stop} onTouchStart={stop} onTouchEnd={stop}>
       <button ref={btn} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={!!at} aria-label={label} title={label}
-        className={`inline-flex min-h-6 items-center rounded-md hover:ring-2 hover:ring-[color:var(--t-band-line)] focus-visible:ring-2 focus-visible:ring-[color:var(--p-accent)] max-md:min-h-8 ${className}`}>{trigger}</button>
+        className={`inline-flex min-h-6 items-center rounded-md hover:ring-2 hover:ring-[color:var(--t-band-line)] focus-visible:ring-2 focus-visible:ring-[color:var(--p-accent)] max-md:min-h-[var(--hit,2rem)] ${className}`}>{trigger}</button>
       {at === "sheet" && createPortal(<Sheet title={title} onClose={close}>{children(close)}</Sheet>, root())}
       {at && at !== "sheet" && createPortal(
         <div ref={menu} role="dialog" aria-label={title} style={{ left: at.left, top: at.top, bottom: at.bottom, width, maxHeight: Math.min(at.max, 420) }}
@@ -127,12 +127,13 @@ export function StatusField({ c, auto }: { c: Card; auto?: GroupState | null }) 
   const { b, live } = useMay(c);
   const s = status(c.status);
   const to = live ? boot.statuses.filter((x) => canMove(boot, b!, c, x)) : [];
-  const chip = auto ? <span className="tsk-tint inline-flex shrink-0 items-center whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[11px] font-bold" style={tint(auto.color)}>{auto.label}</span> : <StatusChip s={s} />;
+  const waiting = waitText(c);
+  const chip = auto ? <span className="tsk-tint inline-flex shrink-0 items-center whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[length:var(--td,11px)] font-bold" style={tint(auto.color)}>{auto.label}</span> : <StatusChip s={s} />;
   if (to.length < 2) return auto ? <span title={auto.why}>{chip}</span> : chip;
   return (
     <>
       <Pop label={auto ? `Status: ${auto.label}. ${auto.why}. Change` : `Status: ${s?.name}. Change`} title="Status" trigger={chip}>
-        {(close) => <>{auto && <p className="px-2.5 pb-1.5 pt-1 text-[11.5px] text-[color:var(--t-muted)]"><b>{auto.label}</b> comes from its subtasks and dates. Its own status:</p>}{to.map((x) => (
+        {(close) => <>{auto && <p className="px-2.5 pb-1.5 pt-1 text-[11.5px] text-[color:var(--t-muted)]"><b>{auto.label}</b> comes from its subtasks and dates. Its own status:</p>}{waiting && !c.closed_at && <p className="px-2.5 pb-1.5 pt-1 text-[11.5px] text-[color:var(--t-muted)]">⏳ {waiting}.</p>}{to.map((x) => (
           <Choice key={x.id} on={x.id === c.status} onClick={() => {
             close();
             if (x.id === c.status) return;
@@ -147,7 +148,7 @@ export function StatusField({ c, auto }: { c: Card; auto?: GroupState | null }) 
   );
 }
 
-export function WhoField({ c, size = 22 }: { c: Card; size?: number }) {
+export function WhoField({ c, size = 22 }: { c: Card; size?: number | string }) {
   const { boot, uid, can, status, run } = useTasks();
   const patch = useContext(PatchContext);
   const { b, live, runs } = useMay(c);
@@ -193,7 +194,7 @@ export function DueField({ c, blank }: { c: Card; blank?: boolean }) {
   const today = todayCT();
   const pick: [string, string][] = [["Today", today], ["Tomorrow", addDays(today, 1)], ["Saturday", nextDow(addDays(today, 2), 6)], ["In a week", addDays(today, 7)]];
   return (
-    <Pop label={c.due ? `Due ${c.due}. Change` : "Set a due date"} title="Due date" trigger={c.due ? text : <span className={`whitespace-nowrap text-[11px] ${none}`}>+ date</span>}>
+    <Pop label={c.due ? `Due ${c.due}. Change` : "Set a due date"} title="Due date" trigger={c.due ? text : <span className={`whitespace-nowrap text-[length:var(--td,11px)] ${none}`}>+ date</span>}>
       {(close) => (
         <>
           <input type="date" defaultValue={c.due ?? ""} aria-label="Due date" className={`${inputCls} mb-1 md:!py-1.5 md:text-[13px]`}
@@ -255,7 +256,7 @@ export function Tick({ c }: { c: Card }) {
     } else move(c, to, to.kind === "done" ? `${tsk(c.n)} is done.` : `Sent ${tsk(c.n)} for a check.`);
   };
   return (
-    <button type="button" role="checkbox" aria-checked={sent ? "mixed" : !!c.closed_at} disabled={!to} onClick={go} title={to ? label : undefined} aria-label={`${label}: ${c.title}`}
+    <button type="button" role="checkbox" aria-checked={sent ? "mixed" : !!c.closed_at} disabled={!to} onClick={go} title={to ? label : c.closed_at ? undefined : waitText(c) ?? undefined} aria-label={`${label}: ${c.title}`}
       className="group/t relative z-10 -m-2 grid size-9 shrink-0 place-items-center md:-m-1.5 md:size-7">
       <span className={`grid size-5 place-items-center rounded border-2 text-[11px] font-bold leading-none text-white md:size-4 ${c.closed_at ? "border-[#15803d] bg-[#15803d]" : sent ? "border-[#b45309] bg-[#b45309]" : "border-[#b8a378] group-enabled/t:group-hover/t:bg-[color:var(--p-hint-bg)]"}`} aria-hidden>{c.closed_at ? "✓" : sent ? "–" : ""}</span>
     </button>

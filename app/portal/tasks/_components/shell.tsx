@@ -5,8 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Board, Boot, Person, Status, TskPerm } from "@/lib/tasks";
-import { change, errMsg, rpc, useList, useTaskPing } from "@/lib/tasks-client";
+import { change, errMsg, readCache, rpc, useList, useTaskPing, writeCache } from "@/lib/tasks-client";
 import { Loading, Toaster, toast } from "@/app/portal/inventory/_components/ui";
+import { LinkProvider } from "./Deps";
+import { useTucked } from "@/components/useTucked";
 import { AddSheet, type AddDefaults } from "./AddSheet";
 
 interface Tasks {
@@ -22,7 +24,32 @@ interface Tasks {
   /** Run a change; shows the reason if it's refused. Returns undefined when it failed. */
   run: <T = unknown>(fn: string, args: Record<string, unknown>, ok?: string) => Promise<T | undefined>;
   add: (d?: AddDefaults) => void;
+  /** How big tasks are written on a phone. */
+  text: TextSize; setText: (t: TextSize) => void;
+  /** What tasks leave out on a phone. */
+  off: Stat[]; setOff: (s: Stat[]) => void;
+  /** Opens or closes the subtasks of every task on these boards. `folds` goes up each time, so lists on screen follow. */
+  foldAll: (boards: string[], open: boolean) => void; folds: number;
 }
+
+export type TextSize = "xxs" | "xs" | "s" | "m" | "l";
+/** Phones only. Title, details, faces, tap height, space around a row, around its name and between details, inside a card.
+ *  The small sizes also keep a task's name on one line. */
+export const TEXT: Record<TextSize, { name: string; px: number; css: string }> = {
+  xxs: { name: "Extra extra small", px: 10.5, css: "max-md:[--tt:10.5px] max-md:[--td:8.5px] max-md:[--face:15px] max-md:[--hit:20px] max-md:[--rp:1px] max-md:[--tp:0px] max-md:[--dg:6px] max-md:[--cp:4px]" },
+  xs: { name: "Extra small", px: 11.5, css: "max-md:[--tt:11.5px] max-md:[--td:9.5px] max-md:[--face:17px] max-md:[--hit:24px] max-md:[--rp:2px] max-md:[--tp:1px] max-md:[--dg:7px] max-md:[--cp:5px]" },
+  s: { name: "Small", px: 12.5, css: "max-md:[--tt:12.5px] max-md:[--td:10px] max-md:[--face:19px] max-md:[--hit:24px] max-md:[--rp:4px] max-md:[--tp:2px] max-md:[--dg:8px] max-md:[--cp:7px]" },
+  m: { name: "Medium", px: 13.5, css: "max-md:[--tt:13.5px] max-md:[--td:11px]" },
+  l: { name: "Large", px: 16, css: "max-md:[--tt:16px] max-md:[--td:13px] max-md:[--face:28px]" },
+};
+
+/** Which tasks on a board show their subtasks: all or none of them, except `not`. */
+export interface Subs { all: boolean; not: string[] }
+
+export type Stat = "status" | "due" | "who" | "progress" | "rest";
+export const STATS: { key: Stat; label: string }[] = [
+  { key: "status", label: "Status" }, { key: "due", label: "Due date" }, { key: "who", label: "Assignees" }, { key: "progress", label: "Progress" }, { key: "rest", label: "Priority, task size and the rest" },
+];
 
 const Ctx = createContext<Tasks | null>(null);
 export const useTasks = () => {
@@ -39,6 +66,9 @@ export function TasksProvider({ uid, children }: { uid: string; children: ReactN
   useTaskPing(refresh);
   const { data: boot, error, fresh } = useList<Boot | null>(uid, "boot", loadBoot, version);
   const [adding, setAdding] = useState<AddDefaults | null>(null);
+  const [text, putText] = useState<TextSize>(() => readCache<TextSize>(uid, "text") ?? "s");
+  const [folds, setFolds] = useState(0);
+  const [off, putOff] = useState<Stat[]>(() => readCache<Stat[]>(uid, "stats-off") ?? []);
 
   const run = useCallback(async <T,>(fn: string, args: Record<string, unknown>, ok?: string) => {
     try {
@@ -63,8 +93,18 @@ export function TasksProvider({ uid, children }: { uid: string; children: ReactN
       uid, boot, version, refresh, run,
       can: (p) => perms.has(p), board: (id) => boards.get(id), status: (id) => statuses.get(id), person: (id) => (id ? people.get(id) : undefined),
       add: (d) => setAdding(d ?? {}),
+      text, setText: (t) => { putText(t); writeCache(uid, "text", t); },
+      off, setOff: (s) => { putOff(s); writeCache(uid, "stats-off", s); },
+      folds, foldAll: (ids, open) => {
+        for (const id of ids) {
+          writeCache(uid, `subs:${id}`, { all: open, not: [] } satisfies Subs);
+          // A closed group would still hide its tasks.
+          if (open) writeCache(uid, `shut:${id}`, []);
+        }
+        setFolds((n) => n + 1);
+      },
     };
-  }, [uid, boot, version, refresh, run]);
+  }, [uid, boot, version, refresh, run, text, off, folds]);
 
   if (!value) {
     return (
@@ -78,9 +118,11 @@ export function TasksProvider({ uid, children }: { uid: string; children: ReactN
   }
   return (
     <Ctx.Provider value={value}>
-      <div className="pb-24 md:pb-0">{children}</div>
-      <BottomNav />
-      {adding && <AddSheet defaults={adding} onClose={() => setAdding(null)} />}
+      <LinkProvider>
+        <div data-fit={text !== "m" && text !== "l" ? "one" : undefined} data-off={off.join(" ")} data-bare={off.length === STATS.length || undefined} className={`group/tx pb-24 max-md:[--ind:16px] md:pb-0 ${TEXT[text].css}`}>{children}</div>
+        <BottomNav />
+        {adding && <AddSheet defaults={adding} onClose={() => setAdding(null)} />}
+      </LinkProvider>
       <Toaster />
     </Ctx.Provider>
   );
@@ -199,18 +241,7 @@ function AdminSlot({ items, on }: { items: typeof ADMIN; on: boolean }) {
 /** Phone "+" button. Tucks into the right edge while scrolling down, like Inventory's. */
 export function AddFab({ defaults }: { defaults?: AddDefaults }) {
   const { add } = useTasks();
-  const [tucked, setTucked] = useState(false);
-  useEffect(() => {
-    let last = window.scrollY;
-    const onScroll = () => {
-      const y = window.scrollY;
-      if (Math.abs(y - last) < 8) return;
-      setTucked(y > last && y > 80);
-      last = y;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  const [tucked, setTucked] = useTucked();
   return (
     <>
       <div aria-hidden className="h-20 md:hidden" />

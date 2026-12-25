@@ -20,16 +20,17 @@ export const tint = (c: string) => ({ "--c": c }) as CSSProperties;
 /** "Leo T." */
 export const short = (name: string | undefined) => { const w = (name ?? "Someone").trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1]![0]}.` : w[0]!; };
 
-export function Face({ id, size = 24 }: { id: string; size?: number }) {
+export function Face({ id, size = 24 }: { id: string; size?: number | string }) {
   const { person } = useTasks();
   const name = person(id)?.name ?? "Former member";
+  const s = typeof size === "number" ? `${size}px` : size;
   return (
     <span title={name} aria-label={name} role="img" className="inline-grid shrink-0 place-items-center rounded-full border-2 border-[color:var(--p-surface)] font-bold text-white"
-      style={{ width: size, height: size, background: avatarColor(id), fontSize: size * 0.38 }}>{initials(name)}</span>
+      style={{ width: s, height: s, background: avatarColor(id), fontSize: `max(7px, calc(${s} * 0.38))` }}>{initials(name)}</span>
   );
 }
 
-export function Faces({ ids, size = 22 }: { ids: string[]; size?: number }) {
+export function Faces({ ids, size = 22 }: { ids: string[]; size?: number | string }) {
   if (!ids.length) return null;
   return (
     <span className="inline-flex items-center">
@@ -41,7 +42,7 @@ export function Faces({ ids, size = 22 }: { ids: string[]; size?: number }) {
 
 export function StatusChip({ s }: { s: Status | undefined }) {
   if (!s) return null;
-  return <span className="tsk-tint inline-flex shrink-0 items-center whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[11px] font-bold" style={tint(s.color)}>{s.name}</span>;
+  return <span className="tsk-tint inline-flex shrink-0 items-center whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[length:var(--td,11px)] font-bold" style={tint(s.color)}>{s.name}</span>;
 }
 
 export function BoardChip({ b, colored }: { b: Board | undefined; colored?: boolean }) {
@@ -51,27 +52,27 @@ export function BoardChip({ b, colored }: { b: Board | undefined; colored?: bool
 }
 
 export const LabelChip = ({ l }: { l: { name: string; color: string } }) => <span className="tsk-tint rounded-[10px] px-2 py-0.5 text-[11px] font-semibold" style={tint(l.color)}>{l.name}</span>;
-export const SizeChip = ({ s }: { s: string | null }) => (s ? <span title={SIZE_HINTS[s as "S"]} className="rounded-[5px] border border-[color:var(--t-band-line)] px-1 font-mono text-[10px] text-[color:var(--p-accent)]">{s}</span> : null);
+export const SizeChip = ({ s }: { s: string | null }) => (s ? <span title={SIZE_HINTS[s as "S"]} className="rounded-[5px] border border-[color:var(--t-band-line)] px-1 font-mono text-[length:min(10px,var(--td,10px))] text-[color:var(--p-accent)]">{s}</span> : null);
 
 export function PriorityChip({ p }: { p: Card["priority"] }) {
   const x = PRIORITIES.find((q) => q.key === p);
-  return x?.cls ? <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-bold ${x.cls}`}>{x.label}</span> : null;
+  return x?.cls ? <span className={`shrink-0 rounded-md px-1.5 py-px text-[length:min(10px,var(--td,10px))] font-bold ${x.cls}`}>{x.label}</span> : null;
 }
 
 export function DueText({ due, done }: { due: string | null; done?: boolean }) {
   if (!due) return null;
   const d = dueLabel(due, todayCT());
-  return <span className={`whitespace-nowrap text-[11px] font-semibold ${done ? "text-[color:var(--t-muted)]" : d.tone === "late" ? redText : d.tone === "soon" ? "text-[color:var(--t-soon)]" : ""}`}>{done ? new Date(`${due}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : d.text}</span>;
+  return <span className={`whitespace-nowrap text-[length:var(--td,11px)] font-semibold ${done ? "text-[color:var(--t-muted)]" : d.tone === "late" ? redText : d.tone === "soon" ? "text-[color:var(--t-soon)]" : ""}`}>{done ? new Date(`${due}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : d.text}</span>;
 }
 
 /** A thin bar with its percentage, for a task's subtasks. */
-export function SubBar({ done, total }: { done: number; total: number }) {
+export function SubBar({ done, total, tight }: { done: number; total: number; tight?: boolean }) {
   const pct = total ? Math.floor((done / total) * 100) : 0;
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle" title={`${done} of ${total} subtask${total === 1 ? "" : "s"} done`}>
-      <span role="progressbar" aria-label="Subtasks done" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-1.5 w-14 overflow-hidden rounded-full bg-[color:var(--t-col)] [[data-portal-theme=heritage]_&]:bg-[#d8c69c]">
+    <span className={`inline-flex items-center whitespace-nowrap align-middle ${tight ? "gap-1" : "gap-1.5"}`} title={`${done} of ${total} subtask${total === 1 ? "" : "s"} done`}>
+      <span role="progressbar" aria-label="Subtasks done" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className={`h-1.5 overflow-hidden rounded-full bg-[color:var(--t-col)] [[data-portal-theme=heritage]_&]:bg-[#d8c69c] ${tight ? "w-6" : "w-14"}`}>
         <span className="block h-full rounded-full bg-[#15803d] transition-[width] motion-reduce:transition-none" style={{ width: `${pct}%` }} /></span>
-      <span className="font-mono text-[11px] font-semibold text-[color:var(--t-muted)]">{pct}%</span>
+      <span className="font-mono text-[length:var(--td,11px)] font-semibold text-[color:var(--t-muted)]">{pct}%</span>
     </span>
   );
 }

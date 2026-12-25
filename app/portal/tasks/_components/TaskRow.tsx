@@ -2,9 +2,10 @@
 // A task as a row: a table line where there's room, two stacked lines where there isn't.
 import Link from "next/link";
 import { createContext, useContext, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import { LINKS, NOTES, parseQuick, repeatText, subState, taskHref, todayCT, tsk, type Board, type Card, type ColKind, type ColumnDef } from "@/lib/tasks";
+import { LINKS, NOTES, parseQuick, repeatText, subState, taskHref, todayCT, tsk, waitsFor, type Board, type Card, type ColKind, type ColumnDef } from "@/lib/tasks";
 import { readCache, writeCache } from "@/lib/tasks-client";
 import { blockerText, inputCls, panelClick, redText, short, SubBar, toast } from "./bits";
+import { LinkButton } from "./Deps";
 import { ColumnsMenu, ExtraField } from "./extras";
 import { DueField, PriorityField, SizeField, StatusField, Tick, WhoField } from "./fields";
 import { useTasks } from "./shell";
@@ -45,42 +46,52 @@ export function TaskRow({ c, depth, selected, open, under, onToggle, onOpen, onM
   /** Every subtask below it, when the page has them. */
   under?: Card[]; c: Card; depth: number; selected?: boolean; open?: boolean; onToggle?: () => void; onOpen: () => void; onMore?: () => void; onAdd?: () => void;
 }) {
-  const { boot, status, person } = useTasks();
+  const { uid, boot, status, person, board } = useTasks();
+  const b = board(c.board);
+  const links = !!b && !b.archived && !c.closed_at && (b.manages || c.runs || c.who.includes(uid) || c.created_by === uid);
   const { cols } = useCols();
   const done = !!c.closed_at;
   const total = under?.length ?? c.subs, finished = under ? under.filter((x) => x.closed_at).length : c.subs_done;
   const cell = "flex items-center";
   const cells: Record<string, ReactNode> = {
-    status: <span key="status" className={cell}><StatusField c={c} auto={under && subState(c, under, boot.statuses, todayCT())} /></span>,
-    who: <span key="who" className={`${cell} @max-2xl:order-last`}><WhoField c={c} size={24} /></span>,
-    due: <span key="due" className={cell}><DueField c={c} blank /></span>,
-    priority: <span key="priority" className={`${cell} text-[12.5px] ${c.priority === "normal" ? "@max-2xl:hidden" : ""}`}><PriorityField c={c} blank /></span>,
-    size: <span key="size" className={`${cell} text-[12.5px] ${c.size ? "" : "@max-2xl:hidden"}`}><SizeField c={c} blank /></span>,
+    status: <span key="status" className={`${cell} max-md:group-data-[off~=status]/tx:hidden`}><StatusField c={c} auto={under && subState(c, under, boot.statuses, todayCT())} /></span>,
+    who: <span key="who" className={`${cell} @max-2xl:order-last max-md:group-data-[off~=who]/tx:hidden`}><WhoField c={c} size="var(--face,24px)" /></span>,
+    due: <span key="due" className={`${cell} max-md:group-data-[off~=due]/tx:hidden`}><DueField c={c} blank /></span>,
+    priority: <span key="priority" className={`${cell} text-[length:var(--td,12.5px)] ${c.priority === "normal" ? "@max-2xl:hidden" : "max-md:group-data-[off~=rest]/tx:hidden"}`}><PriorityField c={c} blank /></span>,
+    size: <span key="size" className={`${cell} text-[length:var(--td,12.5px)] ${c.size ? "max-md:group-data-[off~=rest]/tx:hidden" : "@max-2xl:hidden"}`}><SizeField c={c} blank /></span>,
   };
   return (
-    <div className={`group/r relative border-b border-[color:var(--t-row-line)] py-2 pr-2 text-[13.5px] @2xl:py-1 ${GRID} ${selected ? "bg-[color:var(--p-hint-bg)]" : ""}`} style={{ paddingLeft: 10 + depth * 24 }}>
+    <div data-task={c.id} data-n={c.n} data-title={c.title} className={`group/r relative border-b border-[color:var(--t-row-line)] py-[var(--rp,0.5rem)] pr-2 text-[length:var(--tt,13.5px)] @2xl:py-1 ${GRID} ${selected ? "bg-[color:var(--p-hint-bg)]" : ""}`} style={{ paddingLeft: `calc(10px + ${depth} * var(--ind, 24px))` }}>
       {/* A click anywhere on the row opens it. The name is the link for the keyboard and screen readers. */}
       <Link href={taskHref(c.n)} aria-hidden tabIndex={-1} draggable={false} onClick={panelClick(onOpen)} className="absolute inset-0" />
-      <div className={`flex min-w-0 items-center gap-2 ${selected ? "" : STAY}`} style={{ left: 10 + depth * 24 }}>
+      <div className={`flex min-w-0 items-center gap-2 max-md:gap-1.5 ${selected ? "" : STAY}`} style={{ left: `calc(10px + ${depth} * var(--ind, 24px))` }}>
         {onToggle
-          ? <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} subtasks of ${c.title}`} className="relative z-10 -my-1.5 grid h-9 w-6 shrink-0 place-items-center text-[color:var(--p-accent)] md:h-7 md:w-5"><span aria-hidden className={`text-lg leading-none transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}>›</span></button>
-          : <span className="w-6 shrink-0 md:w-5" />}
+          ? <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} subtasks of ${c.title}`} className="relative z-10 -my-1.5 grid h-9 w-5 shrink-0 place-items-center text-[color:var(--p-accent)] md:h-7"><span aria-hidden className={`text-lg leading-none transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}>›</span></button>
+          : <span className="w-5 shrink-0" />}
         <Tick c={c} />
-        <span className={`min-w-0 flex-1 py-1 ${done ? "opacity-55" : ""}`}>
+        <span className={`min-w-0 flex-1 py-[var(--tp,0.25rem)] ${done ? "opacity-55" : ""}`}>
+          <span className="max-md:flex max-md:items-baseline">
           <Link href={taskHref(c.n)} draggable={false} onClick={panelClick(onOpen)}
-            className={`break-words text-[color:var(--p-text)]! no-underline after:absolute after:inset-0 after:content-[''] ${depth ? "font-medium" : "font-semibold"} ${done ? "line-through!" : ""}`}>{c.title}</Link>
+            title={c.title} className={`min-w-0 break-words text-[color:var(--p-text)]! no-underline max-md:group-data-[fit=one]/tx:truncate after:absolute after:inset-0 after:content-[''] ${depth ? "font-medium" : "font-semibold"} ${done ? "line-through!" : ""}`}>{c.title}</Link>
           {c.repeat && <span title={`Repeats: ${repeatText(c.repeat).toLowerCase()}`} aria-label={`Repeats ${repeatText(c.repeat).toLowerCase()}`} role="img" className="ml-1.5 text-xs text-[color:var(--t-muted)]">↻</span>}
-          {total > 0 && <span className="ml-2"><SubBar done={finished} total={total} /></span>}
-          {onAdd && <button type="button" onClick={onAdd} title="Add a subtask" aria-label={`Add a subtask to ${c.title}`} className="relative z-10 ml-1.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] focus-visible:opacity-100 group-hover/r:opacity-100 max-md:py-1.5 [@media(hover:hover)]:opacity-0">+ subtask</button>}
-          {c.help && <span className="ml-1.5 whitespace-nowrap text-[11.5px] font-semibold text-[color:var(--t-soon)]">✋ {c.help.taker ? `${short(person(c.help.taker)?.name)} is helping` : "Needs help"}</span>}
-          {status(c.status)?.kind === "blocked" && c.blockers.map((b) => <span key={b.id} className={`block text-[11.5px] font-semibold ${redText}`}>⛓{"\uFE0E"} {blockerText(b)}</span>)}
+          {total > 0 && <span className="ml-2 @max-2xl:hidden"><SubBar done={finished} total={total} /></span>}
+          {onAdd && <button type="button" onClick={onAdd} title="Add a subtask" aria-label={`Add a subtask to ${c.title}`} className="relative z-10 ml-1.5 shrink-0 @max-2xl:hidden max-md:group-data-bare/tx:inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] focus-visible:opacity-100 group-hover/r:opacity-100 [@media(hover:hover)]:opacity-0">+ subtask</button>}
+          {links && <LinkButton c={c} />}
+          </span>
+          {c.help && <span className="whitespace-nowrap text-[length:var(--td,11.5px)] font-semibold text-[color:var(--t-soon)] md:ml-1.5">✋ {c.help.taker ? `${short(person(c.help.taker)?.name)} is helping` : "Needs help"}</span>}
+          {status(c.status)?.kind === "blocked" && c.blockers.map((b) => <span key={b.id} className={`block text-[length:var(--td,11.5px)] font-semibold max-md:group-data-[fit=one]/tx:truncate ${redText}`}>⛓{"\uFE0E"} {blockerText(b)}</span>)}
+          {!done && status(c.status)?.kind !== "blocked" && waitsFor(c).map((b) => <span key={b.id} className="block text-[length:var(--td,11.5px)] font-medium max-md:group-data-[fit=one]/tx:truncate text-[color:var(--t-muted)]">⏳ Waits for {b.n ? `${tsk(b.n)} ` : ""}{b.label}</span>)}
         </span>
         {onMore && <span className="relative z-10 @2xl:hidden"><MoreButton c={c} onClick={onMore} /></span>}
       </div>
-      <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-[60px] md:pl-[52px] @2xl:contents ${done ? "[&>*]:opacity-55" : ""}`}>
+      <div className={`flex flex-wrap items-center gap-x-[var(--dg,0.75rem)] gap-y-0.5 pl-[52px] max-md:group-data-bare/tx:hidden @2xl:contents ${done ? "[&>*]:opacity-55" : ""}`}>
         {cols.map((k) => k.def
-          ? <span key={k.key} className={`flex min-w-0 items-center text-[12.5px] ${c.extra[k.key] == null ? "@max-2xl:hidden" : "@max-2xl:max-w-full"}`}><ExtraField c={c} col={k.def} label={k.key !== "notes" && k.key !== "links"} /></span>
+          ? <span key={k.key} className={`flex min-w-0 items-center text-[length:var(--td,12.5px)] ${c.extra[k.key] == null ? "@max-2xl:hidden" : "@max-2xl:max-w-full max-md:group-data-[off~=rest]/tx:hidden"}`}><ExtraField c={c} col={k.def} label={k.key !== "notes" && k.key !== "links"} /></span>
           : cells[k.key])}
+        {/* On the task's own line these would push its name onto a second one. */}
+        {total > 0 && <span className="order-last max-md:group-data-[off~=progress]/tx:hidden @2xl:hidden"><SubBar done={finished} total={total} tight /></span>}
+        {/* One with subtasks has "+ Add a subtask" at the end of them. */}
+        {onAdd && !onToggle && <button type="button" onClick={onAdd} aria-label={`Add a subtask to ${c.title}`} className="relative z-10 order-last ml-auto min-h-[var(--hit,1.5rem)] whitespace-nowrap rounded-md px-1.5 text-[length:var(--td,11.5px)] font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] @2xl:hidden">+ subtask</button>}
       </div>
       {onMore && <span className="relative z-10 hidden justify-self-end @2xl:block"><MoreButton c={c} onClick={onMore} /></span>}
     </div>
@@ -105,11 +116,11 @@ export function AddRow({ board: bid, group, parent, depth = 0, autoFocus, onClos
   };
   const what = parent ? "Add a subtask" : b?.manages || b?.groups.some((g) => g.id === group && g.leads?.includes(uid)) ? "Add a task" : "Suggest a task";
   return (
-    <form onSubmit={(e) => { e.preventDefault(); add(); }} className="border-b border-[color:var(--t-row-line)] py-1.5 pr-2.5 @2xl:min-w-(--row)" style={{ paddingLeft: 40 + depth * 24 }}>
-      <input autoFocus={autoFocus} style={{ left: 40 + depth * 24 }} value={text} onChange={(e) => setText(e.target.value)} readOnly={busy} maxLength={300} aria-label={parent ? `${what} to ${parent.title}` : what}
+    <form onSubmit={(e) => { e.preventDefault(); add(); }} className="border-b border-[color:var(--t-row-line)] py-1.5 pr-2.5 max-md:py-0.5 @2xl:min-w-(--row)" style={{ paddingLeft: `calc(40px + ${depth} * var(--ind, 24px))` }}>
+      <input autoFocus={autoFocus} style={{ left: `calc(40px + ${depth} * var(--ind, 24px))` }} value={text} onChange={(e) => setText(e.target.value)} readOnly={busy} maxLength={300} aria-label={parent ? `${what} to ${parent.title}` : what}
         title="@leo assigns, #machining labels, !fri or !high sets it" placeholder={`+ ${what}`} enterKeyHint="done"
         onKeyDown={(e) => { if (e.key === "Escape" && onClose) { e.stopPropagation(); onClose(); } }} onBlur={() => { if (!text.trim()) onClose?.(); }}
-        className={`${inputCls} !border-transparent !bg-transparent !px-2 !py-1.5 text-[13px] hover:!border-[color:var(--t-dash)] focus:!border-[color:var(--t-dash)] max-md:text-base @2xl:sticky @2xl:max-w-xl`} />
+        className={`${inputCls} !border-transparent !bg-transparent !px-2 !py-1.5 text-[13px] hover:!border-[color:var(--t-dash)] focus:!border-[color:var(--t-dash)] max-md:text-base max-md:placeholder:text-[length:var(--tt,1rem)] @2xl:sticky @2xl:max-w-xl`} />
     </form>
   );
 }

@@ -2,13 +2,15 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { GridEvent } from "@/lib/calendar/types";
-import { addDays, boardHref, GROUPS, groupOf, sortCards, taskHref, todayCT, tsk, type Card, type FundingStep } from "@/lib/tasks";
+import { addDays, boardHref, GROUPS, groupOf, sortCards, taskHref, todayCT, tsk, waitsFor, type Card, type FundingStep } from "@/lib/tasks";
 import { rpc, useList } from "@/lib/tasks-client";
 import { Alerts } from "./Alerts";
 import { QuickAdd } from "./AddSheet";
 import { DueText, BoardChip, blockerText, box, HelpNote, lbl, Loading, panelClick, redText } from "./bits";
 import { DueField, PatchContext, StatusField, Tick } from "./fields";
 import { TaskCard } from "./TaskCard";
+import { StatsButton } from "./StatsButton";
+import { TextSizeButton } from "./TextSizeButton";
 import { usePanel } from "./panel";
 import { AddFab, ErrorBox, h1Cls, Seg, TaskPage, useTasks } from "./shell";
 import { MoreButton, useCardSheets } from "./sheets";
@@ -49,6 +51,7 @@ export default function Mine() {
               <span className="min-w-0 flex-1 font-semibold">
                 <Link href={taskHref(c.n)} onClick={panelClick(() => panel.open(c.n))} className="text-[color:var(--p-text)]! no-underline after:absolute after:inset-0 after:content-['']">{c.title}</Link>
                 {c.up && <span className="text-xs font-normal text-[color:var(--t-muted)]"> ↳ part of {c.up.title}</span>}
+                {!c.closed_at && kind(c) !== "blocked" && waitsFor(c).map((b) => <span key={b.id} className="text-xs font-normal text-[color:var(--t-muted)]"> ⏳ Waits for {b.n ? `${tsk(b.n)} ` : ""}{b.label}</span>)}
                 {kind(c) === "blocked" && c.blockers.map((b) => <span key={b.id} className={`text-xs font-normal ${redText}`}> ⛓{"\uFE0E"} {blockerText(b)}</span>)}
                 <HelpNote c={c} />
               </span>
@@ -84,7 +87,7 @@ export default function Mine() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className={h1Cls}>My tasks</h1>
-            <Seg label="Which tasks" active={view} onPick={(k) => setView(k as View)} items={[{ key: "open", label: `Open (${open.length})` }, { key: "review", label: `Review (${nReview})` }, { key: "done", label: "Done" }]} />
+            <div className="flex items-center gap-1.5"><Seg label="Which tasks" active={view} onPick={(k) => setView(k as View)} items={[{ key: "open", label: `Open (${open.length})` }, { key: "review", label: `Review (${nReview})` }, { key: "done", label: "Done" }]} /><TextSizeButton /><StatsButton /></div>
           </div>
           <div className="mt-3 hidden md:block"><QuickAdd /></div>
           {view === "open" && <div className="mt-3 md:hidden">{upNext}</div>}

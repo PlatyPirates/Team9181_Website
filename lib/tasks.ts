@@ -109,7 +109,11 @@ export interface TemplateTask { title: string; body?: string; priority?: Priorit
 export type Template = { id: string; name: string; /** Null: the whole team's. */ board: string | null; edits: boolean } & ({ kind: "task"; payload: TemplateTask } | { kind: "season"; payload: { tasks: TemplateTask[] } });
 export interface Screen { id: string; name: string; boards: string[]; seconds: number; paired: boolean; seen: string | null }
 export interface FundingStep { id: string; item: string; title: string; label: string; due: string | null }
+/** The other end of a dependency. `n` is null when it's on a board this person can't see. `id` is the link's. */
+export interface Dep { id: string; n: number | null; title: string; board?: string; status?: string; start?: string | null; due?: string | null; done: boolean; who: string[]; edits: boolean }
 export interface TaskDetail extends Card {
+  /** Tasks this one waits for, and tasks waiting for it. Missing in a copy saved before 0074. */
+  after?: Dep[]; before?: Dep[];
   body: string; created_at: string; closed_by: string | null; works: boolean; depth: number; subtasks: Card[]; board_labels: Label[]; checklist: Step[];
   /** Who hasn't done the training it asks for, by person. Missing in a copy saved before 0073, like the next three. */
   missing?: Record<string, string[]>; parts?: TaskPart[]; event?: EventOption | null;
@@ -134,8 +138,17 @@ export const boardHref = (slug: string) => `/portal/tasks/b/${slug}`;
 export const kindOf = (statuses: Status[], id: string): Kind => statuses.find((s) => s.id === id)?.kind ?? "ready";
 export const firstOf = (statuses: Status[], k: Kind) => statuses.find((s) => s.kind === k) ?? null;
 
+/** Unfinished tasks it has to wait for. */
+export const waitsFor = (c: Pick<Card, "blockers">) => c.blockers.filter((b) => b.kind === "task");
+/** "TSK-5 can't start until TSK-6 is done", or null when nothing holds it. */
+export function waitText(c: Pick<Card, "blockers" | "n">): string | null {
+  const w = waitsFor(c);
+  return w.length ? `${tsk(c.n)} can't start until ${w[0]!.n ? tsk(w[0]!.n) : "another task"}${w.length > 1 ? ` and ${w.length - 1} more` : ""} ${w.length > 1 ? "are" : "is"} done` : null;
+}
+export const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
 /** May this person move the card to that status? Same rules as tsk_move(). */
-export function canMove(boot: Pick<Boot, "me" | "staff" | "statuses">, board: Pick<Board, "manages" | "review">, c: Pick<Card, "who" | "status" | "runs" | "lead" | "parent">, to: Status): boolean {
+export function canMove(boot: Pick<Boot, "me" | "staff" | "statuses">, board: Pick<Board, "manages" | "review">, c: Pick<Card, "who" | "status" | "runs" | "lead" | "parent" | "blockers">, to: Status): boolean {
   const mine = c.who.includes(boot.me) || (c.runs && !c.lead);
   const manages = board.manages || c.runs;
   // The main task gets the check, not each of its subtasks.
@@ -143,6 +156,7 @@ export function canMove(boot: Pick<Boot, "me" | "staff" | "statuses">, board: Pi
   if (!manages && !mine) return false;
   if (to.id === c.status) return true;
   const was = kindOf(boot.statuses, c.status);
+  if (["active", "review", "done"].includes(to.kind) && ["idea", "ready", "blocked"].includes(was) && waitsFor(c).length) return false;
   if (to.kind === "done" && was !== "done" && review && (!manages || (mine && !boot.staff))) return false;
   if (!manages && (was === "idea" || to.kind === "idea")) return false;
   if (!manages && was === "done" && review) return false;

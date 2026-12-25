@@ -9,7 +9,7 @@ import { ColumnsMenu } from "./extras";
 import { Choice, Pop } from "./fields";
 import { HoldConfirm } from "./hold";
 import { ProjectChip, ProjectPicker } from "./Project";
-import { useTasks } from "./shell";
+import { useTasks, type Subs } from "./shell";
 import { AddRow, ColsProvider, RowsHead, TaskRow } from "./TaskRow";
 
 /** Where a dragged task would land. `row` null: the end of the group. */
@@ -18,9 +18,14 @@ export interface Place { group: string | null; parent: string | null; before: st
 
 /** Remembered on this device, per person. */
 function useSaved<T>(uid: string, key: string, first: T) {
+  const { folds } = useTasks();
   const [v, setV] = useState<T>(() => readCache<T>(uid, key) ?? first);
+  // "Expand all" and "Collapse all" change the saved copy.
+  const [seen, setSeen] = useState(folds);
+  if (seen !== folds) { setSeen(folds); setV(readCache<T>(uid, key) ?? first); }
   return [v, (n: T) => { setV(n); writeCache(uid, key, n); }] as const;
 }
+const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 const dayCT = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -30,7 +35,10 @@ export function GroupList({ b, project, cards, shown, filtered, older, selected,
 }) {
   const { uid, boot, board, person, run, version, can } = useTasks();
   const [shut, setShut] = useSaved<string[]>(uid, `shut:${b.id}`, []);
-  const [wide, setWide] = useSaved<string[]>(uid, `open:${b.id}`, []);
+  const [subs, setSubs] = useSaved<Subs>(uid, `subs:${b.id}`, { all: false, not: [] });
+  const isWide = (id: string) => subs.all !== subs.not.includes(id);
+  const flipSubs = (id: string) => setSubs({ ...subs, not: flip(subs.not, id) });
+  const openSubs = (id: string) => { if (!isWide(id)) flipSubs(id); };
   const [showDone, setShowDone] = useState<string[]>([]);
   const [past, setPast] = useState<{ at: number; by: Record<string, Card[]> }>({ at: version, by: {} });
   const [adding, setAdding] = useState<string | null>(null);
@@ -42,7 +50,6 @@ export function GroupList({ b, project, cards, shown, filtered, older, selected,
   const [linking, setLinking] = useState<string | null>(null);
   const today = todayCT();
   const mayAdd = !b.archived && (b.manages || can("propose"));
-  const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   const all = new Map([...Object.values(past.by).flat(), ...cards].map((c) => [c.id, c]));
   const kids = new Map<string, Card[]>();
@@ -93,7 +100,7 @@ export function GroupList({ b, project, cards, shown, filtered, older, selected,
     if (!c || !at) return;
     const row = at.row ? all.get(at.row) : undefined;
     if (!row) { if (c.group !== at.group || c.parent) onPlace(c, { group: at.group, parent: null, before: null }); return; }
-    if (at.how === "into") { if (c.parent !== row.id) onPlace(c, { group: row.group, parent: row.id, before: null }); if (!wide.includes(row.id)) setWide([...wide, row.id]); return; }
+    if (at.how === "into") { if (c.parent !== row.id) onPlace(c, { group: row.group, parent: row.id, before: null }); openSubs(row.id); return; }
     const parent = row.parent && all.has(row.parent) ? row.parent : null;
     if (by) {  // sorted by a column: only a new group or parent means anything
       if (c.group !== row.group || c.parent !== parent) onPlace(c, { group: row.group, parent, before: null });
@@ -106,7 +113,7 @@ export function GroupList({ b, project, cards, shown, filtered, older, selected,
 
   const rows = (list: Card[], d = 0): ReactNode => order(list.filter(visible)).map((c) => {
     const under = kids.get(c.id) ?? [];
-    const isOpen = wide.includes(c.id) || (filtered && under.some(visible)) || adding === c.id;
+    const isOpen = isWide(c.id) || (filtered && under.some(visible)) || adding === c.id;
     const mayNest = d < 2 && !b.archived && !c.closed_at && (b.manages || c.runs || c.who.includes(uid));
     // One with subtasks always ends in "+ Add a subtask"; one without gets it from the button beside its name.
     const hint = mayNest && (adding === c.id || (under.length > 0 && !filtered));
@@ -118,7 +125,7 @@ export function GroupList({ b, project, cards, shown, filtered, older, selected,
           className={`relative ${drag?.id === c.id ? "opacity-40" : ""} ${here === "into" ? "bg-[color:var(--p-hint-bg)] outline-2 -outline-offset-2 outline-dashed outline-[color:var(--p-accent)]" : ""}`}>
           {(here === "before" || here === "after") && <div className={`absolute inset-x-0 z-20 h-1 rounded bg-[color:var(--p-accent)] ${here === "before" ? "-top-0.5" : "-bottom-0.5"}`} style={{ marginLeft: 10 + d * 24 }} />}
           <TaskRow c={c} depth={d} under={below(c)} selected={selected === c.n} open={isOpen} onOpen={() => open(c.n)} onMore={() => onMore(c)}
-            onToggle={under.length ? () => setWide(flip(wide, c.id)) : undefined} onAdd={mayNest && !(isOpen && hint) ? () => { setAdding(c.id); if (!wide.includes(c.id)) setWide([...wide, c.id]); } : undefined} />
+            onToggle={under.length ? () => flipSubs(c.id) : undefined} onAdd={mayNest && !(isOpen && hint) ? () => { setAdding(c.id); openSubs(c.id); } : undefined} />
         </div>
         {isOpen && (under.length > 0 || hint) && (
           <ul>{rows(under, d + 1)}{hint && <li><AddRow board={b.id} parent={c} depth={d + 1} autoFocus={adding === c.id} onClose={() => setAdding((x) => (x === c.id ? null : x))} /></li>}</ul>

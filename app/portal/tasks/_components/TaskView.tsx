@@ -9,6 +9,7 @@ import { rpc, useList } from "@/lib/tasks-client";
 import { uploadFile, viewUrls } from "@/lib/files-client";
 import { blockerText, btnGhost, btnSmall, DueText, Face, inputCls, LabelChip, lbl, Loading, panelClick, PeoplePicker, PriorityChip, redText, Sheet, short, SizeChip, solidBtn, StatusChip, SubBar, tint, toast } from "./bits";
 import { HoldConfirm } from "./hold";
+import { DepsSection } from "./Deps";
 import { ExtraField } from "./extras";
 import { PatchContext, useUntick } from "./fields";
 import { ProjectChip, ProjectPicker, useProjects } from "./Project";
@@ -131,7 +132,7 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
         </div>
       )}
       <HelpButtons c={t} />
-      {t.blockers.length > 0 && (
+      {s.kind === "blocked" && t.blockers.length > 0 && (
         <ul className="mb-3 grid gap-1.5 rounded-[10px] border border-[#dc2626] px-3 py-2.5 text-[13px]">
           {t.blockers.map((x) => (
             <li key={x.id} className="flex items-center gap-2"><span className={`min-w-0 flex-1 font-semibold ${redText}`}>⛓{"\uFE0E"} {x.n ? <Link href={taskHref(x.n)} className="text-inherit!">{blockerText(x)}</Link> : blockerText(x)}</span>
@@ -193,10 +194,7 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
       {(t.body || edits) && <Description t={t} edits={edits} save={(v) => update({ body: v }, "Description saved.")} />}
       <Subtasks t={t} adds={!b.archived && !t.closed_at && t.depth < 2 && (heads || mine)} open={go} />
       <Checklist t={t} works={t.works && !b.archived} set={set} />
-      {t.blocks.length > 0 && (
-        <section className="mt-4"><h2 className={`mb-1.5 font-body ${lbl}`}>Blocks</h2>
-          {t.blocks.map((x) => <p key={x.n} className="text-[13px]">⛓{"\uFE0E"} <Link href={taskHref(x.n)}><b>{tsk(x.n)}</b> {x.title}</Link>{x.who && <span className="text-[color:var(--t-muted)]"> · {short(person(x.who)?.name)} is waiting</span>}</p>)}</section>
-      )}
+      <DepsSection t={t} adds={!b.archived && (t.works || runs)} onOpen={onOpen} />
       <Commits t={t} />
       <Files t={t} works={t.works && !b.archived} manages={heads} />
       <Comments t={t} manages={heads} />

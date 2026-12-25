@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useReducer, useState, type FormEvent, type PointerEvent } from "react";
 import { dueLabel, type Kind, type Priority } from "@/lib/tasks";
 import { errMsg, rpc, useTaskPing } from "@/lib/tasks-client";
 
@@ -57,10 +57,19 @@ function Pair({ onPaired }: { onPaired: (token: string) => void }) {
   );
 }
 
+/** `pos` keeps counting up or down instead of wrapping, so going round the end never slides back past every board. */
+interface At { pos: number; left: number; paused: boolean }
+function step(s: At, a: { tick: number } | { by: number; seconds: number } | "pause"): At {
+  if (a === "pause") return { ...s, paused: !s.paused };
+  if ("tick" in a) return s.left > 1 ? { ...s, left: s.left - 1 } : { ...s, pos: s.pos + 1, left: a.tick };
+  return { ...s, pos: s.pos + a.by, left: a.seconds };
+}
+
 function Tv({ src, onUnpair }: { src: Source; onUnpair: () => void }) {
   const [state, setState] = useState<TvState | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [i, setI] = useState(0);
+  const [at, go] = useReducer(step, { pos: 0, left: 30, paused: false });
+  const [drag, setDrag] = useState<{ x: number; dx: number } | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const load = useCallback(async () => {
     try {
@@ -76,20 +85,79 @@ function Tv({ src, onUnpair }: { src: Source; onUnpair: () => void }) {
   }, [load]);
   useTaskPing(load);
   const n = state?.boards.length ?? 0, seconds = state?.seconds ?? 30;
+  const held = drag !== null;
+  useEffect(() => { go({ by: 0, seconds }); }, [seconds]);
+  useEffect(() => {
+    if (n < 2 || at.paused || held) return;
+    const t = setInterval(() => go({ tick: seconds }), 1000);
+    return () => clearInterval(t);
+  }, [n, seconds, at.paused, held]);
   useEffect(() => {
     if (n < 2) return;
-    const t = setInterval(() => setI((x) => x + 1), seconds * 1000);
-    return () => clearInterval(t);
+    // The arrows on a keyboard or a TV remote.
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") go({ by: e.key === "ArrowLeft" ? -1 : 1, seconds });
+      else if (e.key === " " && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); go("pause"); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
   }, [n, seconds]);
 
   if (!state) return <main className="grid min-h-[100dvh] place-items-center p-8 text-2xl text-[color:var(--p-text-muted)]">{err ?? "Loading…"}</main>;
-  const b = state.boards[i % Math.max(1, n)];
-  if (!b) return <main className="grid min-h-[100dvh] place-items-center p-8 text-center text-2xl text-[color:var(--p-text-muted)]">No boards to show. Pick some in Tasks, under Admin → Shop TV.</main>;
+  if (!n) return <main className="grid min-h-[100dvh] place-items-center p-8 text-center text-2xl text-[color:var(--p-text-muted)]">No boards to show. Pick some in Tasks, under Admin → Shop TV.</main>;
+  const nth = (p: number) => ((p % n) + n) % n;
+  const here = nth(at.pos);
+  const drop = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > Math.min(160, e.currentTarget.clientWidth * 0.12)) go({ by: dx < 0 ? 1 : -1, seconds });
+    setDrag(null);
+  };
+  const round = "grid size-[2.6em] shrink-0 place-items-center rounded-full border border-white/20 bg-white/5 text-[color:var(--p-text)] hover:bg-white/15";
+  return (
+    <main className="flex h-[100dvh] flex-col overflow-hidden text-[clamp(14px,1.15vw,30px)]">
+      {err && <p role="alert" className="!m-0 px-[1.5vw] pt-[1vw] text-[#fca5a5]">{err}</p>}
+      <div className={`relative min-h-0 flex-1 overflow-hidden ${n > 1 ? `touch-pan-y select-none ${held ? "cursor-grabbing" : "cursor-grab"}` : ""}`}
+        onPointerDown={(e) => { if (n < 2 || e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag({ x: e.clientX, dx: 0 }); }}
+        onPointerMove={(e) => { if (drag) setDrag({ x: drag.x, dx: e.clientX - drag.x }); }}
+        onPointerUp={drop} onPointerCancel={() => setDrag(null)}>
+        <div className={`absolute inset-0 ${held ? "" : "transition-transform duration-700 ease-in-out motion-reduce:transition-none"}`} style={{ transform: `translateX(calc(${-100 * at.pos}% + ${drag?.dx ?? 0}px))` }}>
+          {(n > 1 ? [at.pos - 1, at.pos, at.pos + 1] : [at.pos]).map((p) => (
+            <div key={p} aria-hidden={p !== at.pos} className="absolute inset-y-0 w-full" style={{ left: `${100 * p}%` }}><Page b={state.boards[nth(p)]} state={state} now={now} /></div>
+          ))}
+        </div>
+      </div>
+      {n > 1 && (
+        <nav aria-label="Boards" className="flex items-center gap-[0.8em] px-[1.5vw] pb-[1vw]">
+          <button type="button" aria-label="Previous board" onClick={() => go({ by: -1, seconds })} className={round}><Icon d="M15 5l-7 7 7 7" /></button>
+          <button type="button" aria-label={at.paused ? "Play" : "Pause"} onClick={() => go("pause")} className={round}><Icon d={at.paused ? "M8 5l11 7-11 7z" : "M9 5v14M15 5v14"} /></button>
+          <button type="button" aria-label="Next board" onClick={() => go({ by: 1, seconds })} className={round}><Icon d="M9 5l7 7-7 7" /></button>
+          <div className="flex min-w-0 flex-1 flex-wrap justify-center">
+            {state.boards.map((x, k) => (
+              <button key={x.id} type="button" title={x.name} aria-label={x.name} aria-current={k === here || undefined} onClick={() => go({ by: k - here, seconds })} className="group grid h-[2em] place-items-center px-[0.3em]">
+                <span className={`block h-[0.5em] rounded-full transition-all ${k === here ? "w-[2em] bg-white" : "w-[0.9em] bg-white/25 group-hover:bg-white/60"}`} />
+              </button>
+            ))}
+          </div>
+          <span role="timer" className="w-[16em] min-w-0 shrink text-right text-[color:var(--p-text-muted)]">
+            <span className="block truncate tabular-nums">{at.paused ? "Paused" : `${state.boards[nth(at.pos + 1)].name} in ${at.left}s`}</span>
+            <span aria-hidden className="mt-[0.3em] block h-[0.25em] overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-white/60" style={{ width: `${Math.min(100, (at.left / seconds) * 100)}%` }} /></span>
+          </span>
+        </nav>
+      )}
+    </main>
+  );
+}
+
+const Icon = ({ d }: { d: string }) => <svg aria-hidden viewBox="0 0 24 24" className="size-[1.3em]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+
+/** One board, filling the screen. */
+function Page({ b, state, now }: { b: TvBoard; state: TvState; now: number | null }) {
   const pct = b.total ? Math.floor((b.done / b.total) * 100) : 0;
   // A status nobody uses right now doesn't take up room.
   const cols = state.statuses.map((s) => ({ s, list: b.cards.filter((c) => c.status === s.id) })).filter((c) => c.list.length || c.s.kind === "ready" || c.s.kind === "active");
   return (
-    <main className="flex h-[100dvh] flex-col overflow-hidden p-[1.5vw] text-[clamp(14px,1.15vw,30px)]">
+    <article aria-label={b.name} className="flex h-full flex-col overflow-hidden p-[1.5vw] pb-[1vw]">
       <header className="flex items-center gap-[2vw]">
         <h1 className="!m-0 max-w-[45vw] border-l-[0.5vw] pl-[1vw] font-display !text-[color:var(--p-text)] text-[2.8em] font-extrabold leading-tight" style={{ borderColor: b.color }}>{b.name}</h1>
         <div className="min-w-0 flex-1">
@@ -98,11 +166,10 @@ function Tv({ src, onUnpair }: { src: Source; onUnpair: () => void }) {
         </div>
         {now && <time className="font-mono text-[2.2em] tabular-nums">{new Date(now).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })}</time>}
       </header>
-      {err && <p role="alert" className="mt-[0.5em] text-[#fca5a5]">{err}</p>}
       <div className="mt-[1.2vw] grid min-h-0 flex-1 gap-[1vw]" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
         {cols.map(({ s, list }) => (
           <section key={s.id} aria-label={s.name} className="flex min-h-0 flex-col rounded-[0.8em] bg-white/5 p-[0.8em]">
-            <h2 className="!m-0 mb-[0.6em] flex items-center gap-[0.5em] font-body !text-[color:var(--p-text)] text-[1.15em] font-bold"><span aria-hidden className="size-[0.7em] rounded-full brightness-125" style={{ background: s.color }} />{s.name}<span className="ml-auto font-mono text-[0.9em] text-[color:var(--p-text-muted)]">{list.length}</span></h2>
+            <h2 className="!mx-0 !mb-[0.6em] !mt-0 flex items-center gap-[0.5em] font-body !text-[color:var(--p-text)] text-[1.15em] font-bold"><span aria-hidden className="size-[0.7em] rounded-full brightness-125" style={{ background: s.color }} />{s.name}<span className="ml-auto font-mono text-[0.9em] text-[color:var(--p-text-muted)]">{list.length}</span></h2>
             {/* Cards that don't fit wrap into a column off to the side, out of sight, so none is cut in half. */}
             <ul className="flex min-h-0 flex-1 flex-col flex-wrap gap-[0.6em] overflow-hidden">
               {list.map((c) => { const d = c.due ? dueLabel(c.due, state.today) : null; return (
@@ -121,7 +188,6 @@ function Tv({ src, onUnpair }: { src: Source; onUnpair: () => void }) {
           </section>
         ))}
       </div>
-      {n > 1 && <div className="mt-[0.8vw] flex justify-center gap-[0.6em]">{state.boards.map((x) => <span key={x.id} title={x.name} className={`h-[0.4em] rounded-full ${x.id === b.id ? "w-[2em] bg-white" : "w-[0.8em] bg-white/25"}`} />)}</div>}
-    </main>
+    </article>
   );
 }

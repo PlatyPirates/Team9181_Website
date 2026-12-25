@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState, type DragEvent, type TouchEvent } from "react";
-import { addDays, canMove, daysBetween, sortCards, taskHref, todayCT, tsk, type Card, type Sort, type Status } from "@/lib/tasks";
+import { addDays, canMove, daysBetween, sortCards, taskHref, todayCT, tsk, waitsFor, waitText, type Card, type Sort, type Status } from "@/lib/tasks";
 import { readCache, writeCache } from "@/lib/tasks-client";
 import { QuickAdd } from "./AddSheet";
 import { BoardSheet } from "./BoardSheet";
 import { box, btnCta, bigBtn, btnGhost, chipBtn, inputCls, lbl, Loading, panelClick, Sheet, solidBtn, tint, toast } from "./bits";
 import { PatchContext } from "./fields";
 import { useBoardData } from "./board-data";
+import { FoldButtons } from "./FoldButtons";
 import { GroupList } from "./Groups";
 import { usePanel } from "./panel";
 import { ProgressSheet } from "./Progress";
@@ -15,6 +16,8 @@ import { LinkedBoards, LinkSheet, ProjectSummary, useSources } from "./Project";
 import { AddFab, ErrorBox, h1Cls, Seg, TaskPage, useTasks } from "./shell";
 import { MoreButton, useCardSheets } from "./sheets";
 import { TaskCard } from "./TaskCard";
+import { StatsButton } from "./StatsButton";
+import { TextSizeButton } from "./TextSizeButton";
 import { TrashSheet } from "./Trash";
 
 type Show = "all" | "mine" | "week" | "high" | "help";
@@ -51,6 +54,7 @@ export default function BoardPage({ slug }: { slug: string }) {
   const fits = (c: Card) =>
     (show === "all" || (show === "mine" ? c.who.includes(uid) : show === "week" ? !!c.due && c.due <= addDays(today, 6) && !c.closed_at : show === "high" ? c.priority === "high" || c.priority === "urgent" : !!c.help))
     && (!label || c.labels.some((l) => l.id === label)) && (!grp || (grp === "none" ? !c.group : c.group === grp)) && (!who || (who === "none" ? !c.who.length : c.who.includes(who)));
+  const treeIds = [b.id, ...sources.map((s) => s.id)];
   const shown = (data?.cards ?? []).filter(fits), shownFar = far.filter(fits), shownAll = [...shown, ...shownFar];
   const n = b.sum ?? b;
   const mayLink = b.kind === "project" && b.manages && !b.archived;
@@ -71,7 +75,7 @@ export default function BoardPage({ slug }: { slug: string }) {
     if (!c) return;
     const on = board(c.board);
     if (!on || !canMove(boot, on, c, s)) {
-      toast({ text: s.kind === "done" ? "This board checks finished work, so someone else who runs it closes the task." : `You can't move this to ${s.name}.`, bad: true });
+      toast({ text: on && waitText(c) && ["active", "review", "done"].includes(s.kind) ? `${waitText(c)}.` : s.kind === "done" ? "This board checks finished work, so someone else who runs it closes the task." : `You can't move this to ${s.name}.`, bad: true });
     } else if (s.kind === "blocked" && s.id !== c.status) sheets.block(c, s.id);
     else if (s.id !== c.status || (at?.before && at.before !== c.id) || (at && !at.before)) move(c, s, sort === "board" && at?.before !== c.id ? at?.before ?? null : null);
   };
@@ -131,14 +135,20 @@ export default function BoardPage({ slug }: { slug: string }) {
         ))}
         <button type="button" onClick={() => setSheet("filter")} className="text-[11px] font-semibold text-[color:var(--p-accent)] underline-offset-2 hover:underline">{label || who || grp ? "Group, label or person (on)" : "More…"}</button>
         {view === "board" && sort !== "board" && <button type="button" onClick={() => setSort("board")} className="text-[11px] font-semibold text-[color:var(--p-accent)]">Sorted by {sort === "due" ? "due date" : "priority"} ×</button>}
+        {view === "list" && <FoldButtons boards={treeIds} className="ml-auto" />}
       </div>
       {!data && (fresh ? null : <div className="mt-4"><Loading /></div>)}
 
       {/* Phones: groups, or one status at a time */}
-      <div className="mt-3 flex items-center gap-1.5 md:hidden">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 md:hidden">
         <Seg label="View" active={view === "board" ? "board" : "list"} onPick={(k) => setView(k as View)} items={[{ key: "list", label: "Groups" }, { key: "board", label: "By status" }]} />
-        <button type="button" onClick={() => setSheet("filter")} className={`${chipBtn(filters > 0)} ml-auto`}>Filter{filters ? ` (${filters})` : ""}</button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <TextSizeButton />
+          <StatsButton />
+          <button type="button" onClick={() => setSheet("filter")} className={chipBtn(filters > 0)}>Filter{filters ? ` (${filters})` : ""}</button>
+        </div>
       </div>
+      {view !== "board" && <FoldButtons boards={treeIds} className="mt-1.5 justify-end md:hidden" />}
       {data && !filters && <ProjectSummary b={b} cards={data.cards} older={data.older} linked={far} linkedOlder={data.linked_older ?? {}} />}
       {data && mayLink && !sources.length && !filters && (
         <div className={`${box} mt-4 flex flex-wrap items-center gap-3 px-4 py-3 text-sm`}><p className="min-w-48 flex-1">Working with sub-teams on this? Link their groups to see everyone&apos;s progress here. You can also just add tasks below.</p><button type="button" onClick={() => setSheet("link")} className={btnGhost}>Link groups or tasks</button></div>
@@ -226,6 +236,8 @@ export default function BoardPage({ slug }: { slug: string }) {
 
 const th = "border-b border-[color:var(--t-line)] px-3.5 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.05em] text-[color:var(--t-muted)]";
 /** Start to due, by week. A task with only one of the two dates shows as a single day. */
+/** Height of a line on the timeline, so the arrows know where each one is. */
+const ROW = 41;
 function Timeline({ cards, open }: { cards: Card[]; open: (n: number) => void }) {
   const { status } = useTasks();
   const today = todayCT();
@@ -238,10 +250,15 @@ function Timeline({ cards, open }: { cards: Card[]; open: (n: number) => void })
   const days = weeks * 7;
   const pct = (d: string) => (daysBetween(min, d) / days) * 100;
   const undated = cards.length - dated.length;
+  // From the end of a task to the start of each one that waits for it.
+  const lines = dated.flatMap((d, i) => waitsFor(d.c).flatMap((w) => {
+    const j = dated.findIndex((x) => x.c.n === w.n);
+    return j < 0 ? [] : [{ id: w.id, x1: pct(addDays(dated[j]!.z, 1)), y1: j * ROW + ROW / 2, x2: pct(d.a), y2: i * ROW + ROW / 2, late: dated[j]!.z > d.a }];
+  }));
   return (
     <>
       <div className={`${box} overflow-x-auto`}>
-        <div className="grid" style={{ minWidth: 240 + weeks * 90, gridTemplateColumns: "240px 1fr" }}>
+        <div className="relative grid" style={{ minWidth: 240 + weeks * 90, gridTemplateColumns: "240px 1fr" }}>
           <div className={th}>Task</div>
           <div className="flex border-b border-[color:var(--t-line)]">
             {Array.from({ length: weeks }, (_, i) => <div key={i} className="flex-1 border-l border-[color:var(--t-row-line)] px-1.5 py-2.5 text-[11px] font-bold text-[color:var(--t-muted)]">{new Date(`${addDays(min, i * 7)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</div>)}
@@ -251,7 +268,7 @@ function Timeline({ cards, open }: { cards: Card[]; open: (n: number) => void })
             const late = !!c.due && c.due < today;
             return (
               <div key={c.id} className="contents text-[13px]">
-                <div className="truncate border-b border-[color:var(--t-row-line)] px-3.5 py-2.5"><Link href={taskHref(c.n)} onClick={panelClick(() => open(c.n))} title={c.title} className="font-semibold text-[color:var(--p-text)]! no-underline hover:underline">{c.title}</Link></div>
+                <div className="truncate border-b border-[color:var(--t-row-line)] px-3.5 py-2.5" style={{ height: ROW }}><Link href={taskHref(c.n)} onClick={panelClick(() => open(c.n))} title={c.title} className="font-semibold text-[color:var(--p-text)]! no-underline hover:underline">{c.title}</Link></div>
                 <div className="relative border-b border-[color:var(--t-row-line)]" style={{ backgroundImage: "linear-gradient(to right, var(--t-row-line) 1px, transparent 1px)", backgroundSize: `${100 / weeks}% 100%` }}>
                   <div className="absolute inset-y-0 w-0.5 bg-[#dc2626]" style={{ left: `${pct(today) + 50 / days}%` }} aria-hidden />
                   <button type="button" onClick={() => open(c.n)} title={`${tsk(c.n)} ${c.title}: ${a === z ? a : `${a} to ${z}`} · ${s?.name}`} className={`absolute inset-y-2 min-w-3 overflow-hidden whitespace-nowrap rounded-md px-1.5 text-left text-[11px] font-semibold text-white ${late ? "ring-2 ring-[#dc2626]" : ""}`}
@@ -260,8 +277,17 @@ function Timeline({ cards, open }: { cards: Card[]; open: (n: number) => void })
               </div>
             );
           })}
+          {lines.length > 0 && (
+            <div aria-hidden className="pointer-events-none absolute bottom-0 left-[240px] right-0" style={{ height: dated.length * ROW }}>
+              <svg className="absolute inset-0 size-full" viewBox={`0 0 100 ${dated.length * ROW}`} preserveAspectRatio="none">
+                {lines.map((l) => { const out = l.x1 + 40 / days; return <path key={l.id} d={`M${l.x1} ${l.y1}H${out}V${l.y2 + (l.y1 < l.y2 ? -ROW / 2 : ROW / 2)}H${l.x2 - 40 / days}V${l.y2}H${l.x2}`} fill="none" stroke={l.late ? "#dc2626" : "#8a7350"} strokeWidth="1.75" strokeDasharray={l.late ? "5 3" : undefined} vectorEffect="non-scaling-stroke" />; })}
+              </svg>
+              {lines.map((l) => <span key={l.id} className="absolute border-y-[5px] border-l-[7px] border-y-transparent" style={{ left: `calc(${l.x2}% - 6px)`, top: l.y2 - 5, borderLeftColor: l.late ? "#dc2626" : "#8a7350" }} />)}
+            </div>
+          )}
         </div>
       </div>
+      {lines.length > 0 && <p className="mt-2 text-xs text-[color:var(--t-muted)]">Lines run from a task to the ones waiting for it.{lines.some((l) => l.late) && <b className="text-[color:var(--t-late)]"> Red and dashed: the first one ends after the next should start.</b>}</p>}
       <p className="mt-2 text-xs text-[color:var(--t-muted)]">The red line is today.{undated > 0 && ` ${undated} task${undated === 1 ? " has" : "s have"} no dates, so ${undated === 1 ? "it isn't" : "they aren't"} shown.`}</p>
     </>
   );

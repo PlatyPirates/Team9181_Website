@@ -36,8 +36,8 @@ export function ExtraField({ c, col, full, label }: { c: Card; col: ColumnDef; f
     patch(c.id, { extra });
     run("tsk_set_extra", { p_task: c.id, p_col: col.id, p_value: now });
   };
-  const tag = label && <span className={`mr-1 text-[11px] @2xl:hidden ${mutedText}`}>{col.name}:</span>;
-  const blank = <span className={`text-[11px] ${mutedText}`}>{full ? "+ add" : "–"}</span>;
+  const tag = label && <span className={`mr-1 text-[length:var(--td,11px)] @2xl:hidden ${mutedText}`}>{col.name}:</span>;
+  const blank = <span className={`text-[length:var(--td,11px)] ${mutedText}`}>{full ? "+ add" : "–"}</span>;
   const cut = full ? "whitespace-pre-wrap break-words" : "block truncate";
 
   if (col.kind === "check") {
@@ -52,7 +52,7 @@ export function ExtraField({ c, col, full, label }: { c: Card; col: ColumnDef; f
   if (col.kind === "links") {
     const list = (v as LinkItem[] | undefined) ?? [];
     const anchors = list.map((l, i) => (
-      <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" draggable={false} title={l.url} className={`relative z-10 min-w-0 ${full ? "break-all" : "truncate"} text-[12.5px]`}>{linkText(l)}</a>
+      <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" draggable={false} title={l.url} className={`relative z-10 min-w-0 ${full ? "break-all" : "truncate"} text-[length:var(--td,12.5px)]`}>{linkText(l)}</a>
     ));
     const shown = full ? anchors : anchors.slice(0, 2);
     const done = () => {
@@ -92,7 +92,7 @@ export function ExtraField({ c, col, full, label }: { c: Card; col: ColumnDef; f
 
   if (col.kind === "choice") {
     const i = col.options.indexOf(String(v));
-    const chip = (x: string, n: number) => <span className="tsk-tint inline-block max-w-full truncate rounded-[10px] px-2 py-0.5 text-[11px] font-bold" style={tint(COLORS[(n * 3 + 5) % COLORS.length]!)}>{x}</span>;
+    const chip = (x: string, n: number) => <span className="tsk-tint inline-block max-w-full truncate rounded-[10px] px-2 py-0.5 text-[length:var(--td,11px)] font-bold" style={tint(COLORS[(n * 3 + 5) % COLORS.length]!)}>{x}</span>;
     const now = v == null ? blank : chip(String(v), i < 0 ? 9 : i);
     if (!edits) return <span className="min-w-0">{tag}{now}</span>;
     return (

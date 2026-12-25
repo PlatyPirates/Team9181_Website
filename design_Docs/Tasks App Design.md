@@ -48,6 +48,8 @@ Team Captains get mentor-level task rights here, matching the Team Events decisi
 
 **Subtask.** A normal task with its own status, people and dates, in its parent’s group. People on a task run its subtasks: they can add, assign, change and finish them. Subtasks close without a check; the main task still gets one, and can’t close while a subtask is open.
 
+**Expand and collapse.** “Expand all tasks” opens every group and shows every subtask; “Collapse all tasks” hides the subtasks and leaves groups open. They’re above the list on a board or project, and in the Boards list view, where they cover every board shown there.
+
 **Finished tasks.** A ticked task stays where it is, greyed out, for the rest of the day. After that it’s in its group’s Completed dropdown. Finished subtasks stay under their parent. Unticking puts a task back exactly how it was: status, place, blockers and a call for help.
 
 **Columns.** The list shows status, assignee, due, priority, size, Notes and Links on every board. People who run a board can add up to 15 more of their own: text, number, date, checkbox, a choice from a list, or links. Anyone working on a task can fill them in. Each person can drag columns into their own order and hide ones they don’t use; that’s remembered on their device.
@@ -71,7 +73,9 @@ Team Captains get mentor-level task rights here, matching the Team Events decisi
 | Review | Done by the assignee, waiting for a check | Assignee |
 | Done | Closed | Manager (or assignee when the board has no review step) |
 
-**Blockers.** A Blocked task names what it waits on: another task (“needs the CAD from #142”), a Purchases request (unblocks itself when the order is marked received), or free text. Tasks blocked by another task show a chain icon, and finishing the blocker sends the waiting assignee a nudge.
+**Dependencies.** A task can wait for any number of tasks, on any board, group or project, and any number can wait for it. The task panel shows both lists side by side: Waits for, and Holding up. You add to either by searching for a task or making a new one; on a board you don't run, the new one goes in as an idea for the people who run it. On a computer, hovering over a task shows a ⇢ button: click it to pick tasks, or hold and drag an arrow onto another task and say which goes first. On a phone it's in the ⋯ menu. A waiting task keeps its status, but can't be started or ticked until the others are done; tasks that had already started stay started. When the last one finishes, its people get an alert. Anyone working on either task can add or remove the link. The Timeline draws the links, in red when the dates clash; no dates move by themselves.
+
+**Blockers.** Blocked is for work that has stopped. A Blocked task names what it waits on: another task, a Purchases request (unblocks itself when the order is marked received), or free text.
 
 **Need help.** A button for when someone is stuck and needs a person, separate from Blocked. The task keeps its status, gets a “Needs help” tag and goes to the top of its column. The Sub-Team Leads and mentors for that board get an alert, and one of them taps “I’m on it”. The Blocked tab lists who is waiting, longest first.
 
@@ -96,7 +100,7 @@ Tasks is phone-first, built like Inventory: most students will use it on a phone
 
 **Quick add.** A one-line box at the top of each column and on My tasks. Typing `@name`, `#label`, and `!fri` sets assignee, label, and due date.
 
-**Shop TV view.** /tv on a paired screen, or /portal/tasks/b/\[slug\]?tv=1 for someone signed in, shows a read-only, auto-refreshing board in large type for the shop screen, using the same paired-device approach as the Attendance kiosk so it needs no sign-in.
+**Shop TV view.** /tv on a paired screen, or /portal/tasks/b/\[slug\]?tv=1 for someone signed in, shows a read-only, auto-refreshing board in large type for the shop screen, using the same paired-device approach as the Attendance kiosk so it needs no sign-in. Boards slide across. Drag or swipe, the arrow buttons, the dots or a remote's arrow keys change the board, and there is a pause button and a countdown to the next one.
 
 **Phones.** The board shows one column at a time with status chips across the top; a long press on a card moves it.
 
@@ -107,6 +111,9 @@ The phone layout copies Inventory’s shell (`app/portal/inventory/_components/s
 - **Bottom bar** below md, with icon + label slots: Mine (⌂), Boards (▦), Add (+), Blocked (⛓), Search (⌕). Leads and mentors get a sixth Admin (⚙) slot that opens a small menu, like Inventory. Red count badges on Mine and Blocked.
 - **Board on a phone** shows one status at a time. A row of status chips with counts sits at the top; swiping left or right moves between statuses. Cards stack full width.
 - **Moving a task** uses big buttons as well as long press. Each card has a ⋯ button and the task page has a row of large buttons for the next likely step (Start, Blocked…, Send for review, Done). Blocked… opens a bottom sheet to pick the blocker.
+- **Text size.** The Aa button sets how big tasks are written on that phone: extra extra small, extra small, small (the default), medium or large. In the small sizes a task's name stays on one line, cut off with “…” if it's long, with status, due date and assignees on a smaller line below.
+- **Stats.** The Stats button next to Aa turns status, due date, assignees, progress and the rest on or off for every task on that phone. With all of them off, a task is one line.
+- **Apps button.** Just the icon, above the bottom bar on the left. It and the + button tuck into the edges while scrolling down.
 - **Bottom sheets** for every quick action: move status, assign, set due date, filter and sort, add a blocker, new task. Same `Sheet` component Inventory uses, with a full-width confirm button.
 - **Floating + button** above the bottom bar on My tasks and boards, which tucks into the right edge while scrolling down, like Inventory’s Parts list.
 - **Task page** is a full page on phones (not a side panel): title, status button row, checklist with 44 px tap targets, then details, blockers, and comments. The comment box sticks above the bottom bar.
@@ -212,6 +219,7 @@ RPCs: `tsk_move(task, status, position)` (checks perms, writes activity, clears 
 | v1, seventh part (`0072_tasks_projects.sql`) | Projects that link groups and tasks from other boards |
 | v1.1, built (`0073_tasks_more.sql`) | Boards list view, templates (task and season), Shop TV view, Grants & Sponsors steps in My tasks, Inventory part links, Training prerequisites, Team Events checklists |
 | Later, built (`0073_tasks_more.sql`) | GitHub commit links, recurring tasks, per-board burndown chart, CSV export, end-of-season report of who finished what |
+| Later, built (`0074_tasks_dependencies.sql`) | Dependencies between tasks, drag arrows, Timeline links; Shop TV swipe, pause and countdown |
 
 ## Decisions
 

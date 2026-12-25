@@ -1,10 +1,11 @@
 "use client";
 // The bottom sheets for moving, blocking and asking for help.
 import { useEffect, useState } from "react";
-import { canMove, firstOf, kindOf, tsk, type BlockerInput, type Card, type Status } from "@/lib/tasks";
+import { canMove, firstOf, kindOf, tsk, waitText, type BlockerInput, type Card, type Status } from "@/lib/tasks";
 import { change, errMsg, rpc } from "@/lib/tasks-client";
 import { bigBtn, btnCta, chipBtn, ErrorLine, inputCls, monoLabel, muted, Sheet, toast } from "./bits";
 import { deleteTask } from "../actions";
+import { useLinking } from "./Deps";
 import { HoldConfirm } from "./hold";
 import { useTasks } from "./shell";
 
@@ -103,6 +104,8 @@ export function HelpSheet({ c, onClose }: { c: Card; onClose: () => void }) {
 /** Every status this person may move the card to, as big buttons. */
 export function MoveSheet({ c, onClose, onMove, onBlock, onHelp, onPlace, onDelete }: { c: Card; onDelete?: () => void; onPlace?: (to: { group: string | null; parent: null; before: null }) => void; onClose: () => void; onMove: (s: Status) => void; onBlock: (s: Status) => void; onHelp?: () => void }) {
   const { uid, boot, board } = useTasks();
+  const link = useLinking();
+  const waiting = c.closed_at ? null : waitText(c);
   const b = board(c.board);
   const groups = !b || b.archived || !onPlace ? [] : b.manages ? [...b.groups, ...(b.groups.length ? [{ id: "", name: "No group", color: "#a8a29e" }] : [])] : c.lead ? b.groups.filter((g) => g.leads?.includes(uid)) : [];
   const options = b ? boot.statuses.filter((s) => canMove(boot, b, c, s)) : [];
@@ -119,8 +122,10 @@ export function MoveSheet({ c, onClose, onMove, onBlock, onHelp, onPlace, onDele
           </button>
         ))}
         {!options.length && <p className="text-sm">Only the people on this task, or who run its board, can move it.</p>}
-        {checked && options.length > 0 && <p className={`text-xs ${muted}`}>{firstOf(boot.statuses, "done")?.name} isn&apos;t listed because this board checks finished work: someone else who runs it closes the task.</p>}
+        {waiting && <p className={`text-xs ${muted}`}>⏳ {waiting}.</p>}
+        {checked && !waiting && options.length > 0 && <p className={`text-xs ${muted}`}>{firstOf(boot.statuses, "done")?.name} isn&apos;t listed because this board checks finished work: someone else who runs it closes the task.</p>}
         {onHelp && !c.closed_at && !c.help && <button type="button" onClick={() => { onClose(); onHelp(); }} className="mt-1 min-h-12 rounded-xl border-2 border-[#b45309] px-4 font-bold text-[#92400e]">✋ Need help</button>}
+        {!c.closed_at && options.length > 0 && <button type="button" onClick={() => { onClose(); link.open(c); }} className="min-h-12 rounded-xl border-2 border-[color:var(--p-border)] px-4 font-semibold">⇢ Add a dependency</button>}
       </div>
       {onPlace && (groups.length > 0 || (c.parent && b?.manages)) && (
         <div className="mt-4 grid gap-2">

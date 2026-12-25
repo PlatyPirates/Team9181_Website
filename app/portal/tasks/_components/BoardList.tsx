@@ -7,10 +7,13 @@ import { readCache, writeCache } from "@/lib/tasks-client";
 import { useBoardData } from "./board-data";
 import { box, btnSmall, Loading, redText, tint } from "./bits";
 import { PatchContext } from "./fields";
+import { FoldButtons } from "./FoldButtons";
 import { GroupList } from "./Groups";
 import { LinkedBoards } from "./Project";
 import { ErrorBox, useTasks } from "./shell";
 import { useCardSheets } from "./sheets";
+import { StatsButton } from "./StatsButton";
+import { TextSizeButton } from "./TextSizeButton";
 
 type Panel = { n: number | null; open: (n: number) => void };
 const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -25,6 +28,9 @@ export function BoardList({ sections, panel }: { sections: { key: string; name: 
   const setOff = (v: string[]) => { putOff(v); writeCache(uid, "list-off", v); };
   const shown = sections.filter((s) => !off.includes(s.key));
   const ids = shown.flatMap((s) => s.boards.map((b) => b.id));
+  // A project also shows tasks from the boards it links.
+  const trees = Array.from(new Set(shown.flatMap((s) => s.boards.flatMap((b) => [b.id, ...(b.links ?? []).map((l) => l.board)]))));
+  const openAll = () => setShut(shut.filter((x) => !ids.includes(x) && !shown.some((s) => s.key === x)));
   const anyOpen = ids.some((id) => !shut.includes(id));
   return (
     <>
@@ -32,6 +38,8 @@ export function BoardList({ sections, panel }: { sections: { key: string; name: 
         <span className="text-[color:var(--t-muted)]">Show:</span>
         {sections.map((s) => <label key={s.key} className="flex min-h-9 items-center gap-2 font-semibold"><input type="checkbox" checked={!off.includes(s.key)} onChange={() => setOff(flip(off, s.key))} className="size-4 accent-[#15803d]" />{s.name}</label>)}
         {ids.length > 0 && <button type="button" onClick={() => setShut(anyOpen ? Array.from(new Set([...shut, ...ids])) : shut.filter((x) => !ids.includes(x)))} className={btnSmall}>{anyOpen ? "Close all boards" : "Open all boards"}</button>}
+        {ids.length > 0 && <FoldButtons boards={trees} onExpand={openAll} />}
+        <span className="flex gap-1.5 md:hidden"><TextSizeButton /><StatsButton /></span>
       </div>
       {!shown.length && <p className={`${box} p-4 text-sm text-[color:var(--t-muted)]`}>Tick what to show above.</p>}
       {shown.map((s) => {

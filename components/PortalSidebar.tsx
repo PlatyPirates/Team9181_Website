@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTucked } from "./useTucked";
 import PortalIcon, { type IconName } from "./PortalIcon";
 import { SIDEBAR_COOKIE, type SidebarState } from "@/lib/portal-sidebar";
 
@@ -34,6 +35,9 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
   const [collapsed, setCollapsed] = useState(initial === "collapsed");
   const [peek, setPeek] = useState(false); // rail only: names are out while hovered / tabbed into
   const [drawer, setDrawer] = useState(false);
+  // Tasks has its own bar along the bottom of a phone, so there the button is just the icon, above the bar.
+  const small = inApp(pathname, "/portal/tasks");
+  const [tucked, setTucked] = useTucked(small);
 
   // Close the phone drawer after navigating.
   const [lastPath, setLastPath] = useState(pathname);
@@ -163,10 +167,15 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
         onClick={() => setDrawer(true)}
         aria-label="Open apps list"
         aria-expanded={drawer}
-        className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-[color:var(--p-accent-strong)] bg-[color:var(--p-cta-bg)] px-4 py-2.5 font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-cta-text)] shadow-[0_6px_18px_rgba(0,0,0,0.3)] md:hidden"
+        onFocus={() => setTucked(false)}
+        className={`fixed left-4 flex items-center rounded-full border border-[color:var(--p-accent-strong)] bg-[color:var(--p-cta-bg)] font-mono text-xs uppercase tracking-[0.14em] text-[color:var(--p-cta-text)] shadow-[0_6px_18px_rgba(0,0,0,0.3)] md:hidden ${
+          small
+            ? `bottom-24 z-30 size-11 justify-center transition-transform duration-200 motion-reduce:transition-none ${tucked ? "-translate-x-[calc(100%-0.25rem)] opacity-80" : ""}`
+            : "bottom-4 z-40 gap-2 px-4 py-2.5"
+        }`}
       >
-        <AppsGlyph className="size-4" />
-        Apps
+        <AppsGlyph className={small ? "size-5" : "size-4"} />
+        {!small && "Apps"}
       </button>
       <div className={`fixed inset-0 z-50 md:hidden ${drawer ? "" : "pointer-events-none"}`} aria-hidden={!drawer}>
         <div
