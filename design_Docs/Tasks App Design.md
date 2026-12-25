@@ -50,6 +50,8 @@ Team Captains get mentor-level task rights here, matching the Team Events decisi
 
 **Expand and collapse.** “Expand all tasks” opens every group and shows every subtask; “Collapse all tasks” hides the subtasks and leaves groups open. They’re above the list on a board or project, and in the Boards list view, where they cover every board shown there.
 
+**Adding.** “+ Add a task” and “+ Add a subtask” are thin lines, shorter than a task, so they take little room between tasks.
+
 **Finished tasks.** A ticked task stays where it is, greyed out, for the rest of the day. After that it’s in its group’s Completed dropdown. Finished subtasks stay under their parent. Unticking puts a task back exactly how it was: status, place, blockers and a call for help.
 
 **Columns.** The list shows status, assignee, due, priority, size, Notes and Links on every board. People who run a board can add up to 15 more of their own: text, number, date, checkbox, a choice from a list, or links. Anyone working on a task can fill them in. Each person can drag columns into their own order and hide ones they don’t use; that’s remembered on their device.

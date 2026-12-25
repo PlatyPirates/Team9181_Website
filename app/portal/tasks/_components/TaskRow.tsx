@@ -98,7 +98,7 @@ export function TaskRow({ c, depth, selected, open, under, onToggle, onOpen, onM
   );
 }
 
-/** Type a task, press Enter, type the next one. */
+/** Type a task, press Enter, type the next one. Kept to a thin line, the same height in use, so nothing below it jumps. */
 export function AddRow({ board: bid, group, parent, depth = 0, autoFocus, onClose }: { board: string; group?: string | null; parent?: Card; depth?: number; autoFocus?: boolean; onClose?: () => void }) {
   const { uid, boot, board, run } = useTasks();
   const [text, setText] = useState("");
@@ -116,11 +116,11 @@ export function AddRow({ board: bid, group, parent, depth = 0, autoFocus, onClos
   };
   const what = parent ? "Add a subtask" : b?.manages || b?.groups.some((g) => g.id === group && g.leads?.includes(uid)) ? "Add a task" : "Suggest a task";
   return (
-    <form onSubmit={(e) => { e.preventDefault(); add(); }} className="border-b border-[color:var(--t-row-line)] py-1.5 pr-2.5 max-md:py-0.5 @2xl:min-w-(--row)" style={{ paddingLeft: `calc(40px + ${depth} * var(--ind, 24px))` }}>
+    <form onSubmit={(e) => { e.preventDefault(); add(); }} className="border-b border-[color:var(--t-row-line)] pr-2.5 @2xl:min-w-(--row)" style={{ paddingLeft: `calc(40px + ${depth} * var(--ind, 24px))` }}>
       <input autoFocus={autoFocus} style={{ left: `calc(40px + ${depth} * var(--ind, 24px))` }} value={text} onChange={(e) => setText(e.target.value)} readOnly={busy} maxLength={300} aria-label={parent ? `${what} to ${parent.title}` : what}
         title="@leo assigns, #machining labels, !fri or !high sets it" placeholder={`+ ${what}`} enterKeyHint="done"
         onKeyDown={(e) => { if (e.key === "Escape" && onClose) { e.stopPropagation(); onClose(); } }} onBlur={() => { if (!text.trim()) onClose?.(); }}
-        className={`${inputCls} !border-transparent !bg-transparent !px-2 !py-1.5 text-[13px] hover:!border-[color:var(--t-dash)] focus:!border-[color:var(--t-dash)] max-md:text-base max-md:placeholder:text-[length:var(--tt,1rem)] @2xl:sticky @2xl:max-w-xl`} />
+        className={`${inputCls} block !h-[18px] !min-h-0 !rounded-md !border-transparent !bg-transparent !px-2 !py-0 text-[12.5px] leading-5 hover:!border-[color:var(--t-dash)] focus:!border-[color:var(--t-dash)] max-md:text-base max-md:placeholder:text-[length:var(--td,0.8rem)] @2xl:sticky @2xl:max-w-xl`} />
     </form>
   );
 }
