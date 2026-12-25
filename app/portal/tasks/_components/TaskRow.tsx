@@ -98,7 +98,8 @@ export function TaskRow({ c, depth, selected, open, under, onToggle, onOpen, onM
   );
 }
 
-/** Type a task, press Enter, type the next one. Kept to a thin line, the same height in use, so nothing below it jumps. */
+/** Type a task, press Enter, type the next one. A thin line until it's clicked or has text in it.
+ *  It waits a moment before shrinking back, so a click on something below it still lands there. */
 export function AddRow({ board: bid, group, parent, depth = 0, autoFocus, onClose }: { board: string; group?: string | null; parent?: Card; depth?: number; autoFocus?: boolean; onClose?: () => void }) {
   const { uid, boot, board, run } = useTasks();
   const [text, setText] = useState("");
@@ -120,7 +121,7 @@ export function AddRow({ board: bid, group, parent, depth = 0, autoFocus, onClos
       <input autoFocus={autoFocus} style={{ left: `calc(40px + ${depth} * var(--ind, 24px))` }} value={text} onChange={(e) => setText(e.target.value)} readOnly={busy} maxLength={300} aria-label={parent ? `${what} to ${parent.title}` : what}
         title="@leo assigns, #machining labels, !fri or !high sets it" placeholder={`+ ${what}`} enterKeyHint="done"
         onKeyDown={(e) => { if (e.key === "Escape" && onClose) { e.stopPropagation(); onClose(); } }} onBlur={() => { if (!text.trim()) onClose?.(); }}
-        className={`${inputCls} block !h-[18px] !min-h-0 !rounded-md !border-transparent !bg-transparent !px-2 !py-0 text-[12.5px] leading-5 hover:!border-[color:var(--t-dash)] focus:!border-[color:var(--t-dash)] max-md:text-base max-md:placeholder:text-[length:var(--td,0.8rem)] @2xl:sticky @2xl:max-w-xl`} />
+        className={`${inputCls} block !h-[19px] !min-h-0 !rounded-md !border-transparent !bg-transparent !px-2 !py-0 text-[12.5px] leading-5 ![transition:height_180ms_ease-out_200ms] motion-reduce:!duration-0 focus:!h-[42px] focus:text-[13.5px] focus:!delay-0 not-placeholder-shown:!h-[42px] hover:!border-[color:var(--t-dash)] focus:!border-[color:var(--t-dash)] max-md:text-base max-md:placeholder:text-[length:var(--td,0.8rem)] @2xl:sticky @2xl:max-w-xl`} />
     </form>
   );
 }
