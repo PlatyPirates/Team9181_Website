@@ -2,7 +2,7 @@
 
 Dec 25, 2026 · @SirFelix
 
-> Source of truth: the Claude Doc at https://claude.ai/artifact/BS1ZjfgZrK7YrkvfsUfQ3U (exported 2026-12-25). Mockup pictures are in the doc and in project files scouting/mockups/.
+> Source of truth: the Claude Doc at https://claude.ai/artifact/BS1ZjfgZrK7YrkvfsUfQ3U (exported 2026-12-25). Mockup pictures are in scouting-mockups/, beside this file.
 
 **Phase 1 (Collect) built Dec 25, 2026**, on migration `0075_scouting.sql`. See `SCOUTING-SETUP.md`.
 
@@ -62,7 +62,7 @@ Other teams report the same. One found Bluetooth [“very sloppy” in the stand
 
 Every entry gets its own ID on the tablet, so scanning it twice never creates a duplicate.
 
-*Image: Mockup of the handoff: a tablet shows a QR code and the collector's phone confirms it*
+![Mockup of the handoff: a tablet shows a QR code and the collector's phone confirms it](scouting-mockups/handoff.png)
 
 ### Will it fit?
 
@@ -132,9 +132,9 @@ Entry screens are built for one hand and use words with color, so red and blue a
 
 The mockups use the 2026 game, a simplified field, and made-up teams and numbers.
 
-*Image: Mockup of the auto screen: a scout draws the robot's path, with a Flip field button above*
+![Mockup of the auto screen: a scout draws the robot's path, with a Flip field button above](scouting-mockups/auto.png)
 
-*Image: Mockup of the teleop screen: large scoring buttons under a match clock*
+![Mockup of the teleop screen: large scoring buttons under a match clock](scouting-mockups/teleop.png)
 
 ### Super scouting
 
@@ -259,7 +259,7 @@ One page for our next match, readable on a phone in the queue:
 
 The briefing opens onto a whiteboard of the field for planning with our alliance partners.
 
-*Image: Mockup of the match plan whiteboard with six robots and two crossing auto paths*
+![Mockup of the match plan whiteboard with six robots and two crossing auto paths](scouting-mockups/plan.png)
 
 - **Starts filled in.** All six robots are placed where scouts saw them start, with their usual auto paths drawn. Paths that cross are circled.
 - **Four boards per match:** auto, teleop, endgame and defense. Each has a pen, arrows, text, an eraser and robots to drag.
@@ -279,7 +279,7 @@ The briefing opens onto a whiteboard of the field for planning with our alliance
 
 The dashboard updates as each match’s entries arrive, and suits a laptop or a screen in the pit. Four graphs are always at the top:
 
-*Image: Mockup of the live dashboard with four graphs and a closed Additional Metrics dropdown*
+![Mockup of the live dashboard with four graphs and a closed Additional Metrics dropdown](scouting-mockups/dash.png)
 
 - **Average points per match,** split into auto, teleop and climb, for the top teams.
 - **Points over the event,** for one team against the event average.
@@ -299,7 +299,7 @@ Eight more sit below in an “Additional Metrics” dropdown. It opens in place,
 | Hidden gems | Who scores more than their event rank suggests? | None |
 | Bonus ranking points | Which teams help earn each bonus? | None |
 
-*Image: Mockup of the Additional Metrics dropdown opened to show eight graphs of made-up data*
+![Mockup of the Additional Metrics dropdown opened to show eight graphs of made-up data](scouting-mockups/dash-more.png)
 
 Any graph can switch to another team or to recent matches only. The graphs follow the season pack, so a new game’s scoring actions appear without new code.
 
@@ -332,7 +332,7 @@ We show gaps to the scouting lead only, as a reason to coach or swap a scout, ne
 3. A side-by-side view helps settle close calls. FIRST’s guide suggests comparing teams in pairs and [ranking at least 24](https://www.firstinspires.org/hubfs/web/program/frc/resources/intro-scouting.pdf?hsLang=en).
 4. During selection, tapping a team marks it taken and the next best choice moves up. This works offline on the drive team’s device.
 
-*Image: Mockup of the picklist: weight sliders beside a ranked list of teams*
+![Mockup of the picklist: weight sliders beside a ranked list of teams](scouting-mockups/pick.png)
 
 A “Why pick us” card does the reverse. It puts our own best numbers and auto on one page to show teams that may choose us.
 
