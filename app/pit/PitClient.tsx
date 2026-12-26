@@ -6,6 +6,7 @@ import { errMsg, rpc, sb } from "@/lib/inventory-client";
 import { ColorPill, EventClock, MatchDayView, Sides, Steps, useLive } from "@/components/scouting/MatchDay";
 import { DEMO_PIT, DEMO_STEPS, STALE, batteryFacts, callFor, clock, colorOf, dayRows, demoDay, isRed, station, until, when, type Clock, type Pit, type Row } from "@/lib/match-day";
 import type { Live } from "@/lib/nexus";
+import { NexusLink } from "@/components/scouting/NexusLink";
 import { BatteryList, DOT, MatchBattery, cta, ghost, matchLabel, type Saves } from "./Batteries";
 import { StreamPage } from "./Stream";
 
@@ -93,6 +94,7 @@ function Real({ token, setToken, onTheme }: { token: string | null; setToken: (t
   }, [starts, ends]);
   const saves = useMemo<Saves>(() => ({
     stream: async (url) => { await rpc("sct_pit_stream", { p_token: token, p_event: event, p_url: url }); await load(); },
+    nexus: async (c) => { await rpc("sct_nexus_link", { p_token: token, p_event: event, p_key: c.event, p_team: c.team, p_code: c.key }); await load(); },
     clock: async (match, at) => { await rpc("sct_pit_clock", { p_token: token, p_event: event, p_match: match, p_at: at && new Date(at).toISOString() }); await load(); },
     use: async (match, u) => { await rpc("sct_pit_use", { p_token: token, p_event: event, p_match: match, p_battery: u?.battery ?? null, p_before: u?.before ?? null, p_after: u?.after ?? null, p_trouble: u?.trouble ?? [], p_note: u?.note ?? null }); await load(); },
     battery: async (b) => { await rpc("sct_pit_battery", { p_token: token, p_id: b.id, p_label: b.label, p_status: b.status, p_note: b.note, p_remove: !!b.remove }); await load(); },
@@ -111,6 +113,7 @@ function Demo({ onTheme }: { onTheme: () => void }) {
   const { day, live } = demoDay(step, now, set);
   const saves: Saves = {
     stream: async (url) => setStream(url),
+    nexus: async () => { /* the demo has nothing to link */ },
     clock: async (k, at) => setSet(k && at ? { k, at, by: "Demo" } : null),
     use: async (match, u) => setOwn((o) => ({ ...o, uses: [...(u ? [{ event: "demo", eventName: day.name, match, by: "Demo", at: new Date().toISOString(), ...u }] : []), ...o.uses.filter((x) => x.match !== match)] })),
     battery: async ({ remove, ...b }) => setOwn((o) => ({ ...o, batteries: remove ? o.batteries.filter((x) => x.id !== b.id) : b.id ? o.batteries.map((x) => (x.id === b.id ? { ...b, id: x.id } : x)) : [...o.batteries, { ...b, id: `n${o.batteries.length}${b.label}` }] })),
@@ -247,6 +250,7 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
           )}
           {live?.news.map((n) => <p key={`${n.at}${n.text}`} className={`${panel} m-0`}>📣 {n.text}{n.at ? <span className={muted}> · {clock(n.at)}</span> : null}</p>)}
           {day && !live?.ours.length && left.length > 0 && <div className={`${panel} text-[0.9em]`}><EventClock day={day} now={now} save={saves.clock} /></div>}
+          {day && day.linked !== undefined && <div className={`${panel} text-[0.9em] empty:hidden`}><NexusLink day={day} link={saves.nexus} /></div>}
           <section aria-label="Next matches" className={panel}>
             <h2 className="mb-[0.3em] mt-0 font-display text-[1.2em] font-bold !text-[color:var(--p-text)]">Next matches</h2>
             {left.length > 1 ? <ul className="m-0 list-none p-0">{left.slice(1, 5).map(round)}</ul> : <p className={`m-0 ${muted}`}>{left.length ? "This is our last scheduled match." : "Nothing scheduled."}</p>}

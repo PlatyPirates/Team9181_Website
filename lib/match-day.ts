@@ -4,7 +4,7 @@ import { videoEmbed } from "./training";
 import { OUR_TEAM, matchName, plannedTime, type Match } from "./scouting";
 
 export interface Clock { k: string; at: number; by: string | null }
-export interface Day { id: string; name: string; starts: string | null; ends: string | null; active: boolean; stream?: string | null; /** Every match with a planned time, in order. */ times?: [key: string, label: string][]; /** When a match really started, the latest one we know. */ clock?: Clock | null; matches: Match[]; teams: Record<string, string> }
+export interface Day { id: string; name: string; starts: string | null; ends: string | null; active: boolean; stream?: string | null; /** Every match with a planned time, in order. */ times?: [key: string, label: string][]; /** When a match really started, the latest one we know. */ clock?: Clock | null; /** It has an event code. */ linked?: boolean; /** Our Nexus QR code is kept with it. */ handout?: boolean; matches: Match[]; teams: Record<string, string> }
 export interface Row { key: string | null; name: string; red: number[]; blue: number[]; state: LiveState; planned: string | null; queue: number | null; deck: number | null; field: number | null; start: number | null; /** Worked out from the schedule, not from Nexus. */ est?: boolean }
 
 // Nexus's own guide: the first call is about 15 minutes before a match, the last one about 7.

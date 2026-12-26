@@ -1,16 +1,20 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { rpc } from "@/lib/inventory-client";
-import { STATIONS, matchName, parseSchedule, parseTeams, stationName } from "@/lib/scouting";
+import { OUR_TEAM, STATIONS, matchName, parseSchedule, parseTeams, stationName } from "@/lib/scouting";
 import { btnCta, btnGhost, btnSmall, card, inputCls, muted, sectionTitle } from "./ui";
 import { addFromScouting } from "@/app/portal/events/actions";
 import { Page, useLoad, useSave, useScouting, type EventRow } from "./shell";
 import type { EventData } from "./Overview";
+import type { TeamCode } from "@/lib/nexus";
 
-export function EventsPage({ first }: { first?: string }) {
+const NexusScan = dynamic(() => import("./NexusScan").then((m) => m.NexusScan), { ssr: false });
+
+export function EventsPage({ first, scan = false }: { first?: string; scan?: boolean }) {
   const { boot } = useScouting();
-  const [open, setOpen] = useState<string | "new" | null>(boot.events.some((e) => e.id === first) ? first! : null);
+  const [open, setOpen] = useState<string | "new" | null>(scan ? "new" : boot.events.some((e) => e.id === first) ? first! : null);
   // What happened in Team Events after a new event was saved. The form itself starts over by then.
   const [note, setNote] = useState<string | null>(null);
   const id = open ?? boot.events.find((e) => e.active)?.id ?? (boot.events.length ? null : "new");
@@ -23,7 +27,7 @@ export function EventsPage({ first }: { first?: string }) {
         </div>
       )}
       {note && <p role="status" className="mb-3 font-semibold">{note}</p>}
-      {(ev || id === "new") && <EventForm key={`form-${id}`} ev={ev} onSaved={(to, said) => { setNote(said ?? null); setOpen(to); }} />}
+      {(ev || id === "new") && <EventForm key={`form-${id}`} ev={ev} scanFirst={scan && id === "new"} onSaved={(to, said) => { setNote(said ?? null); setOpen(to); }} />}
       {ev && <Lists key={`lists-${ev.id}`} ev={ev} />}
     </Page>
   );
@@ -54,7 +58,7 @@ function PageLink({ ev }: { ev: EventRow }) {
   );
 }
 
-function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null, note?: string) => void }) {
+function EventForm({ ev, scanFirst = false, onSaved }: { ev?: EventRow; scanFirst?: boolean; onSaved: (id: string | null, note?: string) => void }) {
   const { boot, reload } = useScouting();
   const [f, setF] = useState({ name: ev?.name ?? "", code: ev?.code ?? "", starts: ev?.starts ?? "", ends: ev?.ends ?? "", pack: ev?.pack ?? boot.packs.find((p) => p.version)?.id ?? "" });
   const { save, busy, mark } = useSave();
@@ -65,18 +69,42 @@ function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null
   useEffect(() => { if (fresh) rpc<boolean>("evt_can", { want: "create" }).then((x) => setMayAdd(x === true)).catch(() => {}); }, [fresh]);
   // The code is enough for the name and the dates.
   const [look, setLook] = useState<{ busy?: boolean; said?: string }>({});
-  const find = async () => {
+  const [scan, setScan] = useState(scanFirst);
+  // Kept with the event once it's saved, so members can use it for Nexus's own alerts.
+  const [code, setCode] = useState<TeamCode | null>(null);
+  const scanned = async (c: TeamCode) => {
+    const { event, team } = c;
+    setScan(false); setCode(c);
+    // The handout for another team still names the right event.
+    const other = team === OUR_TEAM ? "" : ` That was team ${team}'s code, so use ours for Nexus's own notifications.`;
+    const have = boot.events.find((e) => e.id !== ev?.id && e.code && (/^demo/i.test(e.code) ? e.code : `${e.starts?.slice(0, 4)}${e.code}`).toLowerCase() === event);
+    if (have) return setLook({ said: `You already have this event: ${have.name}.${other}` });
+    if (/^demo/.test(event)) {
+      const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      // A demo isn't a real competition, so it stays out of Team Events.
+      setAdd(false);
+      setF((x) => ({ ...x, code: event, name: x.name || "Nexus demo", starts: x.starts || today, ends: x.ends || today }));
+      return setLook({ said: `✓ Read the code for a Nexus demo event.${other}` });
+    }
+    setF((x) => ({ ...x, code: event.slice(4).toUpperCase() }));
+    await find(event, other);
+  };
+  const find = async (code = f.code, more = "") => {
     setLook({ busy: true });
-    const r = await fetch("/api/scouting/official", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: f.code }) }).then((x) => x.json() as Promise<{ info?: { code: string; name: string; starts: string | null; ends: string | null } | null; error?: string }>).catch(() => ({ error: "Couldn't reach the server. Try again.", info: undefined }));
+    const r = await fetch("/api/scouting/official", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).then((x) => x.json() as Promise<{ info?: { code: string; name: string; starts: string | null; ends: string | null } | null; error?: string }>).catch(() => ({ error: "Couldn't reach the server. Try again.", info: undefined }));
     if (r.info) { const i = r.info; setF((x) => ({ ...x, code: i.code, name: i.name, starts: i.starts ?? x.starts, ends: i.ends ?? x.ends })); }
-    setLook({ said: r.error ?? (r.info ? `✓ Found the ${r.info.starts?.slice(0, 4) ?? ""} event. For another year, put it in front, like 2026TXCLE.` : "No event has that code. Check it on FIRST's event site.") });
+    setLook({ said: (r.error ?? (r.info ? `✓ Found the ${r.info.starts?.slice(0, 4) ?? ""} event.${more ? "" : " For another year, put it in front, like 2026TXCLE."}` : "No event has that code. Check it on FIRST's event site.")) + more });
   };
   const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
+    <>
+    {scan && <NexusScan onEvent={scanned} onClose={() => setScan(false)} />}
     <form className={`${card} grid gap-3 p-4 sm:grid-cols-2`} onSubmit={async (e) => {
       e.preventDefault();
-      const id = await save(() => rpc<string>("sct_event_save", { p_id: ev?.id ?? null, p_name: f.name, p_code: f.code, p_starts: f.starts || null, p_ends: f.ends || null, p_pack: f.pack || null }));
+      const id = await save(() => rpc<string>("sct_event_save", { p_id: ev?.id ?? null, p_name: f.name, p_code: f.code.trim().replace(/^\d{4}(?=[a-z])/i, ""), p_starts: f.starts || null, p_ends: f.ends || null, p_pack: f.pack || null }));
       if (!id) return;
+      // The event is saved either way. If this fails, Match day offers to scan it again.
+      if (code?.key && code.team === OUR_TEAM) await rpc("sct_nexus_link", { p_token: null, p_event: id, p_key: code.event, p_team: code.team, p_code: code.key }).catch(() => {});
       let note: string | undefined;
       if (fresh && mayAdd && add && f.starts) {
         const r = await addFromScouting(id).catch(() => ({ error: "Couldn't reach Team Events." }));
@@ -87,7 +115,7 @@ function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null
     }}>
       <label className="sm:col-span-2">Name<input required maxLength={100} className={inputCls} value={f.name} onChange={put("name")} placeholder="Space City @ Friendswood #1" /></label>
       <div><label>Event code<input maxLength={12} className={inputCls} value={f.code} onChange={put("code")} placeholder="TXSPA" /></label>
-        <span className="mt-1.5 flex flex-wrap items-center gap-2"><button type="button" className={btnSmall} disabled={look.busy || f.code.trim().length < 3 || /^demo/i.test(f.code.trim())} onClick={find}>{look.busy ? "Looking…" : "Fill in the name and dates"}</button>{look.said && <span role="status" className={`text-sm font-normal ${muted}`}>{look.said}</span>}</span></div>
+        <span className="mt-1.5 flex flex-wrap items-center gap-2"><button type="button" className={btnSmall} disabled={look.busy || f.code.trim().length < 3 || /^demo/i.test(f.code.trim())} onClick={() => find()}>{look.busy ? "Looking…" : "Fill in the name and dates"}</button><button type="button" className={btnSmall} onClick={() => { setLook({}); setScan(true); }}>Scan the Nexus QR code</button>{look.said && <span role="status" className={`text-sm font-normal ${muted}`}>{look.said}</span>}</span></div>
       <label>Season pack<select className={inputCls} value={f.pack} onChange={put("pack")}><option value="">None yet</option>{boot.packs.map((p) => <option key={p.id} value={p.id}>{p.name}{p.version ? "" : " (not published)"}</option>)}</select></label>
       <label>First day<input type="date" className={inputCls} value={f.starts} onChange={put("starts")} /></label>
       <label>Last day<input type="date" className={inputCls} value={f.ends} onChange={put("ends")} /></label>
@@ -102,6 +130,7 @@ function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null
         {mark}
       </div>
     </form>
+    </>
   );
 }
 

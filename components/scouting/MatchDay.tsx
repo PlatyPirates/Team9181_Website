@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Live } from "@/lib/nexus";
+import { NexusLink } from "./NexusLink";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
 import { BLUE_BG, RED_BG, STALE, callFor, clock, colorOf, dayRows, expected, inMinutes, isRed, station, when, type Day, type Row } from "@/lib/match-day";
 import { OUR_TEAM, matchName } from "@/lib/scouting";
@@ -129,14 +130,16 @@ export function EventClock({ day, now, save }: { day: Day; now: number; save: (m
   );
 }
 
-export function MatchDay({ portal, className = "" }: { portal?: string; className?: string }) {
+export function MatchDay({ portal, className = "", manage = false, scan = false }: { portal?: string; className?: string; /** May manage events. */ manage?: boolean; /** Start with the Nexus scanner open. */ scan?: boolean }) {
   const [day, setDay] = useState<Day | null>(null);
   const { live, now } = useLive(day);
+  // Linking to Nexus comes first while it's missing. It stays there once linked, so the message doesn't jump away.
+  const [top, setTop] = useState<boolean | null>(null);
   const load = useCallback(() => rpc<Day | null>("sct_match_day", { p_portal: portal ?? null }), [portal]);
   useEffect(() => {
     let on = true;
     // Not set up yet, or no permission: the page is fine without the panel.
-    const look = () => { load().then((x) => { if (on) setDay(x); }).catch(() => {}); };
+    const look = () => { load().then((x) => { if (on) { setDay(x); setTop((t) => t ?? x?.linked === false); } }).catch(() => {}); };
     look();
     // Someone in the pit may move the times.
     const again = setInterval(() => { if (document.visibilityState === "visible") look(); }, 120_000);
@@ -145,7 +148,13 @@ export function MatchDay({ portal, className = "" }: { portal?: string; classNam
   // Members without the Competition app see this on the Team Events page, so only show the button to those who may use it.
   const [may, setMay] = useState(false);
   useEffect(() => { rpc<boolean>("sct_can", { want: "open_app" }).then((x) => setMay(x === true)).catch(() => {}); }, []);
-  return day && now ? <MatchDayView day={day} live={live} now={now} className={className} onClock={may && day.active ? async (k, at) => { await rpc("sct_pit_clock", { p_token: null, p_event: day.id, p_match: k, p_at: at && new Date(at).toISOString() }); setDay(await load()); } : undefined} /> : null;
+  const change = async (fn: string, args: Record<string, unknown>) => { await rpc(fn, { p_event: day?.id, ...args }); setDay(await load()); };
+  const nexus = day && may && !portal && day.active && day.linked !== undefined && (
+    <div className="portal-surface mb-4 rounded-2xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4 text-sm text-[color:var(--p-text)] empty:hidden">
+      <NexusLink day={day} start={scan} link={(c) => change("sct_nexus_link", { p_token: null, p_key: c.event, p_team: c.team, p_code: c.key })} member={{ manage, forget: () => change("sct_nexus_forget", {}) }} />
+    </div>
+  );
+  return day && now ? <>{top && nexus}<MatchDayView day={day} live={live} now={now} className={className} onClock={may && day.active ? async (k, at) => { await rpc("sct_pit_clock", { p_token: null, p_event: day.id, p_match: k, p_at: at && new Date(at).toISOString() }); setDay(await load()); } : undefined} />{!top && <div className="mt-4">{nexus}</div>}</> : null;
 }
 
 export function MatchDayView({ day, live, now, className = "", onClock }: { day: Day; live: Live | null; now: number; className?: string; onClock?: (match: string | null, at: number | null) => Promise<void> }) {

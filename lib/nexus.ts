@@ -31,3 +31,13 @@ export function readNexus(raw: unknown, event: string): Live {
     news: list(r.announcements).map(obj).flatMap((a) => { const s = text(a.announcement) ?? text(a.text); return s ? [{ text: s.slice(0, 300), at: time(a.postedTime) }] : []; }).slice(-2),
   };
 }
+
+/** What's in the QR code Nexus gives each team. The key lets people act as that team in Nexus, so treat it like a password. */
+export interface TeamCode { event: string; team: number; key: string | null }
+/** Reads a link like https://frc.nexus/2026txcle/9181?key=… */
+export function readTeamCode(scanned: string): TeamCode | null {
+  let u: URL;
+  try { u = new URL(scanned.trim()); } catch { return null; }
+  const [, event, team] = u.pathname.match(/^\/(demo\d{1,8}|\d{4}[a-z][a-z0-9]{1,11})\/(\d{1,5})\/?$/i) ?? [], key = u.searchParams.get("key");
+  return /^(www\.)?frc\.nexus$/i.test(u.hostname) && event && team ? { event: event.toLowerCase(), team: Number(team), key: key && /^[\w-]{8,200}$/.test(key) ? key : null } : null;
+}

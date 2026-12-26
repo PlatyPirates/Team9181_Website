@@ -33,6 +33,8 @@ Then run `supabase/migrations/0094_scouting_clock.sql` (estimated queue times), 
 
 Then run `supabase/migrations/0095_scouting_live.sql` (instant Nexus updates), the same way.
 
+Then run `supabase/migrations/0096_scouting_nexus_link.sql` (linking with the Nexus QR code), the same way.
+
 There are no new packages or scheduled jobs. These environment variables are optional: `TBA_AUTH_KEY` (teams, schedule and scores), `FRC_API_USERNAME` and `FRC_API_TOKEN` (the backup for it), and `NEXUS_API_KEY` (live queue times).
 
 ### Teams, schedule and scores from The Blue Alliance (recommended)
@@ -44,6 +46,11 @@ There are no new packages or scheduled jobs. These environment variables are opt
 3. In Competition → Admin → Events, enter the event's code (such as `TXSPA`, or `2026TXCLE` for a certain year) and press **Fill in the name and dates**. Pick the season pack, save, then press **Get it now**.
 
 On event days it checks for new scores every few minutes, as long as someone has a Competition page, the pit screen or the scouting app open online.
+At the event, the QR code on our Nexus team handout works too: press **Scan the Nexus QR code** on a new event, or use a picture of it.
+If the current event has no event code yet, anyone who can open Competition can scan it on Match day instead, and so can the pit screen. A phone's camera, a picture or a handheld scanner all work.
+
+Our team's code is kept with the event. Members who can open Competition can show it on Match day to sign up for Nexus's own alerts. It works like a password for our team in Nexus, so don't post it anywhere. The pit screen never shows it, and people who manage events can remove it.
+
 Pasting a schedule still works, and typing scores in under **Collect** covers events that nobody publishes.
 
 Backup, for when The Blue Alliance is down: ask FIRST for a free account at https://frc-events.firstinspires.org/services/API,

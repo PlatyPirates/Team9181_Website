@@ -24,7 +24,7 @@ function useCurrent() {
   return { ev, data, err, pack, started, seen, holes, missing: holes.reduce((n, h) => n + h.robots.length, 0), sub };
 }
 
-export function Overview() {
+export function Overview({ scan = false }: { scan?: boolean }) {
   const { boot, can } = useScouting();
   const { ev, data, err, pack, started, seen, missing, sub } = useCurrent();
   const todo: [boolean, string, string][] = [
@@ -35,10 +35,10 @@ export function Overview() {
     <Page title="Match day" sub={sub} actions={<a href="/scout" className={btnCta}>Start scouting</a>}>
       <div className="grid grid-cols-1 gap-[22px] lg:grid-cols-[minmax(0,1fr)_330px]">
         <div className="min-w-0">
-          {ev && <MatchDay key={ev.id} />}
+          {ev && <MatchDay key={ev.id} manage={can("manage_event")} scan={scan} />}
           {err && <p role="alert" className="text-[color:var(--p-error-text)]">{err}</p>}
           {data && <Matches data={data} />}
-          {!ev && <p className={`${card} p-4 text-sm text-[color:var(--t-muted)]`}>Once an event is set up, our matches and queue times show here.</p>}
+          {!ev && <p className={`${card} p-4 text-sm text-[color:var(--t-muted)]`}>Once an event is set up, our matches and queue times show here.{can("manage_event") && <> At the event already? <Link href="/portal/scouting/event?scan=1" className="font-semibold underline">Set it up with the Nexus QR code</Link>.</>}</p>}
         </div>
         <aside className="grid content-start gap-3.5">
           {can("packs") && can("manage_event") && todo.some(([ok]) => !ok) && (
