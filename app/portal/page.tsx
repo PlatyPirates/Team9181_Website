@@ -4,6 +4,7 @@ import { requireMember, roleLabel } from "@/lib/auth";
 import { myMissingFields } from "@/lib/profile-server";
 import { appsFor } from "@/lib/app-access";
 import PortalTile from "@/components/PortalTile";
+import SnowPlay from "@/components/SnowPlay";
 import AttTileCheckIn from "@/components/AttTileCheckIn";
 import { clock, type MeetingWindow } from "@/lib/attendance";
 import { createClient } from "@/utils/supabase/server";
@@ -228,14 +229,14 @@ export default async function PortalDashboard() {
         <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Your apps</span>
         <span className="h-px flex-1 bg-[color:var(--p-border)]" />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+      <SnowPlay className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
         {apps.map((app) => (
           <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : app.key === "tasks" ? tasks?.note ?? null : null}
             noteTone={app.key === "attendance" && att?.ok ? "ok" : undefined}
             action={app.key === "attendance" ? att?.action : undefined}
             badge={badges[app.key]} />
         ))}
-      </div>
+      </SnowPlay>
     </main>
   );
 }

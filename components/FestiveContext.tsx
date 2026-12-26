@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
 // Christmas decorations state, shared by the header (snow slider), the falling
-// snow and the home page's CardSnowCap. Set up once in the portal layout.
+// snow and the home page's SnowPlay. Set up once in the portal layout.
 
 /** The snow slider's steps: how many flakes are on screen, and the name shown for it. */
 export const SNOW_STOPS: readonly { flakes: number; label: string }[] = [
@@ -59,7 +59,7 @@ export function FestiveProvider({ on, initialSnow, children }: { on: boolean; in
 
 export const useFestive = () => useContext(FestiveCtx);
 
-/** Seconds for a card's snow cap to fill: ~90s at the default, faster with more snow (12s at most snow). */
+/** Seconds for the snow on a home page tile to fill up: ~90s at the default, faster with more snow (12s at most snow). */
 export function snowBuildSeconds(flakes: number) {
   return Math.max(12, Math.min(300, (90 * DEFAULT_SNOW) / Math.max(1, flakes)));
 }
