@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { dropAppFile, dropAppFiles, mayRemove } from "@/lib/app-files";
 import { requireMember } from "@/lib/auth";
 import { getPurContext } from "@/lib/purchases-server";
 import { parseAmount } from "@/lib/finance";
@@ -248,6 +249,7 @@ export async function deleteDraft(id: string): Promise<ActionState> {
     const { sb } = await need();
     const { error } = await sb.rpc("pur_delete_draft", { p_id: id });
     if (error) return err(error);
+    await dropAppFiles("purchases", `requests/${id}`).catch(() => undefined);
     refresh();
     return { ok: true };
   } catch (e) {
@@ -578,9 +580,11 @@ export async function removeFile(id: string): Promise<ActionState> {
   try {
     const { sb } = await need();
     const { data: f } = await sb.from("pur_files").select("bucket, path").eq("id", id).maybeSingle();
-    const { error } = await sb.from("pur_files").delete().eq("id", id);
+    const may = f?.bucket === "purchases" && await mayRemove(sb, "purchases", f.path as string);
+    const { error, count } = await sb.from("pur_files").delete({ count: "exact" }).eq("id", id);
     if (error) return err(error);
-    if (f?.bucket === "purchases") await sb.storage.from("purchases").remove([f.path as string]);
+    if (!count) return { error: "You can't remove that one." };
+    if (f && may) await dropAppFile("purchases", f.path as string);
     refresh();
     return { ok: true };
   } catch (e) {
@@ -622,9 +626,10 @@ export async function setVendorCert(id: string, path: string | null): Promise<Ac
   try {
     const { sb } = await need("manage_vendors");
     const { data: old } = await sb.from("pur_vendors").select("tax_cert_path").eq("id", id).maybeSingle();
+    const was = old?.tax_cert_path as string | null, may = was !== path && await mayRemove(sb, "purchases", was);
     const { error } = await sb.from("pur_vendors").update({ tax_cert_path: path, ...(path ? { tax_exempt: true } : {}) }).eq("id", id);
     if (error) return err(error);
-    if (old?.tax_cert_path && old.tax_cert_path !== path) await sb.storage.from("purchases").remove([old.tax_cert_path as string]);
+    if (was && may) await dropAppFile("purchases", was);
     refresh();
     return { ok: true };
   } catch (e) {

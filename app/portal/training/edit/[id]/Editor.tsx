@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { uploadAppFile } from "@/lib/app-files-client";
 import { createClient } from "@/utils/supabase/client";
 import { srcUrl, type UrlMap } from "@/components/training/Blocks";
 import Player from "../../m/[slug]/Player";
@@ -88,11 +89,10 @@ function useUpload(moduleId: string, uploadMb: number, addUrl: (path: string, ur
     if (f.size > uploadMb * 1024 * 1024) return { error: `That file is ${fmtSize(f.size)}. The limit is ${uploadMb} MB.` };
     const safe = f.name.replace(/[^\w.\- ]+/g, "_").replace(/\s+/g, "-").slice(-120) || "file";
     const path = `modules/${moduleId}/${crypto.randomUUID()}-${safe}`;
-    const sb = createClient();
-    const { error } = await sb.storage.from("training").upload(path, f, { contentType: f.type || "application/octet-stream" });
-    if (error) return { error: error.message };
-    const { data } = await sb.storage.from("training").createSignedUrl(path, 3600);
-    if (data?.signedUrl) addUrl(path, data.signedUrl);
+    const { error, url } = await uploadAppFile("training", path, f);
+    if (error) return { error };
+    const show = url ?? (await createClient().storage.from("training").createSignedUrl(path, 3600)).data?.signedUrl;
+    if (show) addUrl(path, show);
     return { path, name: f.name, size: f.size };
   }, [moduleId, uploadMb, addUrl]);
 }

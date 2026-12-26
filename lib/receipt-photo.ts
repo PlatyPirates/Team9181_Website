@@ -1,16 +1,5 @@
 "use client";
-// Shrinks receipt photos in the browser before they're uploaded. The full-size photo is never sent.
-import { createClient } from "@/utils/supabase/client";
-
-const DEFAULT_KB = 400;
-let limitKb: Promise<number> | null = null;
-
-/** Purchases > Settings > "Shrink receipt photos to". */
-function maxKb(): Promise<number> {
-  limitKb ??= Promise.resolve(createClient().from("pur_settings").select("receipt_max_kb").maybeSingle())
-    .then(({ data }) => Number(data?.receipt_max_kb) || DEFAULT_KB, () => DEFAULT_KB);
-  return limitKb;
-}
+// Shrinks photos in the browser before they're uploaded: Competition uses it. Receipts go to Drive at full size.
 
 const MAX_PIXELS = 3_200_000; // about 1550 x 2060
 const MAX_EDGE = 4000;        // long till receipts keep their width
@@ -26,9 +15,9 @@ export function fileType(f: File): string {
  * A JPEG at or under the size limit. PDFs, small photos and photos this browser can't open
  * (HEIC outside Safari) come back unchanged. Location and other photo details are dropped.
  */
-export async function shrinkPhoto(file: File, targetKb?: number): Promise<File> {
+export async function shrinkPhoto(file: File, targetKb: number): Promise<File> {
   if (!fileType(file).startsWith("image/")) return file;
-  const limit = (targetKb ?? (await maxKb())) * 1024;
+  const limit = targetKb * 1024;
   const img = await createImageBitmap(file).catch(() => null);
   if (!img) return file;
   try {

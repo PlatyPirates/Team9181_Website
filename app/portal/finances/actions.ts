@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
+import { dropAppFile, mayRemove } from "@/lib/app-files";
 import { requireMember } from "@/lib/auth";
 import { getFinContext } from "@/lib/finance-server";
 import { parseAmount, type FinPerm } from "@/lib/finance";
@@ -109,13 +110,12 @@ export async function deleteEntry(kind: "expense" | "income", id: string): Promi
     const { sb } = await need("record", "submit_expense");
     if (!UUID.test(id)) return { error: "Not found." };
     const table = kind === "income" ? "fin_income" : "fin_expenses";
-    if (kind === "expense") {
-      const { data } = await sb.from("fin_expenses").select("receipt_path").eq("id", id).maybeSingle();
-      if (data?.receipt_path) await sb.storage.from("finance").remove([data.receipt_path as string]);
-    }
+    const path = kind === "expense" ? (await sb.from("fin_expenses").select("receipt_path").eq("id", id).maybeSingle()).data?.receipt_path as string | null : null;
+    const may = await mayRemove(sb, "finance", path);
     const { error, count } = await sb.from(table).delete({ count: "exact" }).eq("id", id);
     if (error) return { error: error.message };
     if (!count) return { error: "You can't delete that one." };
+    if (path && may) await dropAppFile("finance", path);
     refresh();
     return { ok: true };
   } catch (e) {
@@ -142,9 +142,11 @@ export async function attachReceipt(id: string, path: string | null): Promise<Ac
     if (!UUID.test(id)) return { error: "Not found." };
     if (path && (!path.startsWith(`receipts/${id}/`) || path.includes(".."))) return { error: "Upload failed. Try again." };
     const { data: cur } = await sb.from("fin_expenses").select("receipt_path").eq("id", id).maybeSingle();
-    if (cur?.receipt_path && cur.receipt_path !== path) await sb.storage.from("finance").remove([cur.receipt_path as string]);
-    const { error } = await sb.from("fin_expenses").update({ receipt_path: path }).eq("id", id);
+    const old = cur?.receipt_path as string | null, may = old !== path && await mayRemove(sb, "finance", old);
+    const { error, count } = await sb.from("fin_expenses").update({ receipt_path: path }, { count: "exact" }).eq("id", id);
     if (error) return { error: error.message };
+    if (!count) return { error: "You can't change that one." };
+    if (old && may) await dropAppFile("finance", old);
     refresh();
     return { ok: true };
   } catch (e) {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SUBTEAMS } from "@/lib/profile";
-import { AUDIENCES, DOC_BUCKET, SECTIONS, TYPES, ago, badgeOf, checkState, docHref, label, seasonLabel, seasonNow, today, type DocRow, type EventRef } from "@/lib/docs";
+import { AUDIENCES, DOC_BUCKET, SECTIONS, TYPES, ago, badgeOf, checkState, rowHref, label, seasonLabel, seasonNow, today, type DocRow, type EventRef } from "@/lib/docs";
 import { viewUrls } from "@/lib/files-client";
 import { errMsg, rpc } from "@/lib/inventory-client";
 import { useDocs } from "./shell";
@@ -38,7 +38,7 @@ export function useMeta() {
   const { topic } = useDocs();
   return {
     topics: (d: DocRow) => d.topics.map((t) => topic(t)?.name).filter(Boolean).join(", "),
-    site: (d: DocRow) => { try { return d.kind === "link" && d.url ? new URL(d.url).hostname.replace(/^www\./, "") : null; } catch { return null; } },
+    site: (d: DocRow) => { if (d.lesson) return d.lesson.path ? `Training: ${d.lesson.title}` : "Training"; try { return d.kind === "link" && d.url ? new URL(d.url).hostname.replace(/^www\./, "") : null; } catch { return null; } },
   };
 }
 
@@ -50,7 +50,7 @@ export function DocLine({ d, sub, right, star = true }: { d: DocRow; sub: ReactN
     <li className="relative flex min-h-[58px] items-center gap-3 border-b border-[color:var(--t-row-line)] px-3.5 py-2.5 last:border-b-0 hover:bg-[color:var(--p-hint-bg)]">
       <Badge d={d} />
       <div className="min-w-0 flex-1">
-        <Link href={docHref(d.code)} className="block break-words text-[14.5px] font-semibold leading-snug text-[color:var(--p-text)]! no-underline after:absolute after:inset-0 hover:underline">{d.title}</Link>
+        <Link href={rowHref(d)} className="block break-words text-[14.5px] font-semibold leading-snug text-[color:var(--p-text)]! no-underline after:absolute after:inset-0 hover:underline">{d.title}</Link>
         <div className="truncate text-[12.5px] text-[color:var(--t-muted)]">{sub}</div>
         {right && <div className="sm:hidden">{right}</div>}
       </div>
@@ -62,7 +62,7 @@ export function DocLine({ d, sub, right, star = true }: { d: DocRow; sub: ReactN
 
 export function Recent({ d }: { d: DocRow }) {
   const m = useMeta();
-  return <DocLine d={d} star={false} sub={dot(m.topics(d), `${d.kind === "link" ? "added" : "changed"} ${ago(d.changed)}${d.by ? ` by ${d.by}` : ""}`)} right={<CheckMark d={d} />} />;
+  return <DocLine d={d} star={false} sub={dot(m.topics(d), d.lesson && m.site(d), `${d.kind === "link" ? "added" : "changed"} ${ago(d.changed)}${d.by ? ` by ${d.by}` : ""}`)} right={<CheckMark d={d} />} />;
 }
 
 // ---------------------------------------------------------------- pictures

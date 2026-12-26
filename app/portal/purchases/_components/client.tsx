@@ -2,8 +2,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { uploadFile } from "@/lib/files-client";
-import { fileType, shrinkPhoto } from "@/lib/receipt-photo";
+import { uploadAppFile } from "@/lib/app-files-client";
+import { fileType } from "@/lib/receipt-photo";
 import { READ_KINDS, countedTotal, payingFiles, priceEach, sameStore, sumReceipts, type Receipt, type ReceiptFields } from "@/lib/receipts";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
@@ -707,14 +707,13 @@ export function ArrivalDates({ id, lines, whole, orderWide }: { id: string; line
 
 // ---------------------------------------------------------------- files
 
-/** Shrinks a photo, uploads it and adds it to a purchase or order. */
-async function addToPurchase(target: { requestId?: string; orderId?: string }, picked: File, kind: string): Promise<ActionState> {
-  const f = await shrinkPhoto(picked);
+/** Uploads a file at full size and adds it to a purchase or order. */
+async function addToPurchase(target: { requestId?: string; orderId?: string }, f: File, kind: string, onPct?: (n: number) => void): Promise<ActionState> {
   const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
   const folder = target.requestId ? `requests/${target.requestId}` : `orders/${target.orderId}`;
   const path = `${folder}/${crypto.randomUUID()}-${safe}`;
-  const { error } = await uploadFile("purchases", path, f, { contentType: fileType(f) });
-  if (error) return { error: error.message };
+  const { error } = await uploadAppFile("purchases", path, f, onPct);
+  if (error) return { error };
   return addFile(target, path, f.name, kind);
 }
 
@@ -728,6 +727,7 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt", check 
   const [fresh, setFresh] = useState<{ id: string; file: File } | null>(null); // just added: read it from here, at full size
   const [kind, setKind] = useState(defaultKind);
   const [msg, setMsg] = useState<string | null>(null);
+  const [pct, setPct] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const label = (k: string) => FILE_KINDS.find((x) => x.key === k)?.label ?? k;
@@ -742,7 +742,7 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt", check 
               <div className="flex flex-wrap items-center gap-2">
               <span className={`font-mono text-[0.6rem] uppercase ${faint}`}>{label(f.kind)}</span>
               {f.url ? <a href={f.url} target="_blank" rel="noreferrer" className="text-[color:var(--p-accent)] underline">{f.name}</a> : <span>{f.name}</span>}
-              {f.url && <DownloadButton bucket={f.bucket} path={f.path} name={f.name} />}
+              {f.url && <DownloadButton bucket={f.bucket} path={f.path} name={f.name} url={f.url} />}
               {f.canRemove && <ActButton action={removeFile.bind(null, f.id)} label="Remove" confirm="Yes, remove" />}
               </div>
               {READ_KINDS.includes(f.kind) && <ReceiptDetails file={f} fresh={fresh?.id === f.id ? fresh.file : null} check={check} canRead={canAdd} sum={paying.includes(f) ? sum : null} />}
@@ -757,19 +757,18 @@ export function FileBox({ target, canAdd, files, defaultKind = "receipt", check 
             {FILE_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
           </select>
           <label className={`${btnSmall} cursor-pointer`}>
-            {busy ? "Uploading…" : "Upload a file"}
-            <input type="file" className="sr-only" accept="image/*,application/pdf" disabled={busy}
+            {busy ? (pct == null ? "Uploading…" : `Uploading… ${pct}%`) : "Upload a file"}
+            <input type="file" className="sr-only" disabled={busy}
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
                 if (!f) return;
-                if (f.size > 25 * 1024 * 1024) { setMsg("That file is over 25 MB."); return; }
-                setBusy(true);
-                const r = await addToPurchase(target, f, kind).catch((): ActionState => ({ error: "Upload failed. Try again." }));
+                setBusy(true); setPct(null);
+                const r = await addToPurchase(target, f, kind, setPct).catch((): ActionState => ({ error: "Upload failed. Try again." }));
                 setBusy(false);
                 setMsg(r.error ?? null);
                 if (r.error) return;
-                if (r.id) setFresh({ id: r.id, file: f });
+                if (r.id && /^image\/|\/pdf$/.test(fileType(f))) setFresh({ id: r.id, file: f });
                 router.refresh();
               }} />
           </label>
@@ -789,7 +788,7 @@ export function CertUpload({ vendorId, hasCert, onSaved }: { vendorId: string; h
     <span className="inline-flex flex-wrap items-center gap-2">
       <label className={`${btnSmall} cursor-pointer`}>
         {busy ? "Uploading…" : hasCert ? "Replace certificate" : "Upload certificate"}
-        <input type="file" className="sr-only" accept="image/*,application/pdf" disabled={busy}
+        <input type="file" className="sr-only" disabled={busy}
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
@@ -797,8 +796,8 @@ export function CertUpload({ vendorId, hasCert, onSaved }: { vendorId: string; h
             setBusy(true);
             const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "certificate";
             const path = `vendors/${vendorId}/${crypto.randomUUID()}-${safe}`;
-            const { error } = await createClient().storage.from("purchases").upload(path, f, { contentType: f.type || "application/octet-stream" });
-            if (error) { setBusy(false); setMsg(error.message); return; }
+            const { error } = await uploadAppFile("purchases", path, f);
+            if (error) { setBusy(false); setMsg(error); return; }
             const r = await onSaved(path);
             setBusy(false);
             setMsg(r.error ?? null);

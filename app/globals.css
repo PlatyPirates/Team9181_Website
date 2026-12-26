@@ -775,3 +775,8 @@
   .doc-book .doc-prose figure img { max-height: 3.1in; }
   .doc-book .doc-prose [data-sized="1"] img { max-height: 6in; object-fit: contain; }
 }
+
+/* Documentation's search panel. Maroon on the light theme, and set apart from the page on the other two. */
+.doc-find { --f-bg: #3f0f1a; --f-line: transparent; --f-title: #fffdf8; --f-text: #fffdf8; --f-box: #fffdf8; --f-box-line: rgba(255, 253, 248, 0.3); --f-box-text: #221d1b; --f-hint: #7a7266; }
+.portal-root[data-portal-theme="heritage"] .doc-find { --f-bg: #f6ead1; --f-line: rgba(201, 162, 75, 0.5); --f-title: #3f0f1a; --f-text: #3f0f1a; --f-box: #fffdf8; --f-box-line: rgba(63, 15, 26, 0.35); --f-box-text: #3f0f1a; --f-hint: rgba(63, 15, 26, 0.65); }
+.portal-root[data-portal-theme="dark"] .doc-find { --f-bg: #1a1816; --f-line: rgba(233, 228, 216, 0.12); --f-title: #cfc8b8; --f-text: #cfc8b8; --f-box: #0f0d0c; --f-box-line: rgba(233, 228, 216, 0.22); --f-box-text: #e9e4d8; --f-hint: rgba(233, 228, 216, 0.6); }

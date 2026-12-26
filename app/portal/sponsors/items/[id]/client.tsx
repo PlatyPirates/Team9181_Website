@@ -2,7 +2,7 @@
 // Interactive pieces of an opportunity's page.
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { createClient } from "@/utils/supabase/client";
+import { uploadAppFile } from "@/lib/app-files-client";
 import ActionForm, { type FormState } from "../../_components/ActionForm";
 import { Field, btnGhost, btnSmall, errorBox, faint, inputBase, inputCls, muted } from "../../_components/ui";
 import {
@@ -219,13 +219,12 @@ export function Uploader({ itemId, replaces }: { itemId: string; replaces?: { id
   const [drag, setDrag] = useState(false);
   const upload = async (files: FileList | File[]) => {
     setErr("");
-    const sb = createClient();
     for (const f of Array.from(files)) {
       if (f.size > 25 * 1024 * 1024) { setErr(`${f.name} is over 25 MB. Add a link to it instead.`); continue; }
       setBusy(`Uploading ${f.name}…`);
       const path = `items/${itemId}/${crypto.randomUUID()}/${safeFileName(f.name)}`;
-      const { error } = await sb.storage.from("funding").upload(path, f, { contentType: f.type || "application/octet-stream" });
-      if (error) { setErr(`${f.name}: ${error.message}`); continue; }
+      const { error } = await uploadAppFile("funding", path, f);
+      if (error) { setErr(`${f.name}: ${error}`); continue; }
       const r = await registerDocument(itemId, { path, title: replaces?.title ?? f.name, mime: f.type, size: f.size, tag, replacesId: replaces?.id ?? null });
       if (r.error) setErr(r.error);
       if (replaces) break;

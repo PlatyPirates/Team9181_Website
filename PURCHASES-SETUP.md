@@ -69,16 +69,18 @@ Purchases pages read its new columns). It doesn't change any stock when it runs.
 - Out-of-pocket purchases and gifts: tick "Check these items in through Receiving" (off by default), or turn it
   on later on the purchase page. Paying back and recording the gift don't wait for it.
 
-## Receipts: smaller photos, read into text
+## Receipts: kept in Google Drive, read into text
 1. Run `npm install` (adds `onnxruntime-web` and `pdfjs-dist`).
 2. Run `supabase/migrations/0058_receipt_reading.sql` after 0057, **before** the code is deployed (the
    Purchases pages read its new table). If you ran an earlier copy of this file, run it again.
 
 No API key or outside service: the phone, tablet or computer that adds the receipt does the reading.
 
-- Photos are shrunk in the browser to about 400 KB before upload (Purchases > Settings, 100 to 900). This
-  covers Purchases files and Finances receipts. PDFs are stored as they are. So are HEIC photos a browser
-  can't open, and those can't be read into text.
+- Files go to Google Drive at full size, any kind, up to 5 GB (`0090_purchase_files_in_drive.sql`, see section 5f of
+  DOCUMENTATION-SETUP.md). The app shows the text and opens a file only when someone clicks it. Photos keep the
+  details the phone saved in them, such as where they were taken.
+- An iPhone HEIC photo can't be read when it's added in a browser that can't open it. "Read into text" works on it
+  once it's in Drive.
 - Receipts and invoices on a purchase are read into text: store, date, items, tax, total. The text
   sits under the file, flags anything that doesn't match, and the buyer can copy the total and date over.
 - "Correct it" under a receipt fixes anything that was read wrong, and "Type it in" covers one that can't be
@@ -90,7 +92,7 @@ No API key or outside service: the phone, tablet or computer that adds the recei
 - It reads printed receipts in English. Handwriting and badly crumpled or faded receipts often come out wrong.
 - Code: `lib/receipt-reader/` (two PaddleOCR models, Apache 2.0) and `lib/receipt-parse.ts` (the rules that
   pick out the store, date, items and totals; add stores to `STORES` there).
-- Receipts added in the Finances ledger are shrunk but not read.
+- Receipts added in the Finances ledger are kept in Drive the same way, but not read.
 
 ## Several receipts, and items to leave out
 No setup. With two or more receipts on a purchase, Files shows what they add up to and whether that matches

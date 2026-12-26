@@ -2,7 +2,7 @@
 // Writing a page: the words, pictures and labels. The page is only saved when Save is pressed, and until then
 // a draft is kept on this device, so a closed tab doesn't lose it.
 import { useRouter } from "next/navigation";
-import { putFile } from "@/app/portal/events/_components/forms";
+import { putFile } from "@/lib/drive-upload";
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { EditorContent, Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes, useEditor, useEditorState, type Editor, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";

@@ -5,13 +5,13 @@ import { videoEmbed } from "@/lib/training";
 export const DOC_PERMS = ["open_app", "write", "check", "organize_subteam", "place", "organize", "folders", "website", "manage_permissions"] as const;
 export type DocPerm = (typeof DOC_PERMS)[number];
 
-export type DocKind = "drive" | "page" | "link" | "media";
+export type DocKind = "drive" | "page" | "link" | "media" | "training";
 export const TYPES = { howto: "How-to", reference: "Reference", notebook: "Notebook entry", decision: "Decision", notes: "Meeting notes", form: "Form" } as const;
 export const SECTIONS = { robot: "Robot", competition: "Competition", outreach: "Outreach", offseason: "Offseason", code: "Code", cad: "CAD", notebook: "Docs and notebook", other: "Other" } as const;
 export const AUDIENCES = { everyone: "Everyone", staff: "Mentors and Leads", leads: "Leads only", people: "Only people I pick" } as const;
 export type Audience = keyof typeof AUDIENCES;
 export const FEEDS = { docs: "Docs", media: "Media tab", logos: "Logos" } as const;
-export const KINDS = { page: "Portal page", google: "Google file", file: "Other file", link: "Web link" } as const;
+export const KINDS = { page: "Portal page", google: "Google file", file: "Other file", link: "Web link", training: "Training" } as const;
 export const DOC_BUCKET = "documentation";
 
 export const label = (map: Record<string, string>, k: string | null | undefined): string => (k ? map[k] ?? k : "");
@@ -22,6 +22,7 @@ export function badgeOf(d: { kind: string; mime?: string | null; name?: string |
   const m = d.mime ?? "", ext = /\.([a-z0-9]{1,6})$/i.exec(d.name ?? "")?.[1]?.toLowerCase() ?? "";
   if (d.kind === "page") return { text: "PAGE", color: "#6b1e2a" };
   if (d.kind === "link") return { text: "LINK", color: "#475569" };
+  if (d.kind === "training" && !d.name) return { text: "LESSON", color: "#0f766e" };
   if (m.startsWith("image/")) return { text: "PHOTO", color: "#be185d" };
   if (m.startsWith("video/")) return { text: "VIDEO", color: "#be185d" };
   if (m.endsWith(".document") || ["doc", "docx", "odt", "rtf"].includes(ext)) return { text: "DOC", color: "#1d4ed8" };
@@ -60,6 +61,7 @@ export interface Boot {
 export interface DocRow {
   id: string; code: string; kind: DocKind; mime: string | null; title: string; name: string | null; summary: string | null; type: string | null; season: number | null; subteam: string | null;
   url: string | null; drive: string | null; topics: string[]; owner: string | null; changed: string; by: string | null; checked: string | null; check_by: string | null; replaced: boolean; pinned: boolean; star: boolean;
+  /** Training: the lesson, and the file's path when it's one of the lesson's files. */ lesson?: { slug: string; title: string; path: string | null; /** Its id under /api/files, once it's in Drive. */ file: string | null } | null;
   /** Notebook entries: the day the work was done, when someone set it. */ day?: string | null;
   /** Search only: the matching sentence, with ⟦ ⟧ around the words that matched. */ hit?: string | null;
 }
@@ -89,6 +91,9 @@ export interface Album { id: string; name: string; mine: boolean; by: string | n
 export interface Rich { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: Rich[] }
 
 export const docHref = (code: string) => `/portal/documentation/d/${code}`;
+/** Where a doc opens from a list. A lesson opens in Training. */
+export const rowHref = (d: DocRow) => (d.lesson && !d.lesson.path ? lessonHref(d.lesson.slug) : docHref(d.code));
+export const lessonHref = (slug: string) => `/portal/training/m/${slug}`;
 /** The short address on QR labels. It always points at the public site's address, whichever copy of the site prints it. */
 export const shortUrl = (code: string) => `${(process.env.NEXT_PUBLIC_SITE_URL || "https://www.team9181.org").replace(/\/$/, "")}/d/${code}`;
 export const isUuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);

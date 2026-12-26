@@ -92,7 +92,6 @@ export interface PurSettings {
   submit_mode: "everyone" | "selected";
   gift_sponsor_at: number;
   /** Receipt photos are shrunk to about this size before upload. */
-  receipt_max_kb: number;
   subteams: string[];
 }
 

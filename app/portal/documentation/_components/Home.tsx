@@ -17,15 +17,15 @@ export function Home() {
   const { data, err } = useLoad("home", () => rpc<{ pinned: DocRow[]; recent: DocRow[]; starred: DocRow[]; popular: string[]; due?: DocRow[] }>("doc_home"));
   return (
     <Page>
-      <section className="rounded-[18px] bg-[#3f0f1a] px-4 py-5 text-[#fffdf8] sm:px-8 sm:py-7">
-        <h1 className="!m-0 font-display !text-[26px] font-extrabold leading-tight !text-[#fffdf8] sm:!text-[30px]">What are you looking for?</h1>
+      <section className="doc-find portal-surface rounded-[18px] border border-[color:var(--f-line)] bg-[color:var(--f-bg)] px-4 py-5 text-[color:var(--f-text)] sm:px-8 sm:py-7">
+        <h1 className="!m-0 font-display !text-[26px] font-extrabold leading-tight !text-[color:var(--f-title)] sm:!text-[30px]">What are you looking for?</h1>
         <form role="search" className="mt-3.5 flex flex-wrap gap-2.5" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get("q")?.toString().trim(); router.push(`${BASE}/browse${q ? `?q=${encodeURIComponent(q)}` : ""}`); }}>
-          <input name="q" type="search" aria-label="Search docs" placeholder="Try “swerve zeroing” or “bumper rules”" className="min-w-0 flex-[1_1_16rem] rounded-xl border-0 bg-[#fffdf8] px-4 py-3.5 text-base text-[#221d1b] placeholder:text-[#7a7266]" />
+          <input name="q" type="search" aria-label="Search docs" placeholder="Try “swerve zeroing” or “bumper rules”" className="min-w-0 flex-[1_1_16rem] rounded-xl border border-[color:var(--f-box-line)] bg-[color:var(--f-box)] px-4 py-3.5 text-base text-[color:var(--f-box-text)] placeholder:text-[color:var(--f-hint)]" />
           <button className="flex-none rounded-xl bg-[#c9a24b] px-6 py-3.5 text-[15px] font-bold text-[#3f0f1a] max-sm:w-full hover:bg-[#d9b661]">Search</button>
         </form>
         {!!data?.popular.length && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]"><span className="opacity-75">Searched a lot this week:</span>
-            {data.popular.map((q) => <Link key={q} href={`${BASE}/browse?q=${encodeURIComponent(q)}`} className="rounded-[10px] border border-white/30 px-2.5 py-0.5 text-[#fffdf8]! no-underline hover:bg-white/10">{q}</Link>)}</div>
+            {data.popular.map((q) => <Link key={q} href={`${BASE}/browse?q=${encodeURIComponent(q)}`} className="rounded-[10px] border border-[color:var(--f-box-line)] px-2.5 py-0.5 text-[color:var(--f-text)]! no-underline hover:underline">{q}</Link>)}</div>
         )}
       </section>
       {err && <p role="alert" className={`${errorBox} mt-4`}>{err}</p>}

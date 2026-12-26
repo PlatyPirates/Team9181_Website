@@ -1,4 +1,5 @@
 import "server-only";
+import { appFileUrls } from "@/lib/app-files";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
@@ -48,7 +49,6 @@ export const getPurContext = cache(async (me: Member): Promise<PurContext> => {
     overrun_abs: num(s?.overrun_abs, 25),
     emergency_limit: num(s?.emergency_limit, 100),
     gift_sponsor_at: num(s?.gift_sponsor_at, 1000),
-    receipt_max_kb: num(s?.receipt_max_kb, 400),
     submit_mode: s?.submit_mode === "selected" ? "selected" : "everyone",
     subteams: (s?.subteams as string[] | undefined) ?? [],
   };
@@ -197,12 +197,11 @@ export async function loadFiles(sb: SB, opts: { requestId?: string; orderId?: st
     ...x, subtotal: num(x.subtotal), shipping: num(x.shipping), discount: num(x.discount), tax: num(x.tax), total: num(x.total),
   }]));
   for (const r of rows) r.receipt = receipts.get(r.id) ?? null;
-  for (const bucket of ["purchases", "finance"]) {
+  for (const bucket of ["purchases", "finance"] as const) {
     const paths = rows.filter((r) => r.bucket === bucket).map((r) => r.path);
     if (!paths.length) continue;
-    const { data: signed } = await sb.storage.from(bucket).createSignedUrls(paths, 600);
-    const m = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
-    for (const r of rows) if (r.bucket === bucket) r.url = m.get(r.path) ?? undefined;
+    const urls = await appFileUrls(sb, bucket, paths, 600);
+    for (const r of rows) if (r.bucket === bucket) r.url = urls[r.path];
   }
   return rows;
 }

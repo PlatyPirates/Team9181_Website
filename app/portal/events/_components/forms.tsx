@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { putFile } from "@/lib/drive-upload";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { AUDIENCES, bytesLabel } from "@/lib/events";
 import {
@@ -180,22 +181,6 @@ export function WrapupForm({ id, reached, estimate, audience, outcome, partners,
 // Photo and video upload, straight from the browser to the event's Drive folder.
 // ---------------------------------------------------------------------------
 type Job = { name: string; size: number; pct: number; error?: string; done?: boolean };
-
-export function putFile(url: string, file: File, onPct: (n: number) => void): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open("PUT", url);
-    x.setRequestHeader("Content-Type", file.type);
-    x.upload.onprogress = (e) => { if (e.lengthComputable) onPct(Math.round((e.loaded / e.total) * 100)); };
-    x.onload = () => {
-      if (x.status >= 200 && x.status < 300) {
-        try { resolve((JSON.parse(x.responseText) as { id: string }).id); } catch { reject(new Error("Google didn't say where the file went.")); }
-      } else reject(new Error(`Upload failed (${x.status}).`));
-    };
-    x.onerror = () => reject(new Error("The connection dropped. Try again."));
-    x.send(file);
-  });
-}
 
 export function MediaUploader({ eventId, ready, canConnect = false }: { eventId: string; ready: boolean; canConnect?: boolean }) {
   const [jobs, setJobs] = useState<Job[]>([]);

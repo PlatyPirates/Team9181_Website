@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { appFileUrls } from "@/lib/app-files";
 import { loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
 import { OPEN_STATUSES, money, ref, seasonLabel, shortDate, vendorUrl, type VendorItem } from "@/lib/purchases";
 import { indentLabel } from "@/lib/finance";
@@ -26,7 +27,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
   const names = await peopleNames(sb, visible.map((r) => r.requested_by));
   const edit = ctx.can("manage_vendors");
   const certUrl = v.tax_cert_path && (ctx.can("order") || edit)
-    ? (await sb.storage.from("purchases").createSignedUrl(v.tax_cert_path, 600)).data?.signedUrl ?? null : null;
+    ? (await appFileUrls(sb, "purchases", [v.tax_cert_path], 600))[v.tax_cert_path] ?? null : null;
   const spend = new Map<string, number>();
   for (const r of visible) if (["approved", "ordered", "received", "reimbursed"].includes(r.status) && r.season)
     spend.set(r.season, (spend.get(r.season) ?? 0) + Number(r.actual_total ?? r.approved_total ?? r.est_total));

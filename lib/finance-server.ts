@@ -1,4 +1,5 @@
 import "server-only";
+import { appFileUrls } from "@/lib/app-files";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
@@ -86,12 +87,7 @@ export async function loadAccounts(sb: SB): Promise<Account[]> {
 }
 
 export async function signReceipts(sb: SB, paths: (string | null | undefined)[], seconds = 600): Promise<Record<string, string>> {
-  const unique = Array.from(new Set(paths.filter(Boolean) as string[]));
-  if (!unique.length) return {};
-  const { data } = await sb.storage.from("finance").createSignedUrls(unique, seconds);
-  const out: Record<string, string> = {};
-  for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
-  return out;
+  return appFileUrls(sb, "finance", paths, seconds);
 }
 
 export async function pendingRequests(ctx: FinContext): Promise<number> {

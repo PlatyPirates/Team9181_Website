@@ -2,8 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { viewUrls } from "@/lib/files-client";
-import { shrinkPhoto } from "@/lib/receipt-photo";
+import { appFileUrl } from "@/lib/app-files-client";
 import { readReceipt } from "@/lib/receipt-reader";
 import { money, shortDate } from "@/lib/purchases";
 import { addsUp, countedTotal, leftOut, receiptText, sameStore, type Receipt, type ReceiptFields, type ReceiptsSum } from "@/lib/receipts";
@@ -24,16 +23,17 @@ export async function saveReading(fileId: string, fields: ReceiptFields, edited 
 }
 
 async function stored(bucket: string, path: string): Promise<Blob> {
-  const url = (await viewUrls(bucket, [path]))[path];
+  const at = await appFileUrl(bucket, path), url = at?.startsWith("/") ? `${at}?picture` : at; // a photo this browser may not know comes as one it does
   const res = url ? await fetch(url) : null;
   if (!res?.ok) throw new Error("no file");
   return res.blob();
 }
 
 /** Saves a file to this device under its own name. */
-export function DownloadButton({ bucket, path, name }: { bucket: string; path: string; name: string }) {
+export function DownloadButton({ bucket, path, name, url }: { bucket: string; path: string; name: string; url?: string }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  if (url?.startsWith("/")) return <a href={`${url}?download`} download className={btnSmall} aria-label={`Download ${name}`}>Download</a>;
   return (
     <>
       <button type="button" className={btnSmall} disabled={busy} aria-label={`Download ${name}`} onClick={async () => {
@@ -245,11 +245,10 @@ export function ReceiptStart({ file, vendors, onFile, onRead }: { file: File | n
           const picked = e.target.files?.[0];
           e.target.value = "";
           if (!picked) return;
-          if (picked.size > 25 * 1024 * 1024) { setNote("That file is over 25 MB."); return; }
           setBusy(true); setNote(null);
           try {
-            onFile(await shrinkPhoto(picked));
-            const r = await readReceipt(picked, vendors); // the full-size photo reads better
+            onFile(picked);
+            const r = await readReceipt(picked, vendors);
             if (r.fields) { onRead(r.fields); setNote("Filled in from the receipt."); }
             else setNote(`${r.error} Fill the form in yourself.`);
           } catch { setNote("Couldn't read it. Fill the form in yourself."); }

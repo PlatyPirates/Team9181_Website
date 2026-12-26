@@ -3,7 +3,7 @@
 // Shows nothing for people who can't open Documentation, and nothing when there are none and they can't add any.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { badgeOf, docHref, type DocRow, type UseApp } from "@/lib/docs";
+import { badgeOf, rowHref, type DocRow, type UseApp } from "@/lib/docs";
 import { errMsg, rpc } from "@/lib/inventory-client";
 
 interface Data { change: boolean; docs: DocRow[] }
@@ -30,7 +30,7 @@ export default function DocsBox({ app, id, wrap, box, head }: { app: UseApp; id:
   const found = hits.q === q ? hits.rows.filter((h) => !data.docs.some((d) => d.id === h.id)) : null;
   const body = (
     <div className="min-w-0 basis-full text-sm">
-      {data.docs.length > 0 && <ul className="!m-0 grid !list-none gap-1.5 !p-0">{data.docs.map((d) => <li key={d.id} className="flex items-center gap-2"><Tag d={d} /><Link href={docHref(d.code)} className="min-w-0 break-words font-semibold">{d.title}</Link>{data.change && <button type="button" onClick={() => set(d, false)} aria-label={`Take off ${d.title}`} className="px-1.5 py-1 leading-none">×</button>}</li>)}</ul>}
+      {data.docs.length > 0 && <ul className="!m-0 grid !list-none gap-1.5 !p-0">{data.docs.map((d) => <li key={d.id} className="flex items-center gap-2"><Tag d={d} /><Link href={rowHref(d)} className="min-w-0 break-words font-semibold">{d.title}</Link>{data.change && <button type="button" onClick={() => set(d, false)} aria-label={`Take off ${d.title}`} className="px-1.5 py-1 leading-none">×</button>}</li>)}</ul>}
       {data.change && (adding ? (
         <div className="mt-1.5">
           <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setAdding(false); setQ(""); } if (e.key === "Enter") e.preventDefault(); }} placeholder="Find a doc" aria-label="Find a doc" className="portal-surface w-full rounded-[9px] border border-[color:var(--p-border-strong)] bg-[color:var(--p-input-bg)] px-3 py-2 text-sm text-[color:var(--p-text)]" />

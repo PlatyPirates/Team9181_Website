@@ -64,9 +64,6 @@ export default async function PurchaseSettings({ ctx }: { ctx: PurContext }) {
           <Field label="Offer a sponsor listing once someone has given ($)" hint="Confirmed gifts from Purchases, all seasons together">
             <input name="gift_sponsor_at" defaultValue={s.gift_sponsor_at} inputMode="decimal" className={inputCls} />
           </Field>
-          <Field label="Shrink receipt photos to about (KB)" hint="Between 100 and 900. Bigger keeps more detail and uses more storage.">
-            <input name="receipt_max_kb" type="number" min={100} max={900} defaultValue={s.receipt_max_kb} className={inputCls} />
-          </Field>
           <Field label="Who can submit requests">
             <select name="submit_mode" defaultValue={s.submit_mode} className={inputCls}>
               <option value="everyone">Everyone with Submit (all students by default)</option>

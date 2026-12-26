@@ -2,7 +2,7 @@
 // Browse by topic, and search. One page, because both show the same list with the same filters.
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { KINDS, TYPES, docHref, label, seasonLabel, type DocList, type DocRow } from "@/lib/docs";
+import { KINDS, TYPES, rowHref, label, seasonLabel, type DocList, type DocRow } from "@/lib/docs";
 import { rpc } from "@/lib/inventory-client";
 import { Badge, CheckMark, DocLine, Empty, Hit, Star, dot, metaLine, useMeta } from "./bits";
 import { Ask, AskLine } from "./Ask";
@@ -88,7 +88,7 @@ export function Browse({ init }: { init: BrowseArgs }) {
               <article key={d.id} className={`${card} relative mb-2.5 flex gap-3.5 p-3.5 hover:bg-[color:var(--p-hint-bg)]`}>
                 <span className="pt-0.5"><Badge d={d} /></span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3"><Link href={docHref(d.code)} className="break-words text-base font-bold leading-snug text-[color:var(--t-title)]! no-underline after:absolute after:inset-0 hover:underline">{d.title}</Link><CheckMark d={d} /></div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3"><Link href={rowHref(d)} className="break-words text-base font-bold leading-snug text-[color:var(--t-title)]! no-underline after:absolute after:inset-0 hover:underline">{d.title}</Link><CheckMark d={d} /></div>
                   {(d.hit || d.summary) && <p className="!mb-1.5 !mt-1 break-words text-sm leading-relaxed">{d.hit ? <Hit text={d.hit} /> : d.summary}</p>}
                   <div className="text-[12.5px] text-[color:var(--t-muted)]">{dot(label(TYPES, d.type), meta.topics(d), meta.site(d) ?? d.owner ?? d.by, seasonLabel(d.season))}</div>
                 </div>

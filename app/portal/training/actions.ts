@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { dropAppFiles } from "@/lib/app-files";
 import { requireMember } from "@/lib/auth";
 import { TRN_CONTENT_TAG, getTrnContext, publishedContent, signPaths } from "@/lib/training-server";
 import { AREAS, BADGE_ICONS, cleanDraft, uploadPaths, type EmbedResolved, type QResult } from "@/lib/training";
@@ -113,6 +114,7 @@ export async function deleteModule(moduleId: string): Promise<SaveResult> {
   const { error } = await sb.rpc("trn_delete_module", { mod: moduleId });
   if (error) return { error: clean(error) };
   // The function checked the caller's rights; tidy the module's uploads with the service client.
+  await dropAppFiles("training", `modules/${moduleId}`).catch(() => undefined);
   try {
     const admin = createAdminClient();
     const { data: files } = await admin.storage.from("training").list(`modules/${moduleId}`, { limit: 1000 });

@@ -108,6 +108,35 @@ No migration needed.
 - Training lessons have a **Layout** block with the same structures, and a **Size** and **Place** for images and videos. Quizzes, checks and tasks can't go inside a layout.
 - Phones show the sections one under the other. Markdown copies keep what's in them, one after the other.
 
+## 5e. Training and Grants & Sponsors files in Drive
+
+Run `supabase/migrations/0089_app_files_in_drive.sql` after 0088. If 0084 or 0086 is ever run again, run 0087, 0088 and 0089 again after it.
+
+It uses the two folders picked in Documentation, Admin, Settings:
+
+- **Training pictures and files** go in the whole team's folder: Training / the lesson's name.
+- **Hands-on task photos** go in the private folder: Training / Hands-on task photos.
+- **Sponsor files, logos and write-ups** go in the private folder: Grants & Sponsors / season / funder and title. Anyone who can open that Drive folder can open them there, so check who has access to it.
+- **Records marked confidential** go in "Portal files" in the team Google account's own My Drive, which isn't shared with anyone. They move at the next background check after someone changes the switch.
+- A sponsor write-up is a Markdown copy of the answers, what was sent, and the handoff notes. It leaves out amounts, contacts and private notes. It needs the private folder to be picked.
+- Files already in Supabase move over in the background, or with **Look now**. Each is removed from Supabase only once Drive has an identical copy. Files added in the last two hours wait.
+- If Google Drive can't be reached, an upload goes to Supabase and is moved later.
+
+Published lessons and the files in them show up in Documentation's search, marked Training. Quiz questions are left out. Sponsor files stay out of that search.
+
+## 5f. Purchases and Finances files in Drive
+
+Run `supabase/migrations/0090_purchase_files_in_drive.sql` after 0089. If 0089 is ever run again, run 0090 again after it.
+
+Files go in the private folder, at full size, any kind, up to 5 GB:
+
+- **Purchases / season / P-0012 and title**: receipts, quotes, invoices and other files on a purchase.
+- **Purchases / season / Orders**: files on an order, named with the date, vendor and order number.
+- **Purchases / Tax certificates**: vendors' certificates.
+- **Finances / season / Receipts**: named with the date and store.
+
+Files already in Supabase move over the same way as above. Removing a file in the portal puts it in Drive's trash. These files stay out of Documentation's search.
+
 Not built: finding photos by what's in them. A small trial on the three robot photos on the public site told a robot from a logo, but couldn't reliably pick out parts. The model is also about 600 MB, too big to run on the website's server.
 
 ## 6. Check these with the real accounts
@@ -119,5 +148,6 @@ Testing used a stand-in for Google Drive and for Supabase, so try these once:
 - **Get access** as a student who isn't a member of the Shared drive.
 - Uploading a photo in Media, and a picture in a page.
 - A page's copy showing up in Drive.
+- A picture added to a lesson, and a file added to a sponsor record.
 - A word that's only inside a PDF, a day after 0086.
 - The notebook's PDF from Chrome, and a printed QR label scanned with a phone.

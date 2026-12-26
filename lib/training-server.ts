@@ -4,6 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { appFileUrls } from "@/lib/app-files";
 import { requireMember, type Member } from "@/lib/auth";
 import { MODULE_COLS, canSeeOthers, canWrite, type Content, type BadgeRow, type EmbedResolved, type MemberBadge, type Section, type ModuleRow, type ProgressRow, type TrnContext, type TrnPerm } from "@/lib/training";
 import type { BlockStates, ClaimState } from "@/components/training/Interactive";
@@ -56,11 +57,9 @@ export async function myProgress(sb: SB, memberId: string): Promise<Map<string, 
   return new Map(((data ?? []) as ProgressRow[]).map((p) => [p.module_id, p]));
 }
 
-/** Signed URLs (1 hour) for files in the training bucket. */
+/** Links to files uploaded in Training. */
 export async function signPaths(sb: SB, paths: string[]): Promise<Record<string, string>> {
-  if (!paths.length) return {};
-  const { data } = await sb.storage.from("training").createSignedUrls(paths, 3600);
-  return Object.fromEntries((data ?? []).filter((s) => s.signedUrl && s.path).map((s) => [s.path as string, s.signedUrl as string]));
+  return appFileUrls(sb, "training", paths, 3600);
 }
 
 export async function peopleNames(sb: SB, ids: (string | null | undefined)[]): Promise<Record<string, string>> {

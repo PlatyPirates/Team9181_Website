@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { appFileUrls } from "@/lib/app-files";
 import { requireMember, type Member } from "@/lib/auth";
 import {
   FUNDER_COLS, ITEM_COLS, MONEY_COLS, nextDue, progressOf, seasonFor,
@@ -69,14 +70,9 @@ export async function activeMembers(sb: SB): Promise<MemberOption[]> {
   return (data ?? []).map((p) => ({ id: p.id as string, name: (p.full_name as string) || (p.username as string), role: p.role as string }));
 }
 
-/** Signed links for files the viewer may read (the storage policy checks access). */
+/** Links to files the viewer may read (the database checks access). */
 export async function signPaths(sb: SB, paths: (string | null | undefined)[], seconds = 600): Promise<Record<string, string>> {
-  const unique = Array.from(new Set(paths.filter(Boolean) as string[]));
-  if (!unique.length) return {};
-  const { data } = await sb.storage.from("funding").createSignedUrls(unique, seconds);
-  const out: Record<string, string> = {};
-  for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
-  return out;
+  return appFileUrls(sb, "funding", paths, seconds);
 }
 
 // ---------------------------------------------------------------- list

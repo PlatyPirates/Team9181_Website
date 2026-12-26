@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Sheet } from "@/app/portal/inventory/_components/ui";
-import { putFile } from "@/app/portal/events/_components/forms";
+import { putFile } from "@/lib/drive-upload";
 import { finishMediaUpload, startMediaUpload } from "@/app/portal/events/actions";
 import { Seg } from "@/components/portal/look";
 import useNarrowScreen from "@/components/useNarrowScreen";

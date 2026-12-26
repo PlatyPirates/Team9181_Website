@@ -36,12 +36,12 @@ function Inner() {
   const again = async () => { await reload(); await reboot(); };
   const lookNow = () => look.save(async () => {
     for (let i = 0; i < 40; i++) {
-      const r = await fetch("/api/documentation/sync", { method: "POST" }), j = (await r.json().catch(() => ({}))) as { error?: string; skipped?: string };
+      const r = await fetch("/api/documentation/sync", { method: "POST" }), j = (await r.json().catch(() => ({}))) as { error?: string; skipped?: string; more?: boolean };
       if (!r.ok || j.error) throw new Error(j.error ?? "Couldn't check Google Drive.");
       if (j.skipped) throw new Error(j.skipped === "already running" ? "A check is already running. Try again in a minute." : `Nothing checked: ${j.skipped}.`);
       const d = await rpc<AdminData>("doc_admin");
       await reload();
-      if (!d.todo.folders && !d.todo.text && !d.todo.thumbs) break;
+      if (!j.more && !d.todo.folders && !d.todo.text && !d.todo.thumbs) break;
     }
     await reboot();
   }, "✓ Up to date");

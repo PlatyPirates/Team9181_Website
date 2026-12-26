@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { uploadFile } from "@/lib/files-client";
-import { fileType, shrinkPhoto } from "@/lib/receipt-photo";
+import { uploadAppFile } from "@/lib/app-files-client";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
 import { attachReceipt, deleteEntry, setEntryCategory, type ActionState } from "../actions";
@@ -73,18 +72,18 @@ export function DeleteEntry({ kind, id, after, label = "Delete" }: { kind: "expe
   );
 }
 
-async function uploadReceipt(expenseId: string, picked: File): Promise<string | null> {
-  const f = await shrinkPhoto(picked);
-  const safe = f.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "receipt";
+async function uploadReceipt(expenseId: string, picked: File, onPct?: (n: number) => void): Promise<string | null> {
+  const safe = picked.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "receipt";
   const path = `receipts/${expenseId}/${crypto.randomUUID()}-${safe}`;
-  const { error } = await uploadFile("finance", path, f, { contentType: fileType(f) });
-  if (error) return error.message;
+  const { error } = await uploadAppFile("finance", path, picked, onPct);
+  if (error) return error;
   const r = await attachReceipt(expenseId, path);
   return r.error ?? null;
 }
 
 export function ReceiptBox({ expenseId, url, canEdit }: { expenseId: string; url: string | null; canEdit: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const [pct, setPct] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   return (
@@ -92,14 +91,13 @@ export function ReceiptBox({ expenseId, url, canEdit }: { expenseId: string; url
       {url ? <a href={url} target="_blank" rel="noreferrer" className="text-[color:var(--p-accent)] underline">Open receipt</a> : <span className={muted}>No receipt yet.</span>}
       {canEdit && (
         <label className={`${btnSmall} cursor-pointer`}>
-          {busy ? "Uploading…" : url ? "Replace" : "Upload receipt"}
-          <input type="file" className="sr-only" accept="image/*,application/pdf" disabled={busy}
+          {busy ? (pct == null ? "Uploading…" : `Uploading… ${pct}%`) : url ? "Replace" : "Upload receipt"}
+          <input type="file" className="sr-only" disabled={busy}
             onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f) return;
-              if (f.size > 25 * 1024 * 1024) { setMsg("That file is over 25 MB."); return; }
-              setBusy(true);
-              const err = await uploadReceipt(expenseId, f);
+              setBusy(true); setPct(null); setMsg(null);
+              const err = await uploadReceipt(expenseId, f, setPct);
               setBusy(false);
               setMsg(err);
               if (!err) router.refresh();
@@ -221,7 +219,7 @@ export function EntryForm({ kind, action, values, categories, funds, accounts, m
           )}
           {!values?.id && (
             <Field label="Receipt (photo or PDF)" hint="Up to 25 MB.">
-              <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
+              <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
             </Field>
           )}
         </>

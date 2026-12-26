@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import useNarrowScreen from "@/components/useNarrowScreen";
-import { AUDIENCES, SECTIONS, TYPES, USE_APPS, docHref, driveFrames, label, seasonLabel, type DocFull, type DocRow, type Rich, type Use } from "@/lib/docs";
+import { AUDIENCES, SECTIONS, TYPES, USE_APPS, docHref, lessonHref, driveFrames, label, seasonLabel, type DocFull, type DocRow, type Rich, type Use } from "@/lib/docs";
 import { frontMatter, toMarkdown } from "@/lib/docs-markdown";
 import { rpc } from "@/lib/inventory-client";
 import { getAccess, makeGoogleDoc } from "../actions";
@@ -43,6 +43,10 @@ export function DocPage({ code }: { code: string }) {
           {d.kind === "page" && <DocBody doc={d.body ?? { type: "doc" }} />}
           {d.kind === "link" && d.url && <a href={d.url} target="_blank" rel="noopener noreferrer" className={btnCta}>Open {hostOf(d.url)}</a>}
           {d.kind === "drive" && <DriveFile d={d} />}
+          {d.lesson && <div className="flex flex-wrap gap-2">
+            {d.lesson.file && <a href={`/api/files/${d.lesson.file}`} target="_blank" rel="noopener noreferrer" className={btnCta}>Open the file</a>}
+            <Link href={lessonHref(d.lesson.slug)} className={d.lesson.file ? btnGhost : btnCta}>{d.lesson.path ? "Go to the lesson" : "Open the lesson"}</Link>
+          </div>}
         </article>
         <Side key={`${d.id}${d.changed}`} d={d} again={again} topicPath={topicPath} />
       </div>

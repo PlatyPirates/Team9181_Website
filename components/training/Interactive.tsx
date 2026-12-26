@@ -3,7 +3,7 @@
 // Live: graded in the database through server actions (learners never get the
 // answer keys). Preview (editor): graded locally from the draft.
 import { createContext, useContext, useState } from "react";
-import { createClient } from "@/utils/supabase/client";
+import { uploadAppFile } from "@/lib/app-files-client";
 import RichText from "./RichText";
 import {
   answered, fmtSize, gradeLocal, shortDate,
@@ -261,8 +261,8 @@ function TaskBlock({ b, ctx }: { b: Extract<Block, { type: "task" }>; ctx: PlayC
     if (file && b.evidence !== "none") {
       const safe = file.name.replace(/[^\w.\- ]+/g, "_").replace(/\s+/g, "-").slice(-100) || "photo";
       path = `evidence/${ctx.moduleId}/${ctx.meId}/${crypto.randomUUID()}-${safe}`;
-      const { error } = await createClient().storage.from("training").upload(path, file, { contentType: file.type || "image/jpeg" });
-      if (error) { setBusy(false); return setErr(error.message); }
+      const { error } = await uploadAppFile("training", path, file);
+      if (error) { setBusy(false); return setErr(error); }
     }
     const r = await claimTask(ctx.moduleId, b.id, note, path);
     setBusy(false);

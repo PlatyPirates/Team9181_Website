@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { createClient } from "@/utils/supabase/client";
+import { uploadAppFile } from "@/lib/app-files-client";
 import ActionForm from "../../_components/ActionForm";
 import { Field, btnGhost, btnSmall, inputCls, muted } from "../../_components/ui";
 import { saveFunder, setFunderLogo } from "../actions";
@@ -70,8 +70,8 @@ export function LogoUploader({ funderId, hasLogo }: { funderId: string; hasLogo:
     if (f.size > 5 * 1024 * 1024) { setMsg("Logos must be under 5 MB."); return; }
     setMsg("Uploading…");
     const path = `funders/${funderId}/${crypto.randomUUID()}-${safeFileName(f.name)}`;
-    const { error } = await createClient().storage.from("funding").upload(path, f, { contentType: f.type });
-    if (error) { setMsg(error.message); return; }
+    const { error } = await uploadAppFile("funding", path, f);
+    if (error) { setMsg(error); return; }
     const r = await setFunderLogo(funderId, path);
     setMsg(r.error ?? "Logo saved");
   };

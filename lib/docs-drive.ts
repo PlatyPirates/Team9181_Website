@@ -1,8 +1,10 @@
 import "server-only";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { GoogleError } from "@/lib/calendar/google";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { DOC_BUCKET, SECTIONS, TYPES, docHref, label, seasonLabel, type Rich } from "@/lib/docs";
+import { saveWriteUps, tidyAppFiles } from "@/lib/app-files";
+import { copyIn, fileName, moveTo, trash, upload } from "@/lib/drive-io";
 import { frontMatter, picturesIn, toMarkdown } from "@/lib/docs-markdown";
 import { fileText, sheetText, tidyText } from "@/lib/docs-text";
 import { drive, driveRow, driveToken, findOrMakeFolder, folderAlive } from "@/lib/events-drive";
@@ -14,7 +16,6 @@ import { remove, s3Enabled, signedUrls } from "@/lib/files";
 // off, so it fits in the background job and in the "Look now" button.
 
 const API = "https://www.googleapis.com/drive/v3";
-const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FOLDER = "application/vnd.google-apps.folder";
 // The location saved inside a photo is never asked for.
 const FIELDS = "id,name,mimeType,size,parents,md5Checksum,webViewLink,createdTime,modifiedTime,trashed,imageMediaMetadata(width,height,time),videoMediaMetadata(width,height,durationMillis),lastModifyingUser(displayName)";
@@ -37,15 +38,14 @@ async function ask<T>(admin: Admin, fn: string, args: Record<string, unknown> = 
   return data as T;
 }
 
-/** Without the portal's own files: a page's text, photos and videos can sit in a folder that Documentation shows, and the page itself is what people should find. */
+/** Without the portal's own files: a page's text, photos and videos can sit in a folder that Documentation shows, and the page itself is what people should find. Sponsor files are only for people who may see them in Grants & Sponsors. */
 async function notOurs(admin: Admin, files: GFile[]): Promise<GFile[]> {
   const ours = new Set<string>();
   for (let i = 0; i < files.length; i += 100) {
     const ids = files.slice(i, i + 100).map((f) => f.id);
-    const [a, b] = await Promise.all([admin.from("doc_copies").select("file_id").in("file_id", ids), admin.from("doc_files").select("drive_id").in("drive_id", ids)]);
-    if (a.error || b.error) throw new Error((a.error ?? b.error)!.message);
-    for (const x of a.data) ours.add(x.file_id as string);
-    for (const x of b.data) ours.add(x.drive_id as string);
+    const found = await Promise.all([admin.from("doc_copies").select("id:file_id").in("file_id", ids), admin.from("doc_files").select("id:drive_id").in("drive_id", ids),
+      admin.from("app_files").select("id:drive_id").in("drive_id", ids), admin.from("funding_copies").select("id:file_id").in("file_id", ids)]);
+    for (const r of found) { if (r.error) throw new Error(r.error.message); for (const x of r.data) ours.add(x.id as string); }
   }
   return files.filter((f) => !ours.has(f.id));
 }
@@ -174,8 +174,9 @@ async function downloaded(token: string, id: string): Promise<Buffer> {
 async function readTexts(admin: Admin, token: string, until: number): Promise<number> {
   let n = 0;
   while (Date.now() < until) {
-    const { data } = await admin.from("doc_items").select("id, drive_id, mime, name, text_tries, doc_folders!inner(is_on)").eq("text_state", "todo").eq("doc_folders.is_on", true).is("gone_at", null).order("text_tries").limit(4);
-    if (!data?.length) break;
+    const { data: files } = await admin.from("doc_items").select("id, drive_id, mime, name, text_tries, doc_folders!inner(is_on)").eq("text_state", "todo").eq("doc_folders.is_on", true).is("gone_at", null).order("text_tries").limit(4);
+    const data = files?.length ? files : await ask<{ id: string; drive_id: string; mime: string; name: string | null; text_tries: number }[]>(admin, "doc_training_unread", { p_limit: 4 });
+    if (!data.length) break;
     // Counted before reading, so a file that stops the whole run isn't tried forever.
     await Promise.all(data.map((d) => admin.from("doc_items").update({ text_tries: (d.text_tries as number) + 1, ...((d.text_tries as number) >= 3 ? { text_state: "failed" } : {}) }).eq("id", d.id as string)));
     await Promise.all(data.map(async (d) => {
@@ -214,19 +215,6 @@ export async function photoBytes(token: string, id: string): Promise<{ body: Arr
 }
 
 // ---------------------------------------------------------------- copies in Drive
-async function upload(token: string, meta: Record<string, unknown>, mime: string, body: Uint8Array | string, id?: string): Promise<string> {
-  const mark = `docs${crypto.randomUUID()}`, head = `--${mark}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${mark}\r\nContent-Type: ${mime}\r\n\r\n`;
-  const r = await fetch(`${UPLOAD}${id ? `/${enc(id)}` : ""}?uploadType=multipart&supportsAllDrives=true&fields=id`, {
-    method: id ? "PATCH" : "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${mark}` },
-    body: Buffer.concat([Buffer.from(head), Buffer.from(body), Buffer.from(`\r\n--${mark}--`)]), cache: "no-store",
-  });
-  const j = (await r.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
-  if (!r.ok || !j.id) throw new GoogleError(j.error?.message ?? `Drive error ${r.status}`, r.status);
-  return j.id;
-}
-const trash = (token: string, id: string) => drive(token, "PATCH", `/files/${enc(id)}`, { trashed: true }).catch(() => undefined);
-const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
-
 interface CopyItem { id: string; code: string; title: string; summary: string | null; type: string | null; season: number | null; subteam: string | null; tags: string[]; aliases: string[]; audience: string | null; section: string | null; check_by: string | null; checked_at: string | null; changed_at: string; changed_by: string | null; deleted_at: string | null; place_id: string | null; place_drive: string | null }
 
 async function topicNames(admin: Admin, ids: string[]): Promise<Map<string, { name: string; top: string }[]>> {
@@ -250,8 +238,7 @@ export async function pageRoots(admin: Admin): Promise<Roots> {
 export const filesDir = (token: string, root: string) => findOrMakeFolder(token, root === "root" ? "Portal page photos and videos" : "Photos and videos", root);
 
 async function moveFile(admin: Admin, token: string, f: { id: string; drive_id: string; dir: string }, root: string, dir: string, name?: string): Promise<void> {
-  // Someone may have deleted it in Drive. The rest of the page still gets saved.
-  await drive(token, "PATCH", `/files/${enc(f.drive_id)}?${f.dir === dir ? "" : `addParents=${enc(dir)}&removeParents=${enc(f.dir)}&`}fields=id`, name ? { name } : {}).catch((e) => { if (!(e instanceof GoogleError) || e.status !== 404) throw e; });
+  await moveTo(token, f.drive_id, f.dir, dir, name);
   await admin.from("doc_files").update({ root, dir, ...(name ? { name } : {}) }).eq("id", f.id);
 }
 
@@ -281,14 +268,9 @@ async function emptyStorage(admin: Admin, token: string, until: number): Promise
         let id = had?.id as string | undefined;
         if (!id) {
           const { data: i } = await admin.from("doc_items").select("audience, created_by").eq("id", item).maybeSingle();
-          const url = (await signedUrls(admin, DOC_BUCKET, [path], 300))[path], r = url ? await fetch(url, { cache: "no-store" }) : null;
-          if (!r?.ok) throw new Error(`Supabase couldn't send ${path}.`);
-          const bytes = new Uint8Array(await r.arrayBuffer()), mime = r.headers.get("content-type") ?? "image/jpeg", root = (i?.audience ?? "everyone") === "everyone" ? roots.open : roots.some, dir = await filesDir(token, root), name = path.split("/").pop()!;
-          const file = await upload(token, { name, parents: [dir] }, mime, bytes);
-          // The one in Supabase is only deleted once Drive has exactly the same file.
-          const { md5Checksum } = await drive<{ md5Checksum?: string }>(token, "GET", `/files/${enc(file)}?fields=md5Checksum`);
-          if (md5Checksum !== createHash("md5").update(bytes).digest("hex")) { await trash(token, file); throw new Error("Drive didn't get the whole file."); }
-          const { data, error } = await admin.from("doc_files").insert({ item_id: item, drive_id: file, name, mime, size: bytes.length, root, dir, old_path: path, created_by: i?.created_by ?? null }).select("id").single();
+          const url = (await signedUrls(admin, DOC_BUCKET, [path], 300))[path], root = (i?.audience ?? "everyone") === "everyone" ? roots.open : roots.some, dir = await filesDir(token, root), name = path.split("/").pop()!;
+          const { id: file, mime, size } = await copyIn(token, url, name, dir);
+          const { data, error } = await admin.from("doc_files").insert({ item_id: item, drive_id: file, name, mime, size, root, dir, old_path: path, created_by: i?.created_by ?? null }).select("id").single();
           if (error) { await trash(token, file); throw new Error(error.message); }
           id = data.id as string;
         }
@@ -423,7 +405,7 @@ async function saveIndex(admin: Admin, token: string, s: Settings): Promise<void
   for (const [dir, open] of [[s.copies_dir, true], [s.private_dir, false]] as const) {
     if (!dir) continue;
     const rows = shown.filter((r) => ((r.audience ?? "everyone") === "everyone" && (r.doc_folders?.audience ?? "everyone") === "everyone") === open);
-    const csv = [["Title", "Kind", "Topics", "Type", "Season", "Sub-team", "Tags", "Changed", "Portal link", "File or web link"], ...rows.map((r) => [r.title, r.kind === "drive" ? "Drive file" : r.kind === "page" ? "Portal page" : "Web link",
+    const csv = [["Title", "Kind", "Topics", "Type", "Season", "Sub-team", "Tags", "Changed", "Portal link", "File or web link"], ...rows.map((r) => [r.title, r.kind === "drive" ? "Drive file" : r.kind === "page" ? "Portal page" : r.kind === "training" ? "Training" : "Web link",
       (topics.get(r.id) ?? []).map((t) => t.name).join("; "), label(TYPES, r.type), seasonLabel(r.season), r.subteam, r.tags.join("; "), r.changed_at.slice(0, 10), `${siteOrigin()}${docHref(r.code)}`, r.url])].map((l) => l.map(csvCell).join(",")).join("\n");
     const name = "Documentation index.csv", q = `name = '${name}' and '${dir}' in parents and trashed = false`;
     const hit = (await drive<{ files?: { id: string }[] }>(token, "GET", `/files?q=${enc(q)}&fields=files(id)&pageSize=1&includeItemsFromAllDrives=true&corpora=allDrives`)).files?.[0]?.id;
@@ -443,7 +425,7 @@ async function takeBack(admin: Admin, token: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------- all of it, until the time runs out
-export interface SyncResult { skipped?: string; changed?: number; read?: number; texts?: number; copies?: number; error?: string }
+export interface SyncResult { skipped?: string; changed?: number; read?: number; texts?: number; copies?: number; /** There are still uploads to move from Supabase. */ more?: boolean; error?: string }
 
 export async function syncDocs(ms: number): Promise<SyncResult> {
   const admin = createAdminClient();
@@ -459,12 +441,15 @@ export async function syncDocs(ms: number): Promise<SyncResult> {
     out.changed = await readChanges(admin, token, until);
     out.read = await readFolders(admin, token, until);
     const moved = [await emptyStorage(admin, token, Math.min(until, Date.now() + ms / 4)), await placeFiles(admin, token, until)].find(Boolean);
+    const apps = await tidyAppFiles(admin, token, Math.min(until, Date.now() + ms / 3));
+    out.more = apps.more;
     const c = await saveCopies(admin, token, s as Settings, Math.min(until, Date.now() + ms / 3));
     out.copies = c.saved;
+    const w = await saveWriteUps(admin, token, Math.min(until, Date.now() + ms / 4));
     out.texts = await readTexts(admin, token, Math.min(until, Date.now() + ms / 2));
     await takeBack(admin, token);
     if (Date.now() < until) await saveIndex(admin, token, s as Settings);
-    out.error = moved ?? c.error;
+    out.error = moved ?? apps.error ?? c.error ?? w.error;
   } catch (e) {
     out.error = msg(e);
   }
