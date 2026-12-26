@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 
 export const okText = "text-[#15803d] [[data-portal-theme=dark]_&]:text-[#7fc48c]";
 
@@ -18,12 +18,18 @@ export function Mark({ msg }: { msg: { text: string; bad?: boolean } | null }) {
 
 /**
  * A value that saves as it changes: shows the new one right away, "✓ Saved" after, and goes back if the save is refused.
+ * "✓ Saved" goes away after 3 seconds (it sits where a link was); an error stays until the next change.
  * Follows a change made somewhere else once nothing here is still saving.
  */
 export function useSaved<T>(from: T, save: (next: T) => Promise<{ error?: string }>) {
   const [value, setValue] = useState(from);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [pending, start] = useTransition();
+  useEffect(() => {
+    if (!msg || msg.bad) return;
+    const t = setTimeout(() => setMsg(null), 3000);
+    return () => clearTimeout(t);
+  }, [msg]);
   const key = JSON.stringify(from);
   const [last, setLast] = useState(key);
   if (!pending && key !== last) { setLast(key); setValue(from); }
