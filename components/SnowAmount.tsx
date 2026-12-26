@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nearestSnowStop, SNOW_STOPS, useFestive } from "./FestiveContext";
 
 /** Snowflake button beside the Christmas button: a stepped slider for how much snow falls (and how fast the home tiles pile up). */
@@ -11,6 +11,7 @@ export default function SnowAmount({
   const { snow, setSnow } = useFestive();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const step = nearestSnowStop(snow);
   const label = SNOW_STOPS[step].label;
 
@@ -26,6 +27,27 @@ export default function SnowAmount({
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", esc);
     };
+  }, [open]);
+
+  // Keep the panel on screen wherever the button sits: right edges line up when
+  // there's room, otherwise it slides over, and it opens upward near the bottom.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const p = panel.current;
+      const b = box.current?.getBoundingClientRect();
+      if (!p || !b) return;
+      const edge = 8;
+      const maxLeft = document.documentElement.clientWidth - edge - p.offsetWidth;
+      const left = Math.max(edge, Math.min(b.right - p.offsetWidth, maxLeft));
+      const below = b.bottom + edge + p.offsetHeight + edge <= window.innerHeight;
+      const above = b.top - edge - p.offsetHeight >= edge;
+      p.style.left = `${left - b.left}px`;
+      p.style.top = below || !above ? `${b.height + edge}px` : `${-p.offsetHeight - edge}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
 
   return (
@@ -45,7 +67,7 @@ export default function SnowAmount({
         </svg>
       </button>
       {open && (
-        <div className="portal-surface absolute right-0 top-[calc(100%+8px)] z-50 w-60 rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-3 shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
+        <div ref={panel} className="portal-surface absolute left-0 top-full z-50 w-60 max-w-[calc(100vw-16px)] rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-3 shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
           <label className="flex items-center justify-between font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
             Snow
             <span className="text-[color:var(--p-text)]">

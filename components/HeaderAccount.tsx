@@ -60,7 +60,7 @@ export default function HeaderAccount() {
     <Link
       href={who.href}
       aria-label={`Signed in as ${who.name} — open portal`}
-      className="flex items-center gap-2 rounded border border-gold/60 bg-gold/15 px-3 py-1.5 text-[0.9rem] font-semibold text-cream no-underline hover:border-gold hover:bg-gold/25 hover:text-cream"
+      className="flex items-center gap-2 rounded border border-gold/60 bg-gold/15 px-3 py-1.5 max-[960px]:px-2 text-[0.9rem] font-semibold text-cream no-underline hover:border-gold hover:bg-gold/25 hover:text-cream"
     >
       <span
         aria-hidden
@@ -69,8 +69,8 @@ export default function HeaderAccount() {
         {who.name.slice(0, 1).toUpperCase()}
       </span>
       <span className="flex flex-col leading-tight">
-        <span className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-gold-light">Signed in</span>
-        <span className="text-sm">{who.name}</span>
+        <span className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-gold-light max-[960px]:hidden">Signed in</span>
+        <span className="text-sm max-[960px]:max-w-16 max-[345px]:max-w-10 max-[960px]:truncate">{who.name}</span>
       </span>
     </Link>
   );

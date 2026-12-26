@@ -5,7 +5,7 @@ import { btnCta, btnGhost, btnSmall, muted } from "./ui";
 
 type F = { id: string; name: string };
 
-export function FolderPicker({ eventId, onPick, onCancel }: { eventId?: string; onPick: (id: string, path: string) => void; onCancel: () => void }) {
+export function FolderPicker({ eventId, src = "/api/events/drive/folders", onPick, onCancel }: { eventId?: string; /** Another app's own list, with its own permission check. */ src?: string; onPick: (id: string, path: string, driveId: string) => void; onCancel: () => void }) {
   const [trail, setTrail] = useState<F[]>([]);
   const [list, setList] = useState<F[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -15,7 +15,7 @@ export function FolderPicker({ eventId, onPick, onCancel }: { eventId?: string; 
     const p = new URLSearchParams();
     if (here) p.set("parent", here.id);
     if (eventId) p.set("event", eventId);
-    fetch(`/api/events/drive/folders?${p}`, { cache: "no-store" })
+    fetch(`${src}?${p}`, { cache: "no-store" })
       .then(async (r) => {
         const j = (await r.json().catch(() => ({}))) as { folders?: F[]; error?: string };
         if (!live) return;
@@ -23,7 +23,7 @@ export function FolderPicker({ eventId, onPick, onCancel }: { eventId?: string; 
       })
       .catch(() => live && setErr("Couldn't read Google Drive."));
     return () => { live = false; setList(null); };
-  }, [here, eventId]);
+  }, [here, eventId, src]);
   return (
     <div className="rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-3">
       <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Folder path">
@@ -45,9 +45,12 @@ export function FolderPicker({ eventId, onPick, onCancel }: { eventId?: string; 
             </li>
           )) : <li className={`px-3 py-2 text-sm ${muted}`}>{err ?? "No folders in here."}</li>}
       </ul>
+      {!here && list?.length === 1 && list[0]!.id === "root" && (
+        <p className={`mt-2 text-sm ${muted}`}>The connected Google account isn&apos;t in any Shared drives. Add it as a member of the drive in Google Drive, or reconnect with the right account in Team Events, Admin, Settings.</p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" className={btnCta} disabled={!here}
-          onClick={() => here && onPick(here.id, trail.map((f) => f.name).join(" / "))}>
+          onClick={() => here && onPick(here.id, trail.map((f) => f.name).join(" / "), trail[0]!.id)}>
           {here ? `Use "${here.name}"` : "Open a drive first"}
         </button>
         <button type="button" className={btnGhost} onClick={onCancel}>Cancel</button>

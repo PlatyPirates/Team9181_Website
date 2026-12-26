@@ -181,7 +181,7 @@ export function WrapupForm({ id, reached, estimate, audience, outcome, partners,
 // ---------------------------------------------------------------------------
 type Job = { name: string; size: number; pct: number; error?: string; done?: boolean };
 
-function putFile(url: string, file: File, onPct: (n: number) => void): Promise<string> {
+export function putFile(url: string, file: File, onPct: (n: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("PUT", url);

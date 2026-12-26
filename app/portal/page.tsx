@@ -131,7 +131,7 @@ async function safe(f: () => Promise<number>): Promise<number> {
 /** Things waiting on this person in each app, for the red badges on the tiles. */
 async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, number>> {
   const has = (k: string) => keys.has(k);
-  const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events] = await Promise.all([
+  const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events, documentation] = await Promise.all([
     has("attendance") ? attendanceWaiting(m.id, m.role) : 0,
     has("admin") ? pendingAccounts() : 0,
     has("calendar") ? safe(async () => {
@@ -173,8 +173,9 @@ async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, 
       const n = await needsMe(await getEvtContext(m));
       return n.parentOks + n.reflections + n.pitches + n.wrapups + n.orders;
     }) : 0,
+    has("documentation") ? safe(async () => Number((await (await createClient()).rpc("doc_inbox_count")).data ?? 0)) : 0,
   ]);
-  return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events };
+  return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events, documentation };
 }
 
 export const metadata: Metadata = { title: "Portal" };

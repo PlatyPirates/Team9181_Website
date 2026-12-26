@@ -96,7 +96,7 @@ export async function driveToken(): Promise<string> {
   }
 }
 
-async function drive<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
+export async function drive<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
   const url = `${API}${path}${path.includes("?") ? "&" : "?"}supportsAllDrives=true`;
   const r = await fetch(url, {
     method,
@@ -111,7 +111,7 @@ async function drive<T>(token: string, method: string, path: string, body?: unkn
   return (r.status === 204 ? {} : await r.json()) as T;
 }
 
-async function folderAlive(token: string, id: string | null | undefined): Promise<boolean> {
+export async function folderAlive(token: string, id: string | null | undefined): Promise<boolean> {
   if (!id) return false;
   try {
     const f = await drive<{ trashed?: boolean }>(token, "GET", `/files/${encodeURIComponent(id)}?fields=id,trashed`);
@@ -129,7 +129,7 @@ async function makeFolder(token: string, name: string, parent?: string): Promise
 const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
 const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
-async function findOrMakeFolder(token: string, name: string, parent: string): Promise<string> {
+export async function findOrMakeFolder(token: string, name: string, parent: string): Promise<string> {
   const query = `name = '${q(name)}' and '${q(parent)}' in parents and mimeType = '${FOLDER}' and trashed = false`;
   const r = await drive<{ files: { id: string }[] }>(token, "GET",
     `/files?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1&includeItemsFromAllDrives=true&corpora=allDrives`);
@@ -159,7 +159,8 @@ export async function listFolders(parent: string): Promise<FolderInfo[]> {
 export async function listDrives(): Promise<FolderInfo[]> {
   const token = await driveToken();
   const r = await fetch(`${API}/drives?pageSize=100&fields=drives(id,name)`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-  const j = (await r.json().catch(() => ({}))) as { drives?: FolderInfo[] };
+  const j = (await r.json().catch(() => ({}))) as { drives?: FolderInfo[]; error?: { message?: string } };
+  if (!r.ok) throw new GoogleError(j.error?.message || `Drive error ${r.status}`, r.status);
   return [...(j.drives ?? []), { id: "root", name: "My Drive" }];
 }
 

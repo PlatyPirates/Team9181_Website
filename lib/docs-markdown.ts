@@ -1,0 +1,202 @@
+// Portal pages to Markdown and back, for the export button, the copies in Google Drive, and importing a .md file.
+// Runs in the browser and on the server.
+import { safeHref, type Rich } from "@/lib/docs";
+
+export const TONES = { note: "Note", tip: "Tip", warning: "Safety" } as const;
+export type Tone = keyof typeof TONES;
+const ALERT: Record<Tone, string> = { note: "NOTE", tip: "TIP", warning: "WARNING" };
+
+/** Where a picture ends up in the Markdown: a file name or an address. */
+export type PicName = (attrs: Record<string, unknown>) => string | null;
+
+const esc = (s: string) => s.replace(/([\\`*_[\]<>])/g, "\\$1").replace(/^(\s*)([#+-])(\s)/, "$1\\$2$3").replace(/^(\s*\d+)([.)])(\s)/, "$1\\$2$3");
+
+function inline(nodes: Rich[] | undefined): string {
+  return (nodes ?? []).map((n) => {
+    if (n.type === "hardBreak") return "\\\n";
+    if (n.type !== "text" || !n.text) return "";
+    const marks = n.marks ?? [], has = (t: string) => marks.some((m) => m.type === t);
+    // Spaces have to sit outside the stars, or Markdown doesn't see them.
+    const [, lead = "", mid = "", tail = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(n.text) ?? [];
+    if (!mid) return n.text;
+    let t = has("code") ? `\`${mid}\`` : esc(mid);
+    if (has("bold")) t = `**${t}**`;
+    if (has("italic")) t = `*${t}*`;
+    if (has("strike")) t = `~~${t}~~`;
+    const href = safeHref(marks.find((m) => m.type === "link")?.attrs?.href);
+    if (href) t = `[${t}](${href.replace(/[()\s]/g, encodeURIComponent)})`;
+    return lead + t + tail;
+  }).join("");
+}
+
+const indent = (s: string, pad: string) => s.split("\n").map((l, i) => (i && l ? pad + l : l)).join("\n");
+
+function block(n: Rich, pic: PicName): string {
+  const kids = () => (n.content ?? []).map((c) => block(c, pic)).filter(Boolean);
+  switch (n.type) {
+    case "paragraph": return inline(n.content);
+    case "heading": return `${"#".repeat(Number(n.attrs?.level) === 3 ? 3 : 2)} ${inline(n.content)}`;
+    case "bulletList": return (n.content ?? []).map((li) => `- ${indent((li.content ?? []).map((c) => block(c, pic)).join("\n\n"), "  ")}`).join("\n");
+    case "orderedList": {
+      const start = typeof n.attrs?.start === "number" ? n.attrs.start : 1;
+      return (n.content ?? []).map((li, i) => `${start + i}. ${indent((li.content ?? []).map((c) => block(c, pic)).join("\n\n"), "   ")}`).join("\n");
+    }
+    case "blockquote": return kids().join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd()).join("\n");
+    case "callout": return [`> [!${ALERT[(n.attrs?.tone as Tone) in ALERT ? (n.attrs!.tone as Tone) : "note"]}]`, ...kids().join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd())].join("\n");
+    case "codeBlock": return `\`\`\`${typeof n.attrs?.language === "string" ? n.attrs.language.replace(/[^\w+-]/g, "") : ""}\n${(n.content ?? []).map((c) => c.text ?? "").join("")}\n\`\`\``;
+    case "horizontalRule": return "---";
+    case "picture": {
+      const src = pic(n.attrs ?? {}), alt = String(n.attrs?.alt ?? "").replace(/[[\]\n]/g, " ");
+      return src ? `![${alt}](${src.replace(/[()\s]/g, encodeURIComponent)})` : alt ? `*[Picture: ${esc(alt)}]*` : "*[Picture]*";
+    }
+    default: return "";
+  }
+}
+
+export function toMarkdown(doc: Rich, pic: PicName = () => null): string {
+  return `${(doc.content ?? []).map((n) => block(n, pic)).filter((s) => s.trim()).join("\n\n")}\n`;
+}
+
+/** Labels at the top of a copy, in the form other programs read ("front matter"). */
+export function frontMatter(fields: Record<string, string | number | string[] | null | undefined>): string {
+  const v = (x: string | number | string[]) => (Array.isArray(x) ? `[${x.map((y) => JSON.stringify(y)).join(", ")}]` : typeof x === "number" ? x : JSON.stringify(x));
+  return `---\n${Object.entries(fields).filter(([, x]) => x != null && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => `${k}: ${v(x!)}`).join("\n")}\n---\n\n`;
+}
+
+// ---------------------------------------------------------------- reading Markdown
+type Mark = NonNullable<Rich["marks"]>[number];
+const INLINE = /(\\[\\`*_[\]<>#+\-.!)(~|])|(`+)([\s\S]*?[^`])\2(?!`)|!\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)|\[((?:\\.|[^\]\\])+)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)|(\*\*|__)(?=\S)([\s\S]*?\S)\8(?!\*)|~~(?=\S)([\s\S]*?\S)~~|(\*|\b_)(?=\S)([\s\S]*?\S)\11(?![\w*])|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)]+[^\s<>).,;:!?'"])/;
+
+function spans(s: string, marks: Mark[], out: { nodes: Rich[]; pics: number }): void {
+  let rest = s;
+  const put = (text: string, m = marks) => { if (text) out.nodes.push({ type: "text", text, ...(m.length ? { marks: m } : {}) }); };
+  while (rest) {
+    const m = INLINE.exec(rest);
+    if (!m) { put(rest); return; }
+    put(rest.slice(0, m.index));
+    rest = rest.slice(m.index + m[0].length);
+    if (m[1]) put(m[1].slice(1));
+    else if (m[2]) put(m[3]!.trim() || m[3]!, [...marks.filter((x) => x.type === "link"), { type: "code" }]);
+    else if (m[5] !== undefined) { out.pics++; put(m[4] ? `[Picture: ${m[4]}]` : "[Picture]", [...marks, { type: "italic" }]); }
+    else if (m[6]) { const href = safeHref(m[7]); spans(m[6], href ? [...marks.filter((x) => x.type !== "link"), { type: "link", attrs: { href } }] : marks, out); }
+    else if (m[8]) spans(m[9]!, [...marks, { type: "bold" }], out);
+    else if (m[10]) spans(m[10], [...marks, { type: "strike" }], out);
+    else if (m[11]) spans(m[12]!, [...marks, { type: "italic" }], out);
+    else { const u = m[13] ?? m[14]!; put(u, marks.some((x) => x.type === "link") ? marks : [...marks, { type: "link", attrs: { href: u } }]); }
+  }
+}
+
+const LIST = /^(\s*)(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/;
+const HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+
+function blocks(lines: string[], count: { pics: number }): Rich[] {
+  const out: Rich[] = [];
+  let para: string[] = [];
+  const text = (s: string): Rich[] => {
+    const o = { nodes: [] as Rich[], pics: 0 };
+    s.split(/(?:\\| {2,})\n/).forEach((part, i) => { if (i) o.nodes.push({ type: "hardBreak" }); spans(part.replace(/\s*\n\s*/g, " "), [], o); });
+    count.pics += o.pics;
+    return o.nodes;
+  };
+  const flush = () => { if (para.length) { const c = text(para.join("\n").trim()); out.push({ type: "paragraph", ...(c.length ? { content: c } : {}) }); para = []; } };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    const fence = /^\s{0,3}(```+|~~~+)\s*([\w+-]*)/.exec(l);
+    if (fence) {
+      flush();
+      const body: string[] = [];
+      while (++i < lines.length && !lines[i]!.trim().startsWith(fence[1]!)) body.push(lines[i]!);
+      out.push({ type: "codeBlock", attrs: { language: fence[2] || null }, ...(body.join("\n") ? { content: [{ type: "text", text: body.join("\n") }] } : {}) });
+      continue;
+    }
+    if (!l.trim()) { flush(); continue; }
+    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
+    if (h) { flush(); const c = text(h[2]!); if (c.length) out.push({ type: "heading", attrs: { level: h[1]!.length > 2 ? 3 : 2 }, content: c }); continue; }
+    if (HR.test(l)) { flush(); out.push({ type: "horizontalRule" }); continue; }
+    if (/^\s{0,3}>/.test(l)) {
+      flush();
+      const q: string[] = [];
+      for (; i < lines.length && /^\s{0,3}>/.test(lines[i]!); i++) q.push(lines[i]!.replace(/^\s{0,3}>\s?/, ""));
+      i--;
+      const a = /^\[!(\w+)\]\s*$/.exec(q[0] ?? "")?.[1]?.toUpperCase();
+      const kids = blocks(a ? q.slice(1) : q, count), content = kids.length ? kids : [{ type: "paragraph" }];
+      out.push(a ? { type: "callout", attrs: { tone: a === "TIP" ? "tip" : a === "NOTE" || a === "IMPORTANT" ? "note" : "warning" }, content } : { type: "blockquote", content });
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      // The page editor has no tables, so one stays readable as plain, lined-up text.
+      flush();
+      const rows: string[] = [];
+      for (; i < lines.length && /^\s*\|/.test(lines[i]!); i++) rows.push(lines[i]!.trim());
+      i--;
+      out.push({ type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: rows.join("\n") }] });
+      continue;
+    }
+    const li = LIST.exec(l);
+    if (li && (!para.length || li[2] || li[3] === "1")) {
+      flush();
+      const ordered = !!li[3], base = li[1]!.length, items: string[][] = [];
+      for (; i < lines.length; i++) {
+        const x = lines[i]!, m = LIST.exec(x), lead = /^\s*/.exec(x)![0].length;
+        if (m && lead <= base + 1 && !HR.test(x)) { if (!!m[3] !== ordered) break; items.push([m[4]!]); continue; }
+        if (!x.trim()) { const next = lines.slice(i + 1).find((y) => y.trim()); if (next === undefined || (/^\s*/.exec(next)![0].length <= base && !LIST.test(next))) break; items.at(-1)!.push(""); continue; }
+        if (lead > base) items.at(-1)!.push(x.slice(Math.min(lead, base + (ordered ? 3 : 2))));
+        else if (items.at(-1)!.at(-1) && !/^\s{0,3}(#{1,6}\s|>|```|~~~)/.test(x)) items.at(-1)!.push(x);
+        else break;
+      }
+      i--;
+      out.push({ type: ordered ? "orderedList" : "bulletList", ...(ordered ? { attrs: { start: Number(li[3]) } } : {}),
+        content: items.map((it) => { const c = blocks(it, count); return { type: "listItem", content: c[0]?.type === "paragraph" ? c : [{ type: "paragraph" }, ...c] }; }) });
+      continue;
+    }
+    para.push(l);
+  }
+  flush();
+  return out;
+}
+
+/** Reads a .md file: its title, the page, and how many pictures it pointed to (those can't come along). */
+export function fromMarkdown(md: string): { title: string | null; summary: string | null; doc: Rich; pics: number } {
+  let s = md.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), title: string | null = null, summary: string | null = null;
+  const fm = /^---\n([\s\S]*?)\n---\n/.exec(s);
+  if (fm) {
+    s = s.slice(fm[0].length);
+    const field = (k: string) => { const v = new RegExp(`^${k}:\\s*(.+)$`, "m").exec(fm[1]!)?.[1]?.trim(); if (!v) return null; try { const j: unknown = JSON.parse(v); return typeof j === "string" ? j : v; } catch { return v.replace(/^'|'$/g, ""); } };
+    title = field("title"); summary = field("summary");
+  }
+  s = s.replace(/<!--[\s\S]*?-->/g, "").trim();
+  const h1 = /^#\s+(.+)\n?/.exec(s);
+  if (h1 && (!title || h1[1]!.replace(/\\/g, "").trim() === title)) { title ??= h1[1]!.replace(/\\(.)/g, "$1").trim(); s = s.slice(h1[0].length); }
+  if (summary && s.trimStart().startsWith(`*${esc(summary)}*`)) s = s.trimStart().slice(esc(summary).length + 2);
+  const count = { pics: 0 }, content = blocks(s.split("\n"), count);
+  return { title, summary, doc: { type: "doc", content: content.length ? content : [{ type: "paragraph" }] }, pics: count.pics };
+}
+
+// ---------------------------------------------------------------- HTML, for "Save as a Google Doc"
+const h = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export function toHtml(n: Rich, pic: PicName = () => null): string {
+  const kids = () => (n.content ?? []).map((c) => toHtml(c, pic)).join("");
+  switch (n.type) {
+    case "doc": return kids();
+    case "text": return (n.marks ?? []).reduce((t, m) => {
+      const tag = { bold: "b", italic: "i", underline: "u", strike: "s", code: "code" }[m.type], href = m.type === "link" ? safeHref(m.attrs?.href) : null;
+      return tag ? `<${tag}>${t}</${tag}>` : href ? `<a href="${h(href)}">${t}</a>` : t;
+    }, h(n.text ?? ""));
+    case "paragraph": return `<p>${kids()}</p>`;
+    case "heading": return Number(n.attrs?.level) === 3 ? `<h3>${kids()}</h3>` : `<h2>${kids()}</h2>`;
+    case "hardBreak": return "<br>";
+    case "bulletList": return `<ul>${kids()}</ul>`;
+    case "orderedList": return `<ol start="${Number(n.attrs?.start) || 1}">${kids()}</ol>`;
+    case "listItem": return `<li>${kids()}</li>`;
+    case "blockquote": return `<blockquote>${kids()}</blockquote>`;
+    case "callout": return `<p><b>${TONES[(n.attrs?.tone as Tone) in TONES ? (n.attrs!.tone as Tone) : "note"]}:</b></p>${kids()}`;
+    case "codeBlock": return `<pre>${kids()}</pre>`;
+    case "horizontalRule": return "<hr>";
+    case "picture": { const src = pic(n.attrs ?? {}); return src ? `<p><img src="${h(src)}" alt="${h(String(n.attrs?.alt ?? ""))}"></p>` : ""; }
+    default: return "";
+  }
+}
+
+export function picturesIn(n: Rich): Record<string, unknown>[] {
+  return [...(n.type === "picture" && n.attrs ? [n.attrs] : []), ...(n.content ?? []).flatMap(picturesIn)];
+}

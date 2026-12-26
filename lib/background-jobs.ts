@@ -6,12 +6,13 @@ import { runAttendanceJobs } from "@/lib/attendance-notify";
 import { runEventJobs } from "@/lib/events-notify";
 import { runInventoryAlerts } from "@/lib/inventory-notify";
 import { runTaskAlerts } from "@/lib/tasks-notify";
+import { runDocJobs } from "@/lib/docs-drive";
 import { runSubscriptionAlerts } from "@/lib/finance-subscriptions-notify";
 
 /**
  * The website's background job: calendar reminders, Google pushes, Training
  * alerts, Attendance's nightly auto-close and Inventory's low-stock digest and
- * Finances' subscription renewal reminders, and Tasks' due and late reminders. Run
+ * Finances' subscription renewal reminders, Tasks' due and late reminders, and Documentation's look at Google Drive. Run
  * by /api/calendar/cron on the Lead's schedule, or by a Lead's "Run it now" button. Never throws.
  */
 export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string, unknown>> {
@@ -57,6 +58,11 @@ export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string
     result.tasks = await runTaskAlerts();
   } catch (e) {
     result.tasksError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    result.docs = await runDocJobs(52_000 - (Date.now() - started));
+  } catch (e) {
+    result.docsError = e instanceof Error ? e.message : String(e);
   }
   result.ms = Date.now() - started;
   return result;

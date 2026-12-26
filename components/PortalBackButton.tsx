@@ -16,6 +16,7 @@ const GO_TO: Record<string, string> = {
   "/portal/training/t": "/portal/training/catalog", // a track → Catalog
   "/portal/inventory/p": "/portal/inventory/parts", // a part → Parts
   "/portal/inventory/l": "/portal/inventory/locations", // a bin → Locations
+  "/portal/documentation/d": "/portal/documentation/browse", // a doc → Browse
   "/portal/tasks/b": "/portal/tasks/boards", // a board → Boards
   "/portal/tasks/t": "/portal/tasks", // a task → My tasks
 };
@@ -35,8 +36,8 @@ export default function PortalBackButton() {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   if (NO_BACK.has(pathname) || !pathname.startsWith("/portal/")) return null;
   const href = parentOf(pathname);
-  // On wider screens Tasks and Competition have their tabs right under the header, with the apps panel beside them.
-  const phoneOnly = /^\/portal\/(tasks|scouting)(\/|$)/.test(pathname);
+  // On wider screens Tasks, Competition and Documentation have their tabs right under the header, with the apps panel beside them.
+  const phoneOnly = /^\/portal\/(tasks|scouting|documentation)(\/|$)/.test(pathname);
   return (
     <div className={`mx-auto max-w-[1700px] px-4 pt-6 sm:px-6${phoneOnly ? " md:hidden" : ""}`}>
       <Link
