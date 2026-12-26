@@ -7,7 +7,7 @@ import { loadAppPerms, loadCalendarGrid, loadPeople } from "@/lib/settings-perms
 import { loadStudentAccess } from "@/lib/app-access";
 import { roleLabel } from "@/lib/auth";
 import { formatDate, scopeLabel } from "@/lib/profile";
-import { PERM_APPS, PERM_HREF, appInfo, has, managedApps, permissionApps, permsHref, type Access, type PermApp } from "@/lib/settings";
+import { PERM_APPS, PERM_HREF, appInfo, has, historyApps, historyHref, managedApps, permissionApps, permsHref, type Access, type PermApp } from "@/lib/settings";
 import PermissionGrid from "@/app/portal/calendar/admin/permissions/PermissionGrid";
 import StudentAccessList from "@/components/portal/StudentAccessList";
 import { setStudentAccess as setFin } from "@/app/portal/finances/admin/actions";
@@ -19,11 +19,12 @@ import { box, lbl } from "@/components/portal/look-classes";
 import SettingsShell, { AppChip } from "../_components/shell";
 import NeedsMigration from "../_components/NeedsMigration";
 import { AppPeopleGrid, AppRoleGrid } from "../_components/AppGrids";
+import History, { type HistoryRow } from "../_components/History";
 import PersonPerms, { PersonPicker, type PersonApps, type PersonPerm } from "../_components/PersonPerms";
 
 export const metadata: Metadata = { title: "Permissions · Settings" };
 
-type Query = { app?: string; view?: string; who?: string };
+type Query = { app?: string; view?: string; who?: string; before?: string };
 const note = "!mb-3 !mt-0 max-w-3xl text-sm text-[color:var(--t-muted)]";
 
 /** The same hints each app's own page gives. */
@@ -42,17 +43,20 @@ const ROLE_NOTE: Partial<Record<PermApp, string>> = {
 export default async function PermissionsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const { access } = await requireSettings("/portal/settings/permissions");
   const q = await searchParams;
+  const history = q.view === "history" && historyApps(access).length > 0;
   if (!permissionApps(access).length && !access.missing) redirect("/portal/settings");
   const byPerson = q.view === "person" && managedApps(access).length > 0;
   return (
     <SettingsShell access={access} tab="permissions" title="Permissions"
-      sub={byPerson ? "Everything one person can do, across the apps you manage. A change here is a personal override in that app."
+      sub={history ? "Who changed which permission, and when, in Settings or in the app itself. Newest first."
+        : byPerson ? "Everything one person can do, across the apps you manage. A change here is a personal override in that app."
         : "Who can do what in each app you manage. These are the apps' own permissions, so a change shows in both places."}
-      actions={managedApps(access).length > 0 && (
-        <Seg label="Permissions view" active={byPerson ? "person" : "app"} items={[
-          { key: "app", label: "By app", href: "/portal/settings/permissions" }, { key: "person", label: "By person", href: "/portal/settings/permissions?view=person" }]} />
+      actions={historyApps(access).length > 0 && (
+        <Seg label="Permissions view" active={history ? "history" : byPerson ? "person" : "app"} items={[
+          { key: "app", label: "By app", href: "/portal/settings/permissions" }, ...(managedApps(access).length ? [{ key: "person", label: "By person", href: "/portal/settings/permissions?view=person" }] : []),
+          { key: "history", label: "History", href: historyHref() }]} />
       )}>
-      {access.missing ? <NeedsMigration /> : byPerson ? <ByPerson access={access} who={q.who} /> : <ByApp access={access} q={q} />}
+      {access.missing ? <NeedsMigration /> : history ? <Changes access={access} q={q} /> : byPerson ? <ByPerson access={access} who={q.who} /> : <ByApp access={access} q={q} />}
     </SettingsShell>
   );
 }
@@ -83,8 +87,9 @@ async function ByApp({ access, q }: { access: Access; q: Query }) {
             ...(students ? [{ key: "students", label: "Student access", href: permsHref(app, "students") }] : []),
           ]} />
         )}
+        {manage && <Link href={historyHref({ app })} className="ml-auto text-[13px] font-semibold text-[color:var(--p-accent)]! no-underline hover:underline!">History</Link>}
         <Link href={view === "students" ? `${PERM_HREF[app]}/access` : `${PERM_HREF[app]}${view === "people" ? "?tab=people" : ""}`}
-          className="ml-auto text-[13px] font-semibold text-[color:var(--p-accent)]! no-underline hover:underline!">Open in {title} →</Link>
+          className={`${manage ? "" : "ml-auto "}text-[13px] font-semibold text-[color:var(--p-accent)]! no-underline hover:underline!`}>Open in {title} →</Link>
       </div>
       <div key={`${app}:${view}`}>
         {app === "calendar" ? <CalendarGrid /> : view === "students" ? <Students app={app as "finances" | "purchases"} title={title} /> : <Grid app={app} view={view} />}
@@ -127,6 +132,26 @@ async function Students({ app, title }: { app: "finances" | "purchases"; title: 
   );
 }
 
+const PAGE = 100;
+async function Changes({ access, q }: { access: Access; q: Query }) {
+  const apps = historyApps(access);
+  const app = apps.find((k) => k === q.app);
+  const before = /^\d{1,15}$/.test(q.before ?? "") ? Number(q.before) : undefined;
+  const people = await loadPeople();
+  const who = people.find((p) => p.id === q.who)?.id;
+  const sb = await createClient();
+  const { data, error } = await sb.rpc("settings_history", { p: { app, user: who, before } });
+  if (error) {
+    console.error("[settings] history failed", error.message);
+    // PGRST202: the function isn't there yet.
+    return error.code === "PGRST202" ? <NeedsMigration file="0092_settings_history.sql" what="The history isn't switched on yet." />
+      : <p role="alert" className="text-sm text-[color:var(--p-error-text)]">Couldn&apos;t load the history. Reload the page to try again.</p>;
+  }
+  const rows = (data ?? []) as HistoryRow[];
+  return <History rows={rows} apps={apps} app={app} who={who} paged={!!before} older={rows.length === PAGE ? rows.at(-1)!.id : null}
+    people={people.map((p) => ({ id: p.id, name: p.full_name || p.username })).sort((a, b) => a.name.localeCompare(b.name))} />;
+}
+
 async function ByPerson({ access, who }: { access: Access; who?: string }) {
   const people = await loadPeople();
   const p = people.find((x) => x.id === who);
@@ -157,6 +182,7 @@ async function ByPerson({ access, who }: { access: Access; who?: string }) {
       <div className={`${box} mb-3 flex flex-wrap items-center gap-x-4 gap-y-3 px-[18px] py-4`}>
         <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-[#0f766e] text-sm font-bold text-white">{initials}</span>
         <h2 className="!m-0 min-w-0 flex-1 font-display text-xl font-extrabold text-[color:var(--t-title)]">{name}</h2>
+        <Link href={historyHref({ who: p.id })} className="text-[13px] font-semibold text-[color:var(--p-accent)]! no-underline hover:underline!">History</Link>
         <PersonPicker people={list} who={p.id} />
       </div>
       {error ? <p role="alert" className="text-sm text-[color:var(--p-error-text)]">Couldn&apos;t load this person&apos;s permissions. Reload the page to try again.</p> : (

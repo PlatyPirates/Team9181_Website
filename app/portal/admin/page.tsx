@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { requireLead } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
-import { approveMember, declineMember, deleteDeclined, deleteDisabled, linkGuardian, restoreDeclined, unlinkGuardian } from "./actions";
+import { approveMember, declineMember, linkGuardian, restoreDeclined, unlinkGuardian } from "./actions";
 import { createAdminClient } from "@/utils/supabase/admin";
 import ConfirmSubmit from "./ConfirmSubmit";
+import DeleteAccountButton from "./DeleteAccountButton";
 import ResetLinkButton from "./ResetLinkButton";
 import ApprovedEmailButton from "./ApprovedEmailButton";
 import Toaster from "./Toaster";
@@ -280,12 +281,7 @@ async function DeclinedList() {
                 <input type="hidden" name="id" value={m.id} />
                 <button className={btnSmall}>Restore</button>
               </form>
-              <form action={deleteDeclined}>
-                <input type="hidden" name="id" value={m.id} />
-                <ConfirmSubmit className={btnDanger} message={`Delete ${name}'s account for good? This can't be undone.`}>
-                  Delete now
-                </ConfirmSubmit>
-              </form>
+              <DeleteAccountButton id={m.id} name={name} declined className={btnDanger} />
             </div>
           </li>
         );
@@ -374,15 +370,7 @@ async function AllMembers({ meId }: { meId: string }) {
                     <ApprovedEmailButton id={m.id} name={m.full_name || m.username} email={m.email} className={btnSmall} />
                   ) : null}
                   {m.status === "disabled" && m.id !== meId ? (
-                    <form action={deleteDisabled}>
-                      <input type="hidden" name="id" value={m.id} />
-                      <ConfirmSubmit
-                        className={btnDanger}
-                        message={`Delete ${m.full_name || m.username}'s account for good? Their sign-in and profile are removed, and this can't be undone.`}
-                      >
-                        Delete account
-                      </ConfirmSubmit>
-                    </form>
+                    <DeleteAccountButton id={m.id} name={m.full_name || m.username} className={btnDanger} />
                   ) : null}
                 </div>
               </td>

@@ -53,6 +53,11 @@ export const managedApps = (a: Access) => PERM_APPS.filter((k) => has(a, k, "man
 export const permissionApps = (a: Access) => PERM_APPS.filter((k) => has(a, k, "manage_permissions", "grant_access"));
 
 export const permsHref = (app: PermApp, view?: "people" | "students") => `/portal/settings/permissions?app=${app}${view ? `&view=${view}` : ""}`;
+/** Permission history: the apps, plus private profile access for Leads. */
+export type HistoryApp = PermApp | "profile";
+export const historyApps = (a: Access): HistoryApp[] => [...managedApps(a), ...(a.lead ? ["profile" as const] : [])];
+export const historyHref = (q: { app?: string; who?: string; before?: number } = {}) =>
+  `/portal/settings/permissions?view=history${q.app ? `&app=${q.app}` : ""}${q.who ? `&who=${q.who}` : ""}${q.before ? `&before=${q.before}` : ""}`;
 export const appSettingsHref = (app: string, hash = "") => `/portal/settings/apps?app=${app}${hash && `#${hash}`}`;
 
 // ------------------------------------------------------------------ Find a setting
@@ -75,6 +80,7 @@ const ALERTS: Entry[] = [
   { label: "Purchase alerts", words: "request approved ordered arrived email push", app: "purchases", hash: "purchases", when: open("purchases") },
   { label: "Low-stock alerts", words: "inventory starred parts email push", app: "inventory", hash: "inventory", when: open("inventory") },
   { label: "Subscription and renewal reminders", words: "finances email push", app: "finances", hash: "finances", when: open("finances") },
+  { label: "Documentation alerts", words: "docs check due asked wanted email push", app: "documentation", hash: "documentation", when: open("documentation") },
   { label: "Join Us and new account alerts", words: "recruiting signups student mentor sponsor email push", app: "recruiting", hash: "join", when: (a) => a.lead },
   { label: "Team inbox emails", words: "recruiting team address lockouts", app: "recruiting", hash: "inbox", when: (a) => a.lead },
 ];
@@ -108,7 +114,7 @@ const APPS: Entry[] = [
   { label: "Google Drive for event photos", words: "connect folder uploads media", app: "events" },
   { label: "Sign-ups, reminders and check-in", words: "events shift waitlist cutoff", app: "events" },
   { label: "Event types", words: "service outreach competition hours", app: "events" },
-  { label: "Copies of pages in Google Drive", words: "documentation markdown backup", app: "documentation" },
+  { label: "Pages and copies in Google Drive", words: "documentation markdown backup photos videos folder", app: "documentation" },
   { label: "How often docs need checking", words: "documentation months check-by", app: "documentation" },
   { label: "Deleted pages and links", words: "documentation restore", app: "documentation" },
   { label: "Training uploads and alert timing", words: "size mb badge due", app: "training", when: (a) => has(a, "training", "settings") },
@@ -117,7 +123,6 @@ const APPS: Entry[] = [
   { label: "Purchase approval limits", words: "small large two approvers finance sign-off emergency", app: "purchases" },
   { label: "Who can submit purchase requests", words: "students selected", app: "purchases" },
   { label: "Payment methods", words: "purchases card account holder", app: "purchases" },
-  { label: "Receipt photo size", words: "purchases kb shrink", app: "purchases" },
   { label: "Treasurer", words: "finances", app: "finances", when: (a) => has(a, "finances", "settings") },
   { label: "Bank accounts", words: "finances opening balance reconciled", app: "finances", when: (a) => has(a, "finances", "settings") },
   { label: "Restricted funds", words: "finances grant spend by", app: "finances", when: (a) => has(a, "finances", "settings") },
@@ -143,6 +148,7 @@ export function settingsFor(a: Access): (Setting & { find: string })[] {
     ...managedApps(a).map((k) => line({ label: `${appInfo(k).title} permissions`, words: "roles people access who can", app: k }, "Permissions", permsHref(k))),
     ...permissionApps(a).filter((k) => has(a, k, "grant_access")).map((k) => line({ label: `Student access to ${appInfo(k).title}`, words: "open app allow", app: k }, "Permissions", permsHref(k, "students"))),
     ...(managedApps(a).length ? [line({ label: "Everything one person can do", words: "permissions by person member overrides", app: "settings" }, "Permissions", "/portal/settings/permissions?view=person")] : []),
+    ...(historyApps(a).length ? [line({ label: "Permission history", words: "who changed log audit when", app: "settings" }, "Permissions", historyHref())] : []),
     ...(a.lead ? [line({ label: "Private profile access", words: "grant medical contact emergency", app: "profile" }, "Permissions", "/portal/settings/permissions?view=person")] : []),
   ];
 }

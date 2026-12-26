@@ -68,38 +68,42 @@ export async function restoreDeclined(formData: FormData) {
   refresh();
 }
 
+const deleteFailed = (message: string) => {
+  console.error("[admin] delete account failed", message);
+  return { error: "Couldn't delete the account, so nothing was removed. If it keeps happening, check that migration 0093_delete_accounts.sql has been run in Supabase." };
+};
+
 /** Delete a declined account now instead of waiting for the 30-day clean-up. */
-export async function deleteDeclined(formData: FormData) {
+export async function deleteDeclined(id: string): Promise<{ error?: string }> {
   await assertLead();
-  const id = String(formData.get("id") ?? "");
-  if (!id) return;
   const admin = createAdminClient();
   // Only ever delete accounts that are actually declined.
   const { data: p } = await admin.from("profiles").select("status").eq("id", id).maybeSingle();
-  if (p?.status !== "declined") return;
+  if (p?.status !== "declined") return { error: "Only declined accounts can be deleted here. Reload the page to see the latest." };
   const { error } = await admin.auth.admin.deleteUser(id);
-  if (error) console.error("[admin] delete declined failed", error.message);
+  if (error) return deleteFailed(error.message);
   revalidatePath("/portal/admin");
   refresh();
+  return {};
 }
 
 /**
  * Delete an approved account for good. It must be disabled first, so nobody is
  * deleted by one stray click on an active account.
  */
-export async function deleteDisabled(formData: FormData) {
+export async function deleteDisabled(id: string): Promise<{ error?: string }> {
   const me = await requireLead("/portal/admin");
-  const id = String(formData.get("id") ?? "");
-  if (!id || id === me.id) return;
+  if (id === me.id) return { error: "You can't delete your own account." };
   const admin = createAdminClient();
   const { data: p } = await admin.from("profiles").select("status").eq("id", id).maybeSingle();
-  if (p?.status !== "disabled") return;
+  if (p?.status !== "disabled") return { error: "Disable the account first, then delete it." };
   const { error } = await admin.auth.admin.deleteUser(id);
-  if (error) console.error("[admin] delete disabled failed", error.message);
+  if (error) return deleteFailed(error.message);
   updateTag(TEAM_STATS_TAG);
   revalidatePath("/portal/admin");
   revalidatePath("/portal/roster");
   refresh();
+  return {};
 }
 
 export interface RoleState { ok?: string; error?: string; at?: number }

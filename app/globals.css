@@ -765,7 +765,7 @@
 @page notebook:first { @bottom-left { content: none; } @bottom-right { content: none; } }
 @media print {
   .doc-book { page: notebook; }
-  body:has(.doc-print) :is(header, footer, aside, nav) { display: none !important; }
+  body:has(.doc-print) :is(header, footer, aside, nav):not(.doc-print *) { display: none !important; }
   body:has(.doc-print), body:has(.doc-print) .portal-root { background: #fff !important; }
   .doc-print { border: 0 !important; box-shadow: none !important; padding: 0 !important; background: #fff !important; }
   .doc-print, .doc-print .doc-prose, .doc-print h1, .doc-print h2, .doc-print h3 { color: #221d1b !important; }
@@ -781,7 +781,9 @@
   .doc-book .doc-prose [data-sized="1"] img { max-height: 6in; object-fit: contain; }
 }
 
-/* Documentation's search panel. Maroon on the light theme, and set apart from the page on the other two. */
-.doc-find { --f-bg: #3f0f1a; --f-line: transparent; --f-title: #fffdf8; --f-text: #fffdf8; --f-box: #fffdf8; --f-box-line: rgba(255, 253, 248, 0.3); --f-box-text: #221d1b; --f-hint: #7a7266; }
+/* Documentation's search panel. On the light theme it's a card like the ones below it. */
+.doc-find { --f-bg: var(--p-surface); --f-line: var(--t-line); --f-title: var(--t-title); --f-text: var(--p-text); --f-box: var(--p-input-bg, #fffdf8); --f-box-line: var(--p-border-strong); --f-box-text: #221d1b; --f-hint: #6f675c; }
 .portal-root[data-portal-theme="heritage"] .doc-find { --f-bg: #f6ead1; --f-line: rgba(201, 162, 75, 0.5); --f-title: #3f0f1a; --f-text: #3f0f1a; --f-box: #fffdf8; --f-box-line: rgba(63, 15, 26, 0.35); --f-box-text: #3f0f1a; --f-hint: rgba(63, 15, 26, 0.65); }
 .portal-root[data-portal-theme="dark"] .doc-find { --f-bg: #1a1816; --f-line: rgba(233, 228, 216, 0.12); --f-title: #cfc8b8; --f-text: #cfc8b8; --f-box: #0f0d0c; --f-box-line: rgba(233, 228, 216, 0.22); --f-box-text: #e9e4d8; --f-hint: rgba(233, 228, 216, 0.6); }
+/* With a seasonal theme on, the dark panel is maroon. The words and the box stay the same. */
+.portal-root[data-portal-theme="dark"][data-portal-season] .doc-find { --f-bg: #3f0f1a; }

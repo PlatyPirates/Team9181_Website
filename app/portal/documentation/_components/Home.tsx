@@ -38,7 +38,7 @@ export function Home() {
       <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,350px)]">
         <div className="min-w-0 max-lg:contents">
           <section className="min-w-0"><div className="mb-2.5 flex items-center justify-between gap-3"><h2 className={h2}>Topics</h2>{can("write") && <Link href={`${BASE}/new`} className={btnCta}>+ Add a doc</Link>}</div>
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-2 min-[75rem]:grid-cols-3 min-[87.5rem]:grid-cols-4">
             {tops.map((t) => (
               <Link key={t.id} href={`${BASE}/browse?topic=${t.id}`} className={`${card} min-w-0 border-l-[5px] !border-l-[color:var(--c)] p-3 no-underline hover:bg-[color:var(--p-hint-bg)] sm:border-l sm:border-t-[5px] sm:!border-l-[color:var(--t-line)] sm:!border-t-[color:var(--c)] sm:p-3.5`} style={{ "--c": t.color } as CSSProperties}>
                 <span className="flex items-baseline justify-between gap-2"><b className="min-w-0 break-words text-[15px] text-[color:var(--t-title)]">{t.name}</b><span className="font-mono text-xs text-[color:var(--t-muted)]">{t.n}</span></span>

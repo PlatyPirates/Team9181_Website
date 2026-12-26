@@ -1,7 +1,7 @@
 // Portal pages to Markdown and back, for the export button, the copies in Google Drive, and importing a .md file.
 // Runs in the browser and on the server.
 import { safeHref, type Rich } from "@/lib/docs";
-import { cellShare, layDir, pictureBox } from "@/lib/page-layout";
+import { MAX_CELLS, MAX_LAYERS, cellShare, layDir, pictureBox } from "@/lib/page-layout";
 
 export const TONES = { note: "Note", tip: "Tip", warning: "Safety" } as const;
 export type Tone = keyof typeof TONES;
@@ -32,25 +32,37 @@ function inline(nodes: Rich[] | undefined): string {
 
 const indent = (s: string, pad: string) => s.split("\n").map((l, i) => (i && l ? pad + l : l)).join("\n");
 
-function block(n: Rich, pic: PicName): string {
-  const kids = () => (n.content ?? []).map((c) => block(c, pic)).filter(Boolean);
+/** `cell`: in a section of a layout, where a picture fills the width unless it has its own size. */
+function block(n: Rich, pic: PicName, cell = false): string {
+  const kids = () => (n.content ?? []).map((c) => block(c, pic, cell)).filter(Boolean);
   switch (n.type) {
     case "paragraph": return inline(n.content);
     case "heading": return `${"#".repeat(Number(n.attrs?.level) === 3 ? 3 : 2)} ${inline(n.content)}`;
-    case "bulletList": return (n.content ?? []).map((li) => `- ${indent((li.content ?? []).map((c) => block(c, pic)).join("\n\n"), "  ")}`).join("\n");
+    case "bulletList": return (n.content ?? []).map((li) => `- ${indent((li.content ?? []).map((c) => block(c, pic, cell)).join("\n\n"), "  ")}`).join("\n");
     case "orderedList": {
       const start = typeof n.attrs?.start === "number" ? n.attrs.start : 1;
-      return (n.content ?? []).map((li, i) => `${start + i}. ${indent((li.content ?? []).map((c) => block(c, pic)).join("\n\n"), "   ")}`).join("\n");
+      return (n.content ?? []).map((li, i) => `${start + i}. ${indent((li.content ?? []).map((c) => block(c, pic, cell)).join("\n\n"), "   ")}`).join("\n");
     }
     case "blockquote": return kids().join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd()).join("\n");
     case "callout": return [`> [!${ALERT[(n.attrs?.tone as Tone) in ALERT ? (n.attrs!.tone as Tone) : "note"]}]`, ...kids().join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd())].join("\n");
     case "codeBlock": return `\`\`\`${typeof n.attrs?.language === "string" ? n.attrs.language.replace(/[^\w+-]/g, "") : ""}\n${(n.content ?? []).map((c) => c.text ?? "").join("")}\n\`\`\``;
-    // Markdown has no columns, so the sections follow each other.
-    case "layout": case "cell": return kids().filter((s) => s.trim()).join("\n\n");
+    // Markdown has no columns, but it may hold HTML, which most programs that show Markdown draw as it is. The blank
+    // lines make the words inside a section count as Markdown again. fromMarkdown() reads these exact lines back.
+    case "layout": {
+      const cells = n.content ?? [], all = cells.reduce((s, c) => s + cellShare(c.attrs?.g), 0) || 1, row = layDir(n.attrs?.dir) === "row";
+      const parts = cells.map((c) => { const g = cellShare(c.attrs?.g); return `${row ? `<td data-share="${g}" width="${Math.round((g * 100) / all)}%" valign="top">` : `<div data-share="${g}">`}\n\n${block(c, pic, true)}\n\n${row ? "</td>" : "</div>"}`; });
+      return row ? `<table data-layout="row"><tr>\n${parts.join("\n")}\n</tr></table>` : `<div data-layout="col">\n${parts.join("\n")}\n</div>`;
+    }
+    case "cell": return kids().filter((s) => s.trim()).join("\n\n");
     case "horizontalRule": return "---";
     case "picture": {
       const src = safeHref(n.attrs?.link) ?? pic(n.attrs ?? {}), alt = String(n.attrs?.alt ?? "").replace(/[[\]\n]/g, " ");
       if (n.attrs?.video) return src ? `[Video: ${alt || "watch"}](${src.replace(/[()\s]/g, encodeURIComponent)})` : `*[Video${alt ? `: ${esc(alt)}` : ""}]*`;
+      const { size: own, side } = pictureBox(n.attrs ?? {}), size = own ?? (cell && !side ? 100 : null);
+      if (src && (size || side)) {
+        const img = `<img src="${h(src.replace(/\s/g, encodeURIComponent))}" alt="${h(alt)}"${size ? ` width="${size}%"` : ""}${side === "left" || side === "right" ? ` align="${side}"` : ""}>`;
+        return side === "center" ? `<p align="center">${img}</p>` : img;
+      }
       return src ? `![${alt}](${src.replace(/[()\s]/g, encodeURIComponent)})` : alt ? `*[Picture: ${esc(alt)}]*` : "*[Picture]*";
     }
     default: return "";
@@ -91,9 +103,28 @@ function spans(s: string, marks: Mark[], out: { nodes: Rich[]; pics: number }): 
 }
 
 const LIST = /^(\s*)(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/;
+const LAYOUT = /^<(?:table|div) data-layout="(row|col)">(?:<tr>)?$/, CELL = /^<(?:td|div) data-share="(\d+)"[^>]*>$/, CLOSE = /^(?:<\/td>|<\/div>|<\/tr><\/table>)$/;
+const IMG = /^(?:<p align="center">)?<img\s[^>]*>(?:<\/p>)?$/;
+
+/** The layout that starts on line `at`: its sections' lines, and the line it ends on. Null if it isn't whole. */
+function layoutAt(lines: string[], at: number): { cells: { g: number; lines: string[] }[]; end: number } | null {
+  const cells: { g: number; lines: string[] }[] = [];
+  let depth = 1, fence = "";
+  for (let i = at + 1; i < lines.length; i++) {
+    const l = lines[i]!, t = l.trim(), f = /^(```+|~~~+)/.exec(t)?.[1];
+    if (f && (!fence || t.startsWith(fence))) fence = fence ? "" : f;
+    else if (!fence) {
+      const cell = CELL.exec(t);
+      if (cell || LAYOUT.test(t)) { depth++; if (cell && depth === 2) { cells.push({ g: cellShare(Number(cell[1])), lines: [] }); continue; } }
+      else if (CLOSE.test(t)) { depth--; if (!depth) return cells.length ? { cells, end: i } : null; if (depth === 1) continue; }
+    }
+    if (depth > 1) cells.at(-1)?.lines.push(l);
+  }
+  return null;
+}
 const HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 
-function blocks(lines: string[], count: { pics: number }): Rich[] {
+function blocks(lines: string[], count: { pics: number }, layer = 0): Rich[] {
   const out: Rich[] = [];
   let para: string[] = [];
   const text = (s: string): Rich[] => {
@@ -114,6 +145,22 @@ function blocks(lines: string[], count: { pics: number }): Rich[] {
       continue;
     }
     if (!l.trim()) { flush(); continue; }
+    const lay = LAYOUT.exec(l.trim()), found = lay && layoutAt(lines, i);
+    if (lay && found) {
+      flush();
+      const cells = found.cells.map((c) => ({ g: c.g, content: blocks(c.lines, count, layer + 1) }));
+      // Someone may have changed the file by hand. Past what a page can hold, the words are kept and the sections aren't.
+      if (cells.length > 1 && cells.length <= MAX_CELLS && layer < MAX_LAYERS) out.push({ type: "layout", attrs: { dir: lay[1] }, content: cells.map((c) => ({ type: "cell", attrs: { g: c.g }, content: c.content.length ? c.content : [{ type: "paragraph" }] })) });
+      else out.push(...cells.flatMap((c) => c.content));
+      i = found.end;
+      continue;
+    }
+    if (IMG.test(l.trim())) {
+      flush(); count.pics++;
+      const alt = /\salt="([^"]*)"/.exec(l)?.[1]?.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+      out.push({ type: "paragraph", content: [{ type: "text", text: alt ? `[Picture: ${alt}]` : "[Picture]", marks: [{ type: "italic" }] }] });
+      continue;
+    }
     const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
     if (h) { flush(); const c = text(h[2]!); if (c.length) out.push({ type: "heading", attrs: { level: h[1]!.length > 2 ? 3 : 2 }, content: c }); continue; }
     if (HR.test(l)) { flush(); out.push({ type: "horizontalRule" }); continue; }

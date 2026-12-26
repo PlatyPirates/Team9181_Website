@@ -98,7 +98,7 @@ No migration needed. When writing a page, press **Size and place** under a photo
 - Small, Medium, Large or Full, or drag the round corner handle on a computer.
 - Left or Right puts words beside it. Two or three small ones on the same side sit in a row.
 - The arrows move it up or down the page. Dragging it works too.
-- Phones put the words below instead of beside. Markdown copies don't keep sizes or places.
+- Phones put the words below instead of beside. Markdown files keep sizes and places as HTML, which most programs that show Markdown can draw. Copies made before this change pick it up the next time the page is saved.
 
 ## 5d. Layouts, and the same for Training
 
@@ -106,7 +106,7 @@ No migration needed.
 
 - **Layout** in a page's toolbar: pick a ready-made structure (columns, rows or a grid), then add photos, videos or words to each section. A section can be split again. Its buttons show under the toolbar when the cursor is in it.
 - Training lessons have a **Layout** block with the same structures, and a **Size** and **Place** for images and videos. Quizzes, checks and tasks can't go inside a layout.
-- Phones show the sections one under the other. Markdown copies keep what's in them, one after the other.
+- Phones show the sections one under the other. Markdown files keep them as HTML tables, and importing the file brings the sections back. Pictures have to be added again.
 
 ## 5e. Training and Grants & Sponsors files in Drive
 
