@@ -172,7 +172,7 @@ export interface PartView {
   stock: (LocRef & { location_id: string; qty: number; path: string })[];
   default_location: (LocRef & { path: string }) | null;
   pieces: Piece[];
-  allocations: { id: string; build_id: string; build: string; due_on: string | null; qty: number; used_qty: number; note: string | null }[];
+  allocations: ({ id: string; build_id: string; build: string; due_on: string | null; qty: number; used_qty: number; note: string | null } & CutList)[];
   history: Move[];
   log: { id: number; action: string; changes: Record<string, unknown> | null; at: string; who: string | null }[];
   assembly: { part_id: string; code: string; name: string; size_line: string | null; qty: number; note: string | null; available: number }[];
@@ -190,6 +190,29 @@ export interface PartView {
 export interface PartCode { id: string; code: string; format: string | null; label: string | null; added_at: string; who: string | null }
 
 /** What a stock-changing function returns, so the screen updates without a reload. */
+/** A cut-list allocation: cut_count pieces of cut_len (× cut_width for sheets), cut_done of them cut so far. Null for a plain one. */
+export interface CutList { cut_count: number | null; cut_len: number | null; cut_width: number | null; cut_done: number }
+
+/** "4 × 22 in." or "2 × 22 × 34 in." for a cut list. */
+export const cutListLabel = (a: CutList) =>
+  a.cut_count ? `${a.cut_count} × ${a.cut_width ? `${frac(a.cut_width)} × ` : ""}${frac(a.cut_len)} in.` : "";
+
+/** The full length (long stock) or W × H (sheet) of a cut-stock part, from its size. */
+export function fullSize(p: { shape: Shape; size: Record<string, string | number> }): { len: number | null; width: number | null } {
+  const n = (v: unknown) => (v == null || v === "" ? null : parseLen(String(v)));
+  return p.shape === "sheet" ? { len: n(p.size.h), width: n(p.size.w) } : { len: n(p.size.len), width: null };
+}
+
+/** How many cuts of len (× width for sheets) fit in one full length or sheet, with kerf. Same as SQL inv_cuts_per_full. */
+export function cutsPerFull(p: { shape: Shape; size: Record<string, string | number> }, len: number | null, width: number | null, kerf: number): number {
+  const f = fullSize(p);
+  if (!len || len <= 0 || !f.len) return 0;
+  if (p.shape !== "sheet") return Math.floor((f.len + kerf) / (len + kerf));
+  if (!width || width <= 0 || !f.width) return 0;
+  const fit = (a: number, b: number) => Math.floor((f.width! + kerf) / (a + kerf)) * Math.floor((f.len! + kerf) / (b + kerf));
+  return Math.max(fit(width, len), fit(len, width));
+}
+
 export interface MoveReply {
   move_id: number | null;
   on_hand: number;
@@ -199,6 +222,8 @@ export interface MoveReply {
   uncut_left: number | null;
   stock: { location_id: string; qty: number }[];
   codes?: string[];
+  /** inv_cut: the build allocation this cut counted against. */
+  counted?: { build: string; cut_done?: number; cut_count?: number; used?: number } | null;
 }
 
 // ---------------------------------------------------------------- dashboard

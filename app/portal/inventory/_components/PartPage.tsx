@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
-  LOW, MOVE_LABEL, frac, locHref, money, parseLen, partHref, pieceSize, qty, shortDate, signed, stockUnit, treeOrder, when,
+  LOW, MOVE_LABEL, categoryPath, cutListLabel, frac, locHref, money, parseLen, partHref, pieceSize, qty, shortDate, signed, stockUnit, treeOrder, when,
   type MoveReply, type PartRow, type PartView, type Piece,
 } from "@/lib/inventory";
 import { errMsg, rpc, sb, signedUrls } from "@/lib/inventory-client";
@@ -16,6 +16,7 @@ import {
   Empty, ErrorLine, LocChip, LowBadge, Loading, Sheet, StockNum, StockSheet, Toaster, bigBtn, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, toast,
 } from "./ui";
 import { PhotoViewer } from "./PhotoViewer";
+import { AllocateSheet, EditAllocationSheet } from "./Allocate";
 
 export default function PartPage() {
   const { code } = useParams<{ code: string }>();
@@ -27,6 +28,7 @@ export default function PartPage() {
   const [menu, setMenu] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
+  const [changing, setChanging] = useState<PartView["allocations"][number] | null>(null);
 
   const load = useCallback(() => {
     rpc<PartView | null>("inv_part_view", { p_code: decodeURIComponent(code) }).then(setV).catch((e) => setErr(errMsg(e)));
@@ -60,10 +62,12 @@ export default function PartPage() {
     setV({ ...v, favorite: !v.favorite });
   };
   const stockTarget = { id: p.id, name: p.name, unit: p.unit, default_location_id: p.default_location_id, stock: v.stock, is_virtual: p.is_virtual };
+  const crumbs = categoryPath(catalog?.categories ?? [], p.category_id)
+    .map((c) => ({ label: c.name, href: `/portal/inventory/parts?cat=${c.id}` }));
   const specFields = catalog?.categories.find((c) => c.id === p.category_id)?.fields ?? [];
 
   return (
-    <InvPage eyebrow={v.category_path || "Part"} title={p.name}
+    <InvPage eyebrow={crumbs.length ? crumbs : v.category_path || "Part"} title={p.name}
       sub={<span className="flex flex-wrap items-center gap-2">
         {v.size_line && <span>{v.size_line}</span>}
         {p.ipn && <span className="rounded bg-[color:var(--p-hint-bg)] px-1.5 font-mono text-xs font-bold">{p.ipn}</span>}
@@ -172,10 +176,13 @@ export default function PartPage() {
                     return (
                       <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                         <span><Link href={`/portal/inventory/builds/${a.build_id}`} className="font-semibold text-[color:var(--p-text)]">{a.build}</Link>
-                          <span className={`block text-xs ${muted}`}>{qty(left)} reserved{a.used_qty ? `, ${qty(a.used_qty)} used` : ""}{a.due_on ? ` · ${shortDate(a.due_on)}` : ""}</span></span>
+                          <span className={`block text-xs ${muted}`}>
+                            {a.cut_count ? `${cutListLabel(a)} · ${a.cut_done} of ${a.cut_count} cut · ` : ""}
+                            {qty(left)} {pieces ? stockUnit(p) : ""} reserved{a.used_qty && !a.cut_count ? `, ${qty(a.used_qty)} used` : ""}{a.due_on ? ` · ${shortDate(a.due_on)}` : ""}</span></span>
                         {can("allocate") && (
                           <span className="flex gap-1">
                             {!pieces && can("move_stock") && <AllocBtn label="Use" fn="inv_use_allocation" args={{ p_id: a.id }} onDone={applied} />}
+                            <button type="button" className={btnSmall} onClick={() => setChanging(a)}>Edit</button>
                             <AllocBtn label="Release" fn="inv_release_allocation" args={{ p_id: a.id }} onDone={applied} />
                           </span>
                         )}
@@ -229,7 +236,7 @@ export default function PartPage() {
           <section className={`${card} p-4`}>
             <h2 className="font-display text-lg font-bold">Details</h2>
             {p.description && <p className="mt-1 whitespace-pre-line text-sm">{p.description}</p>}
-            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
               {specFields.map((f) => {
                 const val = p.specs[f.key] ?? p.size[f.key];
                 return val != null && val !== "" ? <Row key={f.key} k={f.label}>{f.type === "bool" ? (String(val) === "true" ? "Yes" : "No") : `${f.type === "number" && /^in/i.test(f.unit ?? "") ? frac(val) : val}${f.unit ? ` ${f.unit}` : ""}`}</Row> : null;
@@ -281,7 +288,8 @@ export default function PartPage() {
       {sheet === "move" && <MoveSheet v={v} onClose={() => setSheet(null)} onDone={applied} />}
       {sheet === "cut" && <CutSheet v={v} onClose={() => setSheet(null)} onDone={applied} />}
       {sheet === "pieces" && <AddPiecesSheet v={v} onClose={() => setSheet(null)} onDone={applied} />}
-      {sheet === "allocate" && <AllocateSheet v={v} onClose={() => setSheet(null)} onDone={applied} />}
+      {changing && <EditAllocationSheet a={changing} part={p} title={`${p.name} for ${changing.build}`} onClose={() => setChanging(null)} onDone={applied} />}
+      {sheet === "allocate" && <AllocateSheet part={p} onClose={() => setSheet(null)} onDone={applied} />}
       {sheet === "build" && <BuildSheet v={v} onClose={() => setSheet(null)} onDone={applied} />}
       {sheet === "parts_list" && <PartsListSheet v={v} onClose={() => setSheet(null)} onDone={load} />}
       {sheet === "archive" && <ArchiveSheet v={v} onClose={() => setSheet(null)} onDone={(gone) => (gone ? router.push("/portal/inventory") : load())} />}
@@ -290,7 +298,7 @@ export default function PartPage() {
 }
 
 const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
-  <><dt className="font-mono text-[0.62rem] uppercase leading-5 tracking-[0.12em] text-[color:var(--p-accent)]">{k}</dt><dd className="min-w-0">{children}</dd></>
+  <><dt className="font-mono text-[0.62rem] uppercase leading-5 tracking-[0.12em] text-[color:var(--p-accent)]">{k}</dt><dd className="min-w-0 break-words">{children}</dd></>
 );
 const MenuLink = ({ href, children }: { href: string; children: React.ReactNode }) => (
   <Link href={href} className="block px-4 py-2.5 text-sm text-[color:var(--p-text)] no-underline hover:bg-[color:var(--p-hint-bg)]">{children}</Link>
@@ -421,49 +429,6 @@ function MoveSheet({ v, onClose, onDone }: { v: PartView; onClose: () => void; o
           </select></label>
         <ErrorLine>{err}</ErrorLine>
         <button type="submit" className={`${btnCta} ${bigBtn}`}>Move</button>
-      </form>
-    </Sheet>
-  );
-}
-
-function AllocateSheet({ v, onClose, onDone }: { v: PartView; onClose: () => void; onDone: (r: MoveReply) => void }) {
-  const { catalog } = useInv();
-  const [builds, setBuilds] = useState<{ id: string; name: string; status: string }[]>([]);
-  const [build, setBuild] = useState("");
-  const [newName, setNewName] = useState("");
-  const [n, setN] = useState("1");
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    rpc<{ id: string; name: string; status: string }[]>("inv_builds_view").then((b) => {
-      const open = b.filter((x) => x.status === "open");
-      setBuilds(open);
-      setBuild(open[0]?.id ?? "new");
-    }).catch(() => setBuild("new"));
-  }, []);
-  const save = async () => {
-    try {
-      let bid = build;
-      if (build === "new") bid = await rpc<string>("inv_save_build", { p_id: null, p_name: newName, p_subteam: v.part.subteam, p_due: null });
-      onDone(await rpc<MoveReply>("inv_allocate", { p_build: bid, p_part: v.part.id, p_qty: Number(n) }));
-      toast({ text: `Reserved ${n} for the build.` });
-      onClose();
-    } catch (e) { setErr(errMsg(e)); }
-  };
-  void catalog;
-  return (
-    <Sheet title={`Allocate · ${v.part.name}`} onClose={onClose}>
-      <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <label className="grid gap-1"><span className={monoLabel}>Build</span>
-          <select value={build} onChange={(e) => setBuild(e.target.value)} className={inputCls}>
-            {builds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            <option value="new">+ New build…</option>
-          </select></label>
-        {build === "new" && <input value={newName} onChange={(e) => setNewName(e.target.value)} required placeholder="Build name, e.g. Comp bot drivetrain" className={inputCls} />}
-        <label className="grid gap-1"><span className={monoLabel}>How many{v.part.track_pieces ? ` (${stockUnit(v.part)})` : ""}</span>
-          <input type="number" min={0} step="any" inputMode="decimal" value={n} onChange={(e) => setN(e.target.value)} className={inputCls} /></label>
-        <p className={`text-sm ${muted}`}>{qty(v.part.available)} available now.</p>
-        <ErrorLine>{err}</ErrorLine>
-        <button type="submit" className={`${btnCta} ${bigBtn}`}>Reserve {n}</button>
       </form>
     </Sheet>
   );

@@ -199,7 +199,9 @@ export default function Labels() {
       </div>
 
       {onTape && <TapeSheet strips={strips} tape={tape} onPng={(y) => savePng([y])} onRemove={(x) => setList((l) => l.filter((y) => y !== x))} />}
-      {!onTape && <div className="mt-6 grid justify-start gap-0 bg-white text-black print:mt-0" style={{ gridTemplateColumns: `repeat(${s.cols}, ${s.w})` }}>
+      {/* The sheet preview is real size (about 8 in. wide): it scrolls sideways on a phone instead of widening the page. */}
+      {!onTape && <div className="mt-6 max-w-full overflow-x-auto print:mt-0 print:overflow-visible">
+      <div className="grid w-max justify-start gap-0 bg-white text-black" style={{ gridTemplateColumns: `repeat(${s.cols}, ${s.w})` }}>
         {list.map((x) => {
           const text = x.kind === "l" ? labelUrl(SITE_ORIGIN, "l", x.code)
             : content === "text" ? partQrText({ ipn: x.ipn, name: x.title }) : partQrUrl({ code: x.code, ipn: x.ipn, name: x.title });
@@ -220,7 +222,7 @@ export default function Labels() {
             </div>
           );
         })}
-      </div>}
+      </div></div>}
       <style>{`@media print { @page { margin: 0.5in 0.19in; } body * { visibility: hidden; } .print\\:mt-0, .print\\:mt-0 * { visibility: visible; } .print\\:mt-0 { position: absolute; left: 0; top: 0; } }`}</style>
     </InvPage>
   );

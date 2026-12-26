@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { categoryPath, frac, partHref, qty, treeOrder, type Category, type MoveReply, type PartRow, type SpecField } from "@/lib/inventory";
+import { categoryPath, frac, locHex, partHref, qty, shortDate, treeOrder, when, type Category, type Location, type MoveReply, type PartRow, type SpecField } from "@/lib/inventory";
 import { downloadCsv, errMsg, rpc, sb } from "@/lib/inventory-client";
+import type { Build } from "./Builds";
 import { InvPage, useInv } from "./shell";
 import {
   Empty, ErrorLine, LocChip, LowBadge, Loading, PartLine, QuickPlusMinus, Sheet, StockNum, Thumb, Toaster, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, th,
@@ -52,7 +53,7 @@ function writeUrl(cat: string | null, f: Filters, sort: string, desc: boolean) {
 }
 
 export default function Parts() {
-  const { catalog, can, ready } = useInv();
+  const { catalog, can, ready, counts: counts0 } = useInv();
   const sp = useSearchParams();
   const { cat, f, sort, desc } = useMemo(() => readUrl(new URLSearchParams(sp.toString())), [sp]);
   const cats = useMemo(() => catalog?.categories ?? [], [catalog]);
@@ -78,17 +79,40 @@ export default function Parts() {
     else await client.from("inv_favorites").delete().eq("member_id", u.user!.id).eq("category_id", id);
   };
 
+  // Browse by location: ?loc= picks one, its sub-locations show as tiles above the parts kept there.
+  const locs = useMemo(() => catalog?.locations ?? [], [catalog]);
+  const curLoc = !cat && f.location ? locs.find((l) => l.id === f.location) ?? null : null;
+  const locPath: Location[] = [];
+  for (let l = curLoc; l && locPath.length < 8; l = l.parent_id ? locs.find((x) => x.id === l!.parent_id) ?? null : null) locPath.unshift(l);
+  const top = !cat && !f.low && !f.location && !f.vendor && !f.q;
+  const by: By = top ? BYS.find((b) => b.key === sp.get("by"))?.key ?? "cat" : curLoc ? "loc" : "cat";
+  const link = "text-[color:var(--p-accent)] underline";
+
   // Show the table for any chosen category (its whole subtree) or for a top-level filter like Low stock.
-  const showTable = !!cat || f.low || !!f.location || !!f.vendor || !!f.q;
+  const showTable = !top;
   return (
-    <InvPage eyebrow="Parts" title={current?.name ?? (f.low ? "Low stock" : "Parts")} wide
-      sub={<nav aria-label="Category path" className="flex flex-wrap gap-1 text-sm">
-        <Link href="/portal/inventory/parts" className="text-[color:var(--p-accent)] underline">All categories</Link>
-        {path.map((c) => <span key={c.id}> › <Link href={`/portal/inventory/parts?cat=${c.id}`} className="text-[color:var(--p-accent)] underline">{c.name}</Link></span>)}
+    <InvPage eyebrow="Parts" title={current?.name ?? curLoc?.name ?? (f.low ? "Low stock" : "Parts")} wide
+      sub={curLoc ? <nav aria-label="Location path" className="flex flex-wrap gap-1 text-sm">
+        <Link href="/portal/inventory/parts?by=loc" className={link}>All locations</Link>
+        {locPath.map((l) => <span key={l.id}> › <Link href={`/portal/inventory/parts?loc=${l.id}`} className={link}>{l.code}</Link></span>)}
+      </nav> : <nav aria-label="Category path" className="flex flex-wrap gap-1 text-sm">
+        <Link href="/portal/inventory/parts" className={link}>All categories</Link>
+        {path.map((c) => <span key={c.id}> › <Link href={`/portal/inventory/parts?cat=${c.id}`} className={link}>{c.name}</Link></span>)}
       </nav>}
       actions={can("add_parts") ? <Link href={`/portal/inventory/new${cat ? `?cat=${cat}` : ""}`} className={`${btnCta} hidden md:inline-block`}>+ New part</Link> : undefined}>
-      {children.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {top && (
+        <div className="mb-4 flex flex-wrap items-center gap-1" role="tablist" aria-label="Browse by">
+          <span className={`mr-1 text-sm ${muted}`}>Browse by</span>
+          {BYS.map((b) => (
+            <Link key={b.key} href={b.key === "cat" ? "/portal/inventory/parts" : `/portal/inventory/parts?by=${b.key}`} replace scroll={false}
+              role="tab" aria-selected={by === b.key}
+              className={`rounded-full px-3 py-1.5 text-sm no-underline ${by === b.key ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "border border-[color:var(--p-border-strong)] text-[color:var(--p-text)]"}`}>
+              {b.label}{b.key === "req" && counts0.requests > 0 ? ` (${counts0.requests})` : ""}</Link>
+          ))}
+        </div>
+      )}
+      {by === "cat" && children.length > 0 && (
+        <div className={tiles}>
           {children.map((c) => (
             <div key={c.id} className={`${card} relative p-3`}>
               <Link href={`/portal/inventory/parts?cat=${c.id}`} className="block no-underline">
@@ -104,10 +128,87 @@ export default function Parts() {
           ))}
         </div>
       )}
-      {showTable && <PartsTable key={cat ?? "all"} cat={current} f={f} sort={sort} desc={desc} />}
-      {!showTable && !children.length && ready && <Empty>No categories yet. A Lead adds them in Settings.</Empty>}
+      {by === "loc" && <LocTiles locs={locs} parent={curLoc?.id ?? null} top={top} />}
+      {by === "build" && <BuildTiles />}
+      {by === "req" && <RequestTiles />}
+      {showTable && <div className={curLoc && locs.some((l) => l.parent_id === curLoc.id) ? "mt-4" : ""}>
+        <PartsTable key={cat ?? `loc-${f.location ?? "all"}`} cat={current} f={f} sort={sort} desc={desc} /></div>}
+      {by === "cat" && !showTable && !children.length && ready && <Empty>No categories yet. A Lead adds them in Settings.</Empty>}
       {can("add_parts") && <NewPartFab href={`/portal/inventory/new${cat ? `?cat=${cat}` : ""}`} />}
     </InvPage>
+  );
+}
+
+type By = "cat" | "loc" | "build" | "req";
+const BYS: { key: By; label: string }[] = [
+  { key: "cat", label: "Category" }, { key: "loc", label: "Location" }, { key: "build", label: "Build" }, { key: "req", label: "Request" },
+];
+const tiles = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5";
+const tileName = "mt-1 font-semibold leading-tight text-[color:var(--p-text)]";
+const tileSub = "mt-0.5 text-xs text-[color:var(--p-text-muted)]";
+
+/** Sub-locations of `parent` (or the top-level rooms). Tapping one lists the parts kept there. */
+function LocTiles({ locs, parent, top }: { locs: Location[]; parent: string | null; top: boolean }) {
+  const kids = locs.filter((l) => l.parent_id === parent).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+  if (!kids.length) return top ? <Empty>No locations yet.</Empty> : null;
+  return (
+    <div className={tiles}>
+      {kids.map((l) => {
+        const inside = locs.filter((x) => x.parent_id === l.id).length;
+        return (
+          <Link key={l.id} href={`/portal/inventory/parts?loc=${l.id}`} className={`${card} block overflow-hidden p-3 no-underline`}
+            style={{ borderLeft: `6px solid ${locHex(l.eff_color ?? l.color)}` }}>
+            <div className="font-mono text-sm font-bold text-[color:var(--p-text)]">{l.code}</div>
+            <div className={tileName}>{l.name}</div>
+            {inside > 0 && <div className={tileSub}>{inside} inside</div>}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Open builds; each opens its build page with the parts reserved for it. */
+function BuildTiles() {
+  const { ready } = useInv();
+  const [rows, setRows] = useState<Build[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (ready) rpc<Build[]>("inv_builds_view").then((r) => setRows(r.filter((b) => b.status === "open"))).catch((e) => setErr(errMsg(e))); }, [ready]);
+  if (err) return <ErrorLine>{err}</ErrorLine>;
+  if (!rows) return <Loading />;
+  if (!rows.length) return <Empty>No open builds. <Link href="/portal/inventory/builds">Start one on Builds.</Link></Empty>;
+  return (
+    <div className={tiles}>
+      {rows.map((b) => (
+        <Link key={b.id} href={`/portal/inventory/builds/${b.id}`} className={`${card} block p-3 no-underline`}>
+          <div className="text-2xl" aria-hidden>🛠</div>
+          <div className={tileName}>{b.name}</div>
+          <div className={tileSub}>{[b.subteam, `${b.parts} part${b.parts === 1 ? "" : "s"}`, b.due_on && `due ${shortDate(b.due_on)}`].filter(Boolean).join(" · ")}</div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** Edit and new-part requests still waiting; each opens its part (or the Requests page for a new part). */
+function RequestTiles() {
+  const { ready } = useInv();
+  const [rows, setRows] = useState<{ id: string; code: string | null; name: string; part_id: string | null; who: string | null; requested_at: string }[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (ready) rpc<NonNullable<typeof rows>>("inv_requests", { p_status: "pending" }).then(setRows).catch((e) => setErr(errMsg(e))); }, [ready]);
+  if (err) return <ErrorLine>{err}</ErrorLine>;
+  if (!rows) return <Loading />;
+  if (!rows.length) return <Empty>No requests waiting.</Empty>;
+  return (
+    <div className={tiles}>
+      {rows.map((r) => (
+        <Link key={r.id} href={r.part_id && r.code ? partHref(r.code) : "/portal/inventory/requests"} className={`${card} block p-3 no-underline`}>
+          <div className="text-2xl" aria-hidden>{r.part_id ? "✎" : "＋"}</div>
+          <div className={tileName}>{r.name}</div>
+          <div className={tileSub}>{[r.part_id ? "Edit" : "New part", r.who, when(r.requested_at)].filter(Boolean).join(" · ")}</div>
+        </Link>
+      ))}
+    </div>
   );
 }
 

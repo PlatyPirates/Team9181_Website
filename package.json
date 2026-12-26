@@ -50,5 +50,11 @@
   },
   "trustedDependencies": [
     "protobufjs"
-  ]
+  ],
+  "“trustedDependencies": [
+    "protobufjs”"
+  ],
+  "allowScripts": {
+    "protobufjs@7.6.6": true
+  }
 }
