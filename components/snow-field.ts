@@ -10,7 +10,10 @@
 //
 // Two or three snowballs dropped on top of each other become a snowman, whose
 // face turns toward the pointer. A hard throw knocks its head off, and a
-// big snowball thrown hard smashes all of it.
+// big snowball thrown hard smashes all of it. Dropped from above, a snowball
+// crushes anything half its width or less, and a whole snowman if it is heavy
+// enough for its speed: the bigger the ball, the less height it needs. The ball that does
+// the crushing turns to snow too.
 //
 // The drifts keep growing for as long as the page is open, into tall mounds, and
 // carry on where they were when you come back from an app. They stop just short
@@ -39,7 +42,8 @@ const BURST_SPEED = 900; // one row's drop survives, two rows or a hard throw bu
 const MELT_AFTER = 45; // seconds a snowball lies still before it melts back into the snow
 const LAYER = 14; // px that pile up in one "build time" (90s at the default snow amount)
 const KNOCK_SPEED = 450; // a throw this hard takes a snowman's head off
-const SMASH = 300; // speed times the ball's share of the snowman's size: this much smashes it
+const SMASH = 300; // speed times (ball's snow / snowman's snow): this much smashes it
+const CRUSH_WIDTH = 2; // a ball this many times wider than the one it lands on crushes it, however gently
 const START = 6; // px of snow already on the tiles when the page first opens
 const TALLEST = 52; // the top row, which has room above it
 const PACK = 0.72; // snow gets denser when packed into a ball
@@ -702,7 +706,7 @@ export class SnowField {
         if (a === this.held || b === this.held) continue; // carried in front of the others
         const touch = this.touch(a, b);
         if (!touch) continue;
-        if (this.knock(a, b) || this.knock(b, a) || this.stack(a, b)) return;
+        if (this.crush(a, b) || this.crush(b, a) || this.knock(a, b) || this.knock(b, a) || this.stack(a, b)) return;
         const { dx, dy, reach } = touch;
         const d = Math.hypot(dx, dy) || 0.01;
         const nx = dx / d;
@@ -749,6 +753,32 @@ export class SnowField {
     const parts = circles(low);
     const c = parts[parts.length - 1];
     return Math.abs(top.x - c.x) < Math.max(c.r, top.r) * 0.65 && top.y < c.y - c.r * 0.25 && top.y > c.y - c.r - top.r - gap;
+  }
+
+  /** A ball coming down on a much smaller one, or heavily on a snowman, squashes it back into snow and falls apart itself. */
+  private crush(top: Ball, low: Ball) {
+    if (top.man || top.on || !low.on || top.vy < 0 || top === this.rolling?.ball || low === this.rolling?.ball) return false;
+    const parts = circles(low);
+    const c = parts[parts.length - 1];
+    if (Math.abs(top.x - c.x) > Math.max(c.r, top.r) * 0.65 || top.y > c.y - c.r * 0.25) return false;
+    const upper = low.man?.upper ?? [];
+    const size = low.area + upper.reduce((sum, p) => sum + p.area, 0);
+    const all = !!low.man && (top.vy * top.area) / size >= SMASH;
+    if (!all && top.r < c.r * CRUSH_WIDTH) return false;
+    // From the head down, up to the first ball that is big enough to hold.
+    const holds = all ? -1 : parts.findLastIndex((p) => top.r < p.r * CRUSH_WIDTH);
+    const gone = parts.slice(holds + 1);
+    const lost = [low, ...upper].slice(holds + 1).reduce((sum, p) => sum + p.area, 0);
+    for (const p of gone) this.powder(p.x, p.y, Math.round(8 + p.r), 150, 1.6);
+    this.deposit(low.on, low.x, lost * 0.6, top.r * 1.5);
+    this.burst(top, 1, low.on);
+    this.balls = this.balls.filter((b) => b !== top && (b !== low || gone.length < parts.length));
+    if (gone.length < parts.length) {
+      upper.splice(holds);
+      if (!upper.length) low.man = null;
+      low.still = low.rest = 0;
+    }
+    return true;
   }
 
   /** A ball dropped on a resting one turns the two into a snowman; a third makes it taller. */
