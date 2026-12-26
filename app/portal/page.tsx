@@ -12,6 +12,7 @@ import { getCalendarContext } from "@/lib/calendar/server";
 import { getTrnContext } from "@/lib/training-server";
 import { getEvtContext, needsMe, ordersDue } from "@/lib/events-server";
 import { atLabel } from "@/lib/events";
+import { dueLabel, todayCT, type Counts } from "@/lib/tasks";
 import { editRights } from "@/lib/training";
 import { getPurContext, waitingCounts } from "@/lib/purchases-server";
 import { getFinContext, pendingRequests } from "@/lib/finance-server";
@@ -110,6 +111,18 @@ async function pendingAccounts(): Promise<number> {
   }
 }
 
+/** Tasks tile: late, waiting for my check, or asking for help on a board I run; and what's next. */
+async function tasksTile(): Promise<{ badge: number; note: string | null }> {
+  try {
+    const { data } = await (await createClient()).rpc("tsk_my_counts");
+    const c = data as Counts | null;
+    if (!c) return { badge: 0, note: null };
+    return { badge: c.overdue + c.review + c.help, note: c.next ? `Next: ${c.next.title}${c.next.due ? ` · ${dueLabel(c.next.due, todayCT()).text.toLowerCase()}` : ""}` : null };
+  } catch {
+    return { badge: 0, note: null };
+  }
+}
+
 /** Count for an app's tile badge; any failure just means no badge. */
 async function safe(f: () => Promise<number>): Promise<number> {
   try { return await f(); } catch { return 0; }
@@ -175,14 +188,16 @@ export default async function PortalDashboard() {
   const hasAtt = apps.some((a) => a.key === "attendance") && !locked;
   // Locked apps show no badge, so only count the open ones.
   const open = new Set(apps.filter((a) => !a.soon && !locked).map((a) => a.key));
-  const [att, badges, isFirst, foodOrders] = await Promise.all([
+  const [att, badges, isFirst, foodOrders, tasks] = await Promise.all([
     hasAtt ? attendanceTile(m.id, m.role) : null,
     tileBadges(m, open),
     firstVisit(m.id),
     open.has("events") ? ordersDue(m.id).catch(() => []) : [],
+    open.has("tasks") ? tasksTile() : null,
   ]);
   // Profile: required items still to fill in.
   badges.profile = r?.missing.length ?? 0;
+  badges.tasks = tasks?.badge ?? 0;
   return (
     <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
       <div className="mb-10">
@@ -214,7 +229,7 @@ export default async function PortalDashboard() {
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
         {apps.map((app) => (
-          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : null}
+          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : app.key === "tasks" ? tasks?.note ?? null : null}
             noteTone={app.key === "attendance" && att?.ok ? "ok" : undefined}
             action={app.key === "attendance" ? att?.action : undefined}
             badge={badges[app.key]} />

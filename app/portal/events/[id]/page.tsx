@@ -7,11 +7,13 @@ import { AFTER_TEMPLATES, PREP_TEMPLATES } from "@/lib/events-prep";
 import { driveStatus } from "@/lib/events-drive";
 import { SCOPES, atLabel, nowMs, shiftFill, timeRange, whenLabel, type Signup } from "@/lib/events";
 import {
-  answerParentOk, dropSignup, finishEvent, reopenEvent, setEventStatus, setSignupStatus,
+  answerParentOk, dropSignup, finishEvent, reopenEvent, setEventStatus, setSignupStatus, setUpScouting,
 } from "../actions";
 import { Act } from "../_components/Act";
 import { EventFolder } from "../_components/EventFolder";
+import { EventTasks } from "../_components/EventTasks";
 import { ListsView } from "../_components/lists";
+import { MatchDay } from "@/components/scouting/MatchDay";
 import { MediaGrid } from "../_components/MediaGrid";
 import { PrepDocs } from "../_components/PrepDocs";
 import { MediaUploader, PitchDecision, ReflectionForm, SignupBox, type SignupPerson } from "../_components/forms";
@@ -27,14 +29,17 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const { event: ev, type, shifts, roles, signups, organizers, checkins, media, manages, names, lists, slots, claims, orders, docs, docPeople } = b;
   const sb = await createClient();
   const staff = manages || ctx.can("see_private");
-  const [settings, drive, { data: myRefl }, { data: refls }, { data: priv }, members] = await Promise.all([
+  const isComp = type?.hour_type === "competition" && !["pitch", "declined", "cancelled"].includes(ev.status);
+  const [settings, drive, { data: myRefl }, { data: refls }, { data: priv }, members, { data: scoutingData }] = await Promise.all([
     getEvtSettings(sb),
     driveStatus().catch(() => ({ ready: false, connected: false, email: null, error: null })),
     sb.from("evt_reflections").select("body, ok_to_quote").eq("event_id", id).eq("member_id", ctx.me.id).maybeSingle(),
     staff ? sb.from("evt_reflections").select("member_id, body, ok_to_quote").eq("event_id", id) : Promise.resolve({ data: [] }),
     staff ? sb.from("evt_private").select("highlights").eq("event_id", id).maybeSingle() : Promise.resolve({ data: null }),
     manages ? activeMembers(sb) : Promise.resolve([]),
+    isComp ? sb.rpc("sct_portal_state", { p_portal: id }) : Promise.resolve({ data: null }),
   ]);
+  const scouting = scoutingData as { manage: boolean; event: { id: string; name: string } | null } | null;
   const nobodyIn = !checkins.length && signups.some((s) => s.status === "going");
   const name = (uid: string | null | undefined) => (uid && names[uid]) || "Someone";
   const roleName = (rid: string | null) => roles.find((r) => r.id === rid)?.name;
@@ -119,6 +124,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
+          {isComp && <MatchDay portal={id} />}
           {ev.summary && <section className={panel}><p className="whitespace-pre-line">{ev.summary}</p></section>}
 
           <section>
@@ -163,6 +169,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               </div>
             </section>
           )}
+
+          {!["pitch", "declined"].includes(ev.status) && <EventTasks eventId={id} me={ctx.me.id} closed={ended || ev.status === "done" || ev.status === "cancelled"} />}
 
           {!["pitch", "declined"].includes(ev.status) && (
             <PrepDocs eventId={id} docs={docs} docPeople={docPeople} manages={manages} driveReady={drive.connected} members={members}
@@ -253,6 +261,20 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <p className="text-sm">{organizers.map(name).join(", ") || "None yet"}</p>
             {ev.calendar_event_id && <p className={`mt-2 text-sm`}><Link className="underline" href="/portal/calendar">On the team Calendar</Link></p>}
           </section>
+
+          {scouting && (scouting.event || scouting.manage) && (
+            <section className={`${panel} space-y-2`}>
+              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Matches and scouting</h2>
+              {scouting.event ? (
+                <Link href={scouting.manage ? `/portal/scouting/event?open=${scouting.event.id}` : "/portal/scouting"} className="font-semibold underline">Open {scouting.event.name} in Competition</Link>
+              ) : (
+                <>
+                  <p className={`text-sm ${muted}`}>The Competition app doesn&apos;t have this one yet.</p>
+                  <Act className={btnGhost} action={setUpScouting.bind(null, id)}>Set it up in Competition</Act>
+                </>
+              )}
+            </section>
+          )}
 
           {manages && (
             <section className={`${panel} space-y-2`}>

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
 import { CODE_ALPHABET, clock, duration, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
+import TasksToday from "@/components/TasksToday";
 import type { AvatarConfig } from "@/lib/profile";
 import { Ticker, useWindowOpen } from "@/app/portal/attendance/_components/live";
 import { NoteForm, type NeedsNote, type PhotoMode } from "@/app/portal/attendance/_components/track";
@@ -92,6 +93,7 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
 
       {writeUp && <div className="mt-5 text-left"><NoteForm uid={me.id} session={writeUp} photoMode={photoMode} autoFocus fmt={fmt} /></div>}
       {msg && <p role="status" className={`mt-5 text-base ${msg.bad ? "text-[color:var(--p-error-text)]" : "font-semibold text-[color:var(--p-text)]"}`}>{msg.text}</p>}
+      {done && session && <div className="mt-5"><TasksToday /></div>}
       <div className="mt-8 flex justify-center gap-5 text-sm">
         <Link href="/portal/attendance">Attendance</Link>
         <Link href="/portal/attendance/fix">Fix a time</Link>

@@ -186,8 +186,68 @@ export async function saveEvent(_: ActionState, fd: FormData): Promise<ActionSta
       return { error: error?.message ?? "Couldn't create the event." };
     }
     await setupNewEvent(admin, data.id as string, f, [me.id], me.id);
+    if (fd.get("scouting") === "on") {
+      // The competition is saved either way. If this fails, its page still offers "Set up scouting".
+      const { error: e2 } = await sb.rpc("sct_event_from_portal", { p_portal: data.id, p_code: str(fd, "scouting_code", 12) || null });
+      if (e2) console.error("[events] scouting event:", e2.message);
+    }
     refresh();
     return { ok: true, id: data.id as string, message: status === "open" ? "Event created and open for sign-up." : "Draft created. Add shifts and roles, then open it." };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Competition → its scouting event, for one that was made without it. */
+export async function setUpScouting(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await ctx();
+    if (!UUID.test(id)) return { error: "Unknown event." };
+    const { error } = await sb.rpc("sct_event_from_portal", { p_portal: id });
+    if (error) return { error: error.message };
+    refresh(id);
+    return { ok: true, message: "It's set up in the Competition app. Next, paste its teams and schedule there." };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Scouting event → its competition here, as a Draft on the Calendar. */
+export async function addFromScouting(scoutingId: string): Promise<ActionState> {
+  try {
+    const { me, c, sb, admin } = await ctx();
+    if (!c.can("create")) return { error: "You don't have permission to create team events." };
+    if (!UUID.test(scoutingId)) return { error: "Unknown event." };
+    // Also checks that they may manage scouting events.
+    const { data: now, error: e1 } = await sb.rpc("sct_portal_events", { p_event: scoutingId });
+    if (e1) return { error: e1.message };
+    const found = (now as { found: string | null } | null)?.found;
+    if (found) {
+      const { error } = await sb.rpc("sct_event_link", { p_event: scoutingId, p_portal: found });
+      return error ? { error: error.message } : { ok: true, id: found, message: "Linked to the competition that's already in Team Events." };
+    }
+    const { data: s } = await admin.from("sct_events").select("name, starts_on, ends_on").eq("id", scoutingId).maybeSingle();
+    if (!s) return { error: "That event no longer exists." };
+    if (!s.starts_on) return { error: "Add the first and last day, save, then try again." };
+    const { data: t } = await sb.from("evt_types").select("key").eq("hour_type", "competition").eq("archived", false).order("sort").limit(1).maybeSingle();
+    if (!t) return { error: "Team Events has no competition type. A Lead can add one in its settings." };
+    const starts = fromWall(s.starts_on as string, "00:00"), last = fromWall((s.ends_on ?? s.starts_on) as string, "00:00");
+    if (!starts || !last || Date.parse(last) < Date.parse(starts)) return { error: "The last day is before the first day." };
+    const f = {
+      title: s.name as string, type_key: t.key as string, location: null, summary: null, all_day: true,
+      starts_at: starts, ends_at: new Date(Date.parse(last) + 86400_000).toISOString(),
+    };
+    const calId = await createCalendarEvent(admin, f, me.id, false);
+    const { data, error } = await admin.from("evt_events").insert({ ...f, status: "draft", calendar_event_id: calId, created_by: me.id }).select("id").single();
+    if (error || !data) {
+      await admin.from("calendar_events").delete().eq("id", calId);
+      return { error: error?.message ?? "Couldn't add it to Team Events." };
+    }
+    await setupNewEvent(admin, data.id as string, f, [me.id], me.id);
+    const { error: e2 } = await sb.rpc("sct_event_link", { p_event: scoutingId, p_portal: data.id });
+    refresh();
+    if (e2) return { error: `It's in Team Events, but linking it failed: ${e2.message}` };
+    return { ok: true, id: data.id as string, message: "Added to Team Events as a Draft, and to the Calendar." };
   } catch (e) {
     return err(e);
   }

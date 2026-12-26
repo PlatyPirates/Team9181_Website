@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 // Pages with nothing to go back to.
 const NO_BACK = new Set(["/portal", "/portal/pending"]);
 // Folders that have no page of their own; skip past them when going up.
-const NO_PAGE = new Set(["/portal/calendar/admin", "/portal/inventory/admin"]);
+const NO_PAGE = new Set(["/portal/calendar/admin", "/portal/inventory/admin", "/portal/tasks/admin"]);
 // Same, for folders with a changing name (/portal/finances/ledger/expense has no page; its [id] child does).
 const NO_PAGE_RE = [/^\/portal\/finances\/ledger\/[^/]+$/];
 // Folders that have no page of their own but an obvious place to go instead.
@@ -16,6 +16,8 @@ const GO_TO: Record<string, string> = {
   "/portal/training/t": "/portal/training/catalog", // a track → Catalog
   "/portal/inventory/p": "/portal/inventory/parts", // a part → Parts
   "/portal/inventory/l": "/portal/inventory/locations", // a bin → Locations
+  "/portal/tasks/b": "/portal/tasks/boards", // a board → Boards
+  "/portal/tasks/t": "/portal/tasks", // a task → My tasks
 };
 
 /** One level up the portal: /portal/calendar/settings → /portal/calendar → /portal. */
@@ -33,8 +35,10 @@ export default function PortalBackButton() {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   if (NO_BACK.has(pathname) || !pathname.startsWith("/portal/")) return null;
   const href = parentOf(pathname);
+  // On wider screens Tasks and Competition have their tabs right under the header, with the apps panel beside them.
+  const phoneOnly = /^\/portal\/(tasks|scouting)(\/|$)/.test(pathname);
   return (
-    <div className="mx-auto max-w-[1700px] px-4 pt-6 sm:px-6">
+    <div className={`mx-auto max-w-[1700px] px-4 pt-6 sm:px-6${phoneOnly ? " md:hidden" : ""}`}>
       <Link
         href={href}
         aria-label={href === "/portal" ? "Back to the portal home" : "Back"}

@@ -7,6 +7,8 @@ import {
   type MoveReply, type PartRow, type PartView, type Piece,
 } from "@/lib/inventory";
 import { errMsg, rpc, sb, signedUrls } from "@/lib/inventory-client";
+import { taskHref } from "@/lib/tasks";
+import { rpc as taskRpc } from "@/lib/tasks-client";
 import { InvPage, useInv } from "./shell";
 import { CutSheet, AddPiecesSheet } from "./CutStock";
 import PartCodes from "./PartCodes";
@@ -211,6 +213,8 @@ export default function PartPage() {
               ) : <p className={`mt-1 text-sm ${muted}`}>No parts list yet.</p>}
             </section>
           )}
+
+          <PartTasks id={p.id} />
 
           {v.incoming.length > 0 && (
             <section className={`${card} p-4`}>
@@ -530,3 +534,23 @@ function ArchiveSheet({ v, onClose, onDone }: { v: PartView; onClose: () => void
 }
 
 export { LOW, frac, locHref };
+
+/** Open tasks that need this part. Hidden for people who can't use Tasks, and when there are none. */
+function PartTasks({ id }: { id: string }) {
+  const [list, setList] = useState<{ n: number; title: string; qty: number; board: string; color: string; status: string; due: string | null }[]>([]);
+  useEffect(() => { let on = true; taskRpc<typeof list>("tsk_for_part", { p_part: id }).then((r) => on && setList(r ?? [])).catch(() => {}); return () => { on = false; }; }, [id]);
+  if (!list.length) return null;
+  return (
+    <section className={`${card} p-4`}>
+      <h2 className="font-display text-lg font-bold">Tasks that need it</h2>
+      <ul className="mt-1 divide-y divide-[color:var(--p-border)] text-sm">
+        {list.map((t) => (
+          <li key={t.n} className="flex items-baseline justify-between gap-3 py-1.5">
+            <span className="min-w-0 break-words"><Link href={taskHref(t.n)} className="text-[color:var(--p-accent)] underline">{t.title}</Link><span className={`block text-xs ${muted}`}>{t.board} · {t.status}{t.due ? ` · due ${shortDate(t.due)}` : ""}</span></span>
+            <span className="whitespace-nowrap font-mono">× {qty(Number(t.qty))}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

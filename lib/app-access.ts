@@ -9,7 +9,7 @@ import { visibleApps, type PortalApp } from "@/lib/portal-apps";
  * tables). Students don't have it unless someone granted it; everyone else does
  * by default. See supabase/migrations/0024_app_access.sql.
  */
-const GATED: Record<string, string> = { finances: "fin_can", purchases: "pur_can", inventory: "inv_can" };
+const GATED: Record<string, string> = { finances: "fin_can", purchases: "pur_can", inventory: "inv_can", tasks: "tsk_can", scouting: "sct_can" };
 
 /** visibleApps, minus gated apps this member can't open. */
 export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {
@@ -18,7 +18,7 @@ export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {
   const keys = apps.map((a) => a.key).filter((k) => k in GATED);
   const results = await Promise.all(
     keys.map(async (k) => {
-      const { data, error } = await sb.rpc(GATED[k]!, { want: "open_app" });
+      const { data, error } = await sb.rpc(GATED[k]!, { want: k === "tasks" ? "view" : "open_app" });
       // If the check itself fails, keep the tile; the app's own pages still check.
       if (error) return [k, true] as const;
       return [k, data === true] as const;

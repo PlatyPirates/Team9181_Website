@@ -604,3 +604,63 @@
   .festive-smoke { display: none; }
   .festive-motion { display: none !important; }
 }
+
+/* ==========================================================================
+   Tasks app. Colors come from the design doc's mockups; Heritage and Dark get
+   their own values so the tabs, columns and chips stay readable there.
+   ========================================================================== */
+.portal-root {
+  --t-band: #e6d6b3;
+  --t-band-line: #d6c39a;
+  --t-col: #e6d6b3;
+  --t-col-blocked: #f6d9d3;
+  --t-line: #e0cfa8;
+  --t-row-line: #efe3c8;
+  --t-dash: #b8a378;
+  --t-title: #3f0f1a;
+  --t-muted: #7a7266;
+  --t-chip: #f1e6cf;
+  --t-chip-text: #6b1e2a;
+  --t-note: #f8f1e2;
+  --t-late: #b91c1c;
+  --t-soon: #b45309;
+}
+.portal-root[data-portal-theme="heritage"] {
+  --t-band: rgba(201,162,75,0.16);
+  --t-band-line: rgba(201,162,75,0.4);
+  --t-col: rgba(241,230,207,0.14);
+  --t-col-blocked: rgba(220,38,38,0.3);
+  --t-title: #fffdf8;
+  --t-muted: rgba(241,230,207,0.8);
+  --t-late: #fca5a5;
+  --t-soon: #fcd34d;
+}
+.portal-root[data-portal-theme="heritage"] .portal-surface {
+  --t-chip: #e3d0a4;
+  --t-title: #3f0f1a;
+  --t-muted: #7a7266;
+  --t-late: #b91c1c;
+  --t-soon: #b45309;
+}
+.portal-root[data-portal-theme="dark"] {
+  --t-band: rgba(255,255,255,0.05);
+  --t-band-line: var(--p-border);
+  --t-col: rgba(255,255,255,0.05);
+  --t-col-blocked: rgba(220,38,38,0.16);
+  --t-line: var(--p-border);
+  --t-row-line: var(--p-border);
+  --t-title: var(--p-text);
+  --t-muted: var(--p-text-muted);
+  --t-chip: rgba(255,255,255,0.1);
+  --t-chip-text: var(--p-accent);
+  --t-note: rgba(255,255,255,0.05);
+  --t-late: #fca5a5;
+  --t-soon: #fcd34d;
+}
+/* A group's name in its color. */
+.tsk-ink { color: var(--c); }
+.portal-root[data-portal-theme="dark"] .tsk-ink { color: color-mix(in srgb, var(--c) 45%, white); }
+/* A chip in a status, board or label color: set --c on it. */
+.tsk-tint { color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
+.portal-root[data-portal-theme="heritage"] :not(.portal-surface *).tsk-tint,
+.portal-root[data-portal-theme="dark"] .tsk-tint { color: color-mix(in srgb, var(--c) 45%, white); background: color-mix(in srgb, var(--c) 35%, transparent); }

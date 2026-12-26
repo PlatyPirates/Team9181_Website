@@ -80,5 +80,5 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     return { notice: profile.status };
   }
 
-  redirect(next.startsWith("/portal") ? next : "/portal");
+  redirect(next.startsWith("/portal") || next === "/scout" || next.startsWith("/scout?") || next === "/pit" ? next : "/portal");
 }

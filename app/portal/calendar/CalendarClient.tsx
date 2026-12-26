@@ -11,6 +11,8 @@ import CalendarEventBox, { calDayHeader, calMoreLink } from "@/components/Calend
 import useNarrowScreen from "@/components/useNarrowScreen";
 import { DateTime } from "luxon";
 import { CAL_SIZES, CAL_TZ, passesGroupFilter, type CalSize, type CalendarContext, type GridEvent } from "@/lib/calendar/types";
+import { taskHref, todayCT } from "@/lib/tasks";
+import { createClient } from "@/utils/supabase/client";
 import { savePrefs } from "./actions";
 import EventPanel from "./EventPanel";
 import EventForm, { type FormTarget } from "./EventForm";
@@ -111,7 +113,23 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
     },
     [],
   );
-  const sources = useMemo(() => [{ events }, { events: trainingDue }], [events, trainingDue]);
+  // The member's own task due dates (Tasks app), straight from Supabase.
+  const tasksDue = useCallback(
+    async (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void) => {
+      const { data } = await createClient().rpc("tsk_due", { p_from: info.startStr.slice(0, 10), p_to: info.endStr.slice(0, 10) });
+      const today = todayCT();
+      ok(((data ?? []) as { id: string; number: number; title: string; due_on: string }[]).map((t) => {
+        const color = t.due_on < today ? "#b91c1c" : "#0e7490";
+        return {
+          id: `tsk-${t.id}`, title: `Task due: ${t.title}`, start: t.due_on, allDay: true,
+          backgroundColor: color, borderColor: color, textColor: "#ffffff",
+          classNames: ["cal-training"], extendedProps: { kind: "task", url: taskHref(t.number), color },
+        };
+      }));
+    },
+    [],
+  );
+  const sources = useMemo(() => [{ events }, { events: trainingDue }, { events: tasksDue }], [events, trainingDue, tasksDue]);
 
   const refresh = () => calRef.current?.getApi().refetchEvents();
 
@@ -155,7 +173,7 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
   };
 
   const onEventClick = (arg: EventClickArg) => {
-    if ((arg.event.extendedProps as { kind?: string }).kind === "training") {
+    if (["training", "task"].includes((arg.event.extendedProps as { kind?: string }).kind ?? "")) {
       window.location.assign((arg.event.extendedProps as { url: string }).url);
       return;
     }
