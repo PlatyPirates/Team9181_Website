@@ -13,6 +13,7 @@ import { Act } from "../_components/Act";
 import { EventFolder } from "../_components/EventFolder";
 import { EventTasks } from "../_components/EventTasks";
 import { ListsView } from "../_components/lists";
+import DocsBox from "@/components/portal/DocsBox";
 import { MatchDay } from "@/components/scouting/MatchDay";
 import { MediaGrid } from "../_components/MediaGrid";
 import { PrepDocs } from "../_components/PrepDocs";
@@ -192,6 +193,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <PrepDocs stage="after" eventId={id} docs={docs} docPeople={docPeople} manages={manages} driveReady={drive.connected} members={members}
               templates={AFTER_TEMPLATES.map(({ key, label, kind, about }) => ({ key, label, kind, about }))} />
           )}
+
+          <DocsBox app="event" id={id} box={panel} head="font-display text-lg font-bold text-[color:var(--p-text)]" />
 
           {(ev.media_links ?? []).length > 0 && (
             <section className={panel}>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { removeFile } from "../actions";
 import { boardHref, canMove, firstOf, LINKS, mentionsIn, NOTES, PRIORITIES, SIZES, subState, taskHref, tickTo, todayCT, tsk, waited, type Attachment, type Card, type Comment, type Priority, type Status, type Step, type TaskDetail } from "@/lib/tasks";
+import DocsBox from "@/components/portal/DocsBox";
 import { rpc, useList } from "@/lib/tasks-client";
 import { uploadFile, viewUrls } from "@/lib/files-client";
 import { blockerText, btnGhost, btnSmall, DueText, Face, inputCls, LabelChip, lbl, Loading, panelClick, PeoplePicker, PriorityChip, redText, Sheet, short, SizeChip, solidBtn, StatusChip, SubBar, tint, toast } from "./bits";
@@ -188,6 +189,7 @@ function Detail({ t, panel, onClose, onOpen, set, error }: { t: TaskDetail; pane
           </Row>
         )}
         {[NOTES, LINKS, ...b.columns].map((d) => (t.extra[d.id] != null || (t.works && !b.archived)) && <Row key={d.id} label={d.name}><ExtraField c={t} col={d} full /></Row>)}
+        <DocsBox app="task" id={t.id} wrap={(x) => <Row label="Docs">{x}</Row>} />
         <MoreRows t={t} b={b} runs={runs} Row={Row} />
       </dl>
 

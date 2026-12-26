@@ -51,7 +51,7 @@ export function PhotoPanel({ d, big, onChange }: { d: DocFull; big?: boolean; on
           </div>
         )}
         <div className="mt-4 grid grid-cols-2 gap-2">
-          {can("write") && !video && <button type="button" className={`${btnCta} col-span-2 py-2.5!`} onClick={() => { sessionStorage.setItem(USE_KEY, JSON.stringify({ id: d.id, title: d.title === d.name?.replace(/\.\w+$/, "") ? "" : d.title })); router.push("/portal/documentation/new"); }}>Use in a page</button>}
+          {can("write") && <button type="button" className={`${btnCta} col-span-2 py-2.5!`} onClick={() => { sessionStorage.setItem(USE_KEY, JSON.stringify({ id: d.id, video, title: d.title === d.name?.replace(/\.\w+$/, "") ? "" : d.title })); router.push("/portal/documentation/new"); }}>Use in a page</button>}
           {can("write") && <button type="button" className={btnGhost} aria-expanded={albums} onClick={() => setAlbums(!albums)}>Add to album</button>}
           {d.can.edit && !edit && <button type="button" className={btnGhost} onClick={() => setEdit(true)}>Edit labels</button>}
           <a href={`https://drive.google.com/uc?export=download&id=${encodeURIComponent(d.drive!)}`} target="_blank" rel="noopener noreferrer" className={btnGhost}>Download</a>

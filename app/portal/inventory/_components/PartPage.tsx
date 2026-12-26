@@ -6,6 +6,7 @@ import {
   LOW, MOVE_LABEL, categoryPath, cutListLabel, frac, locHref, money, parseLen, partHref, pieceSize, qty, shortDate, signed, stockUnit, treeOrder, when,
   type MoveReply, type PartRow, type PartView, type Piece,
 } from "@/lib/inventory";
+import DocsBox from "@/components/portal/DocsBox";
 import { errMsg, rpc, sb, signedUrls } from "@/lib/inventory-client";
 import { taskHref } from "@/lib/tasks";
 import { rpc as taskRpc } from "@/lib/tasks-client";
@@ -215,6 +216,7 @@ export default function PartPage() {
           )}
 
           <PartTasks id={p.id} />
+          <DocsBox app="part" id={p.id} box={`${card} p-4`} head="font-display text-lg font-bold" />
 
           {v.incoming.length > 0 && (
             <section className={`${card} p-4`}>

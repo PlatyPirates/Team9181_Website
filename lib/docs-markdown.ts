@@ -1,6 +1,7 @@
 // Portal pages to Markdown and back, for the export button, the copies in Google Drive, and importing a .md file.
 // Runs in the browser and on the server.
 import { safeHref, type Rich } from "@/lib/docs";
+import { cellShare, layDir, pictureBox } from "@/lib/page-layout";
 
 export const TONES = { note: "Note", tip: "Tip", warning: "Safety" } as const;
 export type Tone = keyof typeof TONES;
@@ -44,9 +45,12 @@ function block(n: Rich, pic: PicName): string {
     case "blockquote": return kids().join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd()).join("\n");
     case "callout": return [`> [!${ALERT[(n.attrs?.tone as Tone) in ALERT ? (n.attrs!.tone as Tone) : "note"]}]`, ...kids().join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd())].join("\n");
     case "codeBlock": return `\`\`\`${typeof n.attrs?.language === "string" ? n.attrs.language.replace(/[^\w+-]/g, "") : ""}\n${(n.content ?? []).map((c) => c.text ?? "").join("")}\n\`\`\``;
+    // Markdown has no columns, so the sections follow each other.
+    case "layout": case "cell": return kids().filter((s) => s.trim()).join("\n\n");
     case "horizontalRule": return "---";
     case "picture": {
-      const src = pic(n.attrs ?? {}), alt = String(n.attrs?.alt ?? "").replace(/[[\]\n]/g, " ");
+      const src = safeHref(n.attrs?.link) ?? pic(n.attrs ?? {}), alt = String(n.attrs?.alt ?? "").replace(/[[\]\n]/g, " ");
+      if (n.attrs?.video) return src ? `[Video: ${alt || "watch"}](${src.replace(/[()\s]/g, encodeURIComponent)})` : `*[Video${alt ? `: ${esc(alt)}` : ""}]*`;
       return src ? `![${alt}](${src.replace(/[()\s]/g, encodeURIComponent)})` : alt ? `*[Picture: ${esc(alt)}]*` : "*[Picture]*";
     }
     default: return "";
@@ -174,8 +178,9 @@ export function fromMarkdown(md: string): { title: string | null; summary: strin
 
 // ---------------------------------------------------------------- HTML, for "Save as a Google Doc"
 const h = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-export function toHtml(n: Rich, pic: PicName = () => null): string {
-  const kids = () => (n.content ?? []).map((c) => toHtml(c, pic)).join("");
+/** `room`: how many pixels wide the space for it is. */
+export function toHtml(n: Rich, pic: PicName = () => null, room = 624): string {
+  const kids = () => (n.content ?? []).map((c) => toHtml(c, pic, room)).join("");
   switch (n.type) {
     case "doc": return kids();
     case "text": return (n.marks ?? []).reduce((t, m) => {
@@ -191,8 +196,14 @@ export function toHtml(n: Rich, pic: PicName = () => null): string {
     case "blockquote": return `<blockquote>${kids()}</blockquote>`;
     case "callout": return `<p><b>${TONES[(n.attrs?.tone as Tone) in TONES ? (n.attrs!.tone as Tone) : "note"]}:</b></p>${kids()}`;
     case "codeBlock": return `<pre>${kids()}</pre>`;
+    case "cell": return kids();
+    case "layout": {
+      if (layDir(n.attrs?.dir) === "col") return kids();
+      const all = (n.content ?? []).reduce((s, c) => s + cellShare(c.attrs?.g), 0) || 1;
+      return `<table border="0" width="${room}"><tr>${(n.content ?? []).map((c) => { const w = Math.round((room * cellShare(c.attrs?.g)) / all); return `<td width="${w}" valign="top">${toHtml(c, pic, w - 16)}</td>`; }).join("")}</tr></table>`;
+    }
     case "horizontalRule": return "<hr>";
-    case "picture": { const src = pic(n.attrs ?? {}); return src ? `<p><img src="${h(src)}" alt="${h(String(n.attrs?.alt ?? ""))}"></p>` : ""; }
+    case "picture": { const src = safeHref(n.attrs?.link) ?? pic(n.attrs ?? {}), alt = String(n.attrs?.alt ?? ""); if (n.attrs?.video) return src ? `<p><a href="${h(src)}">Video: ${h(alt || "watch it in the portal")}</a></p>` : ""; const { size, side } = pictureBox(n.attrs ?? {}); return src ? `<p${side ? ` style="text-align:${side}"` : ""}><img src="${h(src)}" alt="${h(alt)}"${size ? ` width="${Math.round((size * room) / 100)}"` : ""}></p>` : ""; }
     default: return "";
   }
 }

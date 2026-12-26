@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { blockStates, cachedPublishedContent, requireTrn, signPaths } from "@/lib/training-server";
 import { MODULE_COLS, levelLabel, shortDate, uploadPaths, type ModuleRow, type ProgressRow } from "@/lib/training";
+import DocsBox from "@/components/portal/DocsBox";
 import Player from "./Player";
 import { siteIsLean } from "@/lib/cpu-meter";
 import { AreaChip, DueChip, ProgressChip, btnGhost, faint, hintBox, muted } from "../../_components/ui";
@@ -81,6 +82,7 @@ export default async function ModulePage({ params }: { params: Promise<{ slug: s
           startAt={p?.last_section} viewed={p?.sections_viewed} completed={p?.status === "completed"} status={p?.status} track={track}
           meId={ctx.me.id} uploadMb={ctx.uploadMb} states={states} timeTracking={!lean} />
       )}
+      {!hardLocked && <DocsBox app="training" id={m.id} box="mt-8 max-w-2xl border-t border-[color:var(--p-border)] pt-4" head="font-display text-xl font-bold text-[color:var(--p-text)]" />}
     </main>
   );
 }

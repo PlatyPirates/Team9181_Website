@@ -1,9 +1,11 @@
 // Draws a section's blocks for learners (and the editor's preview).
+import type { CSSProperties } from "react";
 import RichText from "./RichText";
 import { CopyButton, ZoomImage } from "./ClientBits";
 import Interactive from "./Interactive";
 import { highlight } from "./highlight";
-import { CALLOUT_TONES, CODE_LANGS, driveFile, fmtSize, safeUrl, videoEmbed, type Block, type ImageSrc } from "@/lib/training";
+import { CALLOUT_TONES, CODE_LANGS, driveFile, fmtSize, safeUrl, videoEmbed, type Block, type ImageSrc, type PicPlace } from "@/lib/training";
+import { cellShare, layDir, pictureBox } from "@/lib/page-layout";
 
 export type UrlMap = Record<string, string>;
 
@@ -12,6 +14,12 @@ export const srcUrl = (src: ImageSrc | null | undefined, urls: UrlMap): string |
 
 function hostOf(u: string) {
   try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; }
+}
+
+/** What the styles need to size and place an image or video. Nothing for one that was never changed. */
+function picProps(b: PicPlace) {
+  const { size, side } = pictureBox(b);
+  return size || side ? { "data-pic": "", "data-side": side ?? "center", "data-sized": size ? "1" : "", style: { "--w": size ? `${size}%` : "auto" } as CSSProperties } : {};
 }
 
 export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
@@ -39,7 +47,7 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
       const url = srcUrl(b.src, urls);
       if (!url) return null;
       return (
-        <figure className="mt-5">
+        <figure className="mt-5" {...picProps(b)}>
           <ZoomImage src={url} alt={b.alt || b.caption} zoom={b.zoom} />
           {b.caption && <figcaption className="mt-2 text-center text-sm text-[color:var(--p-text-muted)]">{b.caption}</figcaption>}
         </figure>
@@ -50,7 +58,7 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
       const drive = driveFile(b.url);
       if (!embed) return b.url ? <p className="mt-4"><a href={b.url} target="_blank" rel="noopener noreferrer">Watch the video ↗</a></p> : null;
       return (
-        <figure className="mt-5">
+        <figure className="mt-5" {...picProps(b)}>
           <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
             <iframe src={embed} title={b.caption || "Video"} className="absolute inset-0 size-full" loading="lazy"
               allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen
@@ -106,6 +114,12 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
         </a>
       );
     }
+    case "layout":
+      return !b.cells.length ? null : (
+        <div data-lay={layDir(b.dir)} className="mt-5">
+          {b.cells.map((c) => <div key={c.id} data-cell="" className="trn-flow" style={{ "--g": cellShare(c.g) } as CSSProperties}>{c.blocks.map((x) => <BlockView key={x.id} b={x} urls={urls} />)}</div>)}
+        </div>
+      );
     case "divider":
       return <hr className="my-6 border-[color:var(--p-border)]" />;
     case "quiz":
@@ -129,16 +143,20 @@ export function BlockView({ b, urls }: { b: Block; urls: UrlMap }) {
 
 const SPAN: Record<string, string> = { half: "sm:col-span-6", third: "sm:col-span-4", quarter: "sm:col-span-6 lg:col-span-3" };
 
-/** Blocks laid out on a 12-column row so half (6), third (4) and quarter (3, half on tablets) width blocks sit side by side; phones stack. */
+/**
+ * Blocks with a width (half, third, quarter) share a 12-column row with the blocks around them that have one; phones stack.
+ * The rest follow each other in the page, so words can go beside an image placed on the left or right.
+ */
 export function SectionBody({ blocks, urls }: { blocks: Block[]; urls: UrlMap }) {
-  if (!blocks.some((b) => b.w)) return <div className="min-w-0">{blocks.map((b) => <BlockView key={b.id} b={b} urls={urls} />)}</div>;
+  const runs: Block[][] = [];
+  for (const b of blocks) { const last = runs.at(-1); if (last && !!last[0]!.w === !!b.w) last.push(b); else runs.push([b]); }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-12">
-      {blocks.map((b) => (
-        <div key={b.id} className={`min-w-0 ${(b.w && SPAN[b.w]) || "sm:col-span-12"}`}>
-          <BlockView b={b} urls={urls} />
+    <div className="min-w-0">
+      {runs.map((run) => run[0]!.w ? (
+        <div key={run[0]!.id} className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-12">
+          {run.map((b) => <div key={b.id} className={`min-w-0 ${(b.w && SPAN[b.w]) || "sm:col-span-12"}`}><BlockView b={b} urls={urls} /></div>)}
         </div>
-      ))}
+      ) : <div key={run[0]!.id} className="trn-flow min-w-0">{run.map((b) => <BlockView key={b.id} b={b} urls={urls} />)}</div>)}
     </div>
   );
 }

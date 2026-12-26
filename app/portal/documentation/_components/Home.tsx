@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import type { DocRow } from "@/lib/docs";
 import { rpc } from "@/lib/inventory-client";
-import { DocLine, Empty, Recent, useMeta } from "./bits";
+import { CheckMark, DocLine, Empty, Recent, useMeta } from "./bits";
 import { Page, useDocs, useLoad } from "./shell";
 import { btnCta, card, errorBox, muted } from "./ui";
 
@@ -14,7 +14,7 @@ const h2 = "!m-0 font-display !text-xl font-bold text-[color:var(--t-title)]";
 export function Home() {
   const { boot, can, tops, under } = useDocs();
   const router = useRouter(), meta = useMeta();
-  const { data, err } = useLoad("home", () => rpc<{ pinned: DocRow[]; recent: DocRow[]; starred: DocRow[]; popular: string[] }>("doc_home"));
+  const { data, err } = useLoad("home", () => rpc<{ pinned: DocRow[]; recent: DocRow[]; starred: DocRow[]; popular: string[]; due?: DocRow[] }>("doc_home"));
   return (
     <Page>
       <section className="rounded-[18px] bg-[#3f0f1a] px-4 py-5 text-[#fffdf8] sm:px-8 sm:py-7">
@@ -51,6 +51,7 @@ export function Home() {
           {data && !data.recent.length && <Empty>Nothing here yet.{can("write") && " Write the first page, or add a link."}</Empty>}</section>
         </div>
         <div className="min-w-0 max-lg:order-2">
+          {!!data?.due?.length && <><h2 className={`${h2} !mb-1 lg:leading-[37px]`}>Yours to look over</h2><p className={`!mb-2.5 !mt-0 text-[13px] ${muted}`}>You own these, and they&apos;re past their check-by date.</p><ul className={`${card} !mb-6 !mt-0 !list-none overflow-hidden !p-0`}>{data.due.map((d) => <DocLine key={d.id} d={d} star={false} sub={<CheckMark d={d} />} />)}</ul></>}
           {!!data?.pinned.length && <><h2 className={`${h2} !mb-2.5 lg:leading-[37px]`}>Pinned</h2><ul className={`${card} !mb-0 !mt-0 !list-none lg:!mb-6 overflow-hidden !p-0`}>{data.pinned.map((d) => <DocLine key={d.id} d={d} star={false} sub={meta.topics(d) || "No topic"} />)}</ul></>}
           {data && (data.starred.length > 0 || !data.pinned.length) && <div className={data.starred.length ? "" : "max-lg:hidden"}><h2 className={`${h2} !mb-2.5 lg:leading-[37px]`}>Your starred docs</h2>
             {data.starred.length ? <ul className={`${card} !m-0 !list-none overflow-hidden !p-0`}>{data.starred.map((d) => <DocLine key={d.id} d={d} sub={meta.topics(d) || "No topic"} />)}</ul> : <div className={card}><Empty>Tap the star on a doc to keep it here.</Empty></div>}</div>}

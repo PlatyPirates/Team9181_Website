@@ -9,6 +9,10 @@ Run `supabase/migrations/0084_documentation.sql` in the Supabase SQL editor, aft
 
 If you ever run 0044, 0066 or 0075 again, run 0084 again after it. They share the function that decides who may open uploaded files.
 
+**v1.1:** run `supabase/migrations/0086_documentation_more.sql` after 0085. It is safe to run twice.
+If 0084 is ever run again, run 0086 again after it.
+Run it before the v1.1 code goes live: until then the Notebook, the Wanted list, docs attached in other apps and saving in Documentation can fail.
+
 It adds the `doc_*` tables and functions, a private `documentation` storage bucket for page pictures and photo previews,
 and a trigger that puts photos uploaded in Team Events into the Media tab once their folder is on.
 
@@ -35,14 +39,20 @@ There are no new environment variables. It uses the Google account connected in 
 
 This controls what the portal shows. Anyone who is a member of a Shared drive can still open everything in it from Google.
 
-## 3. Copies in Drive (Admin → Settings)
+## 3. Pages in Drive (Admin → Settings)
 
-Pick where copies of portal pages go. Nothing is copied until you do.
+Only the words of a page are kept in Supabase. Photos and videos added to a page go straight from the browser to Google Drive, and the page shows them from there. Pick where they go, along with a Markdown copy of every page.
 
 - **Pages everyone can see:** a folder in Team 9181.
 - **Pages only some people can see:** a folder in Team 9181 Leadership.
 
-The app makes a "Portal copies" folder in each. Copies go one way, and a list of every doc is saved there once a week.
+The app makes a "Portal copies" folder in each. Notebook entries go in `Engineering notebook / 2027` and other pages in `topic / season`. Each page has its own folder there, with its Markdown file, photos and videos. New uploads wait in "Photos and videos" until the next background check files them.
+
+Until you pick, photos and videos go to the connected Google account's My Drive, in "Portal page photos and videos". They move by themselves once you pick, and also when a page becomes private.
+
+Don't delete photos or videos from these folders: they are the originals, and the page shows them from there. The Markdown files are only copies.
+
+ Copies go one way, and a list of every doc is saved there once a week.
 
 ## 4. Who can do what (defaults, change in Admin → Permissions)
 
@@ -56,7 +66,51 @@ The app makes a "Portal copies" folder in each. Copies go one way, and a list of
 
 "OK to share" on photos uses the Team Events permission. "Show on website" is separate, and nothing is public until the season pages are built.
 
-## 5. Check these with the real accounts
+## 5. What v1.1 added
+
+- **Notebook:** entries by the day of the work. **Export PDF** opens a print page with a cover, a list of entries and page numbers. Names show as first name and last initial, or not at all.
+- **Words inside PDFs, Word, Excel, PowerPoint and text files** up to 25 MB. Files already in the index are read by the background job, a few at a time, so it can take a day or two after 0086. A scanned PDF is a picture, so it has no words to find.
+- **Ask for this doc:** shows when a search finds nothing. Asks go to Inbox → Wanted, for the people who have the Inbox.
+- **Check-by reminders:** a doc's owner is told once it's past its check-by date, then every 30 days until it's checked. The same alert tells people when a doc they asked for is ready. Everyone can turn these off in Settings → My Notifications.
+- **QR labels:** on each doc, **Print label** makes a paper card or a Brother tape label. The code opens `www.team9181.org/d/…`, so labels only work once this is live on the main site.
+- **Docs in other apps:** **+ doc** on a task, training module, part or team event. The doc then lists them under **Used in**.
+
+## 5a. What 0087 added
+
+Run `supabase/migrations/0087_documentation_drive_files.sql` after 0086, before the code goes live. Rerun it if 0084 or 0086 is ever run again.
+
+- Pictures already in Supabase move to Drive in the background, or with **Look now**. Each one is deleted from Supabase only after Drive has an identical copy. The small previews Media kept there are deleted too, because they now come from Drive.
+- Videos can go in a page: from a device, from Media, or by pasting a YouTube link. Drive videos play in Google's player, so the viewer has to be signed in to a Google account that can open them. **Get access** under the video fixes that for members. YouTube videos have to be Public or Unlisted.
+
+## 5b. What 0088 added
+
+Run `supabase/migrations/0088_documentation_page_folders.sql` after 0087.
+
+- Each page gets its own folder in Drive. Pages saved earlier move into theirs in the background.
+- **Folder in Drive**, beside the labels when writing a page: pick where that page's folder goes, or leave it automatic. It needs the **Pick Drive folders** permission, which Sub-Team Leads, Team Captains, mentors and Leads have by default. Change it in Admin, Permissions.
+- Leads can pick any folder in the team Drive. Others can pick from the folders Documentation shows them.
+- A page limited to some members only uses a picked folder in the same drive as the private copies. Otherwise it stays with the private copies.
+
+## 5c. Sizes and places for photos and videos
+
+No migration needed. When writing a page, press **Size and place** under a photo or video:
+
+- Small, Medium, Large or Full, or drag the round corner handle on a computer.
+- Left or Right puts words beside it. Two or three small ones on the same side sit in a row.
+- The arrows move it up or down the page. Dragging it works too.
+- Phones put the words below instead of beside. Markdown copies don't keep sizes or places.
+
+## 5d. Layouts, and the same for Training
+
+No migration needed.
+
+- **Layout** in a page's toolbar: pick a ready-made structure (columns, rows or a grid), then add photos, videos or words to each section. A section can be split again. Its buttons show under the toolbar when the cursor is in it.
+- Training lessons have a **Layout** block with the same structures, and a **Size** and **Place** for images and videos. Quizzes, checks and tasks can't go inside a layout.
+- Phones show the sections one under the other. Markdown copies keep what's in them, one after the other.
+
+Not built: finding photos by what's in them. A small trial on the three robot photos on the public site told a robot from a logo, but couldn't reliably pick out parts. The model is also about 600 MB, too big to run on the website's server.
+
+## 6. Check these with the real accounts
 
 Testing used a stand-in for Google Drive and for Supabase, so try these once:
 
@@ -65,3 +119,5 @@ Testing used a stand-in for Google Drive and for Supabase, so try these once:
 - **Get access** as a student who isn't a member of the Shared drive.
 - Uploading a photo in Media, and a picture in a page.
 - A page's copy showing up in Drive.
+- A word that's only inside a PDF, a day after 0086.
+- The notebook's PDF from Chrome, and a printed QR label scanned with a phone.

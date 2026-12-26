@@ -30,11 +30,11 @@ function Copies({ d, reload }: { d: AdminData; reload: () => Promise<void> }) {
   );
   return (
     <section className={`${card} p-4 sm:p-5`}>
-      <h2 className={`${sectionTitle} !mt-0`}>Copies in Google Drive</h2>
-      <p className={`!mb-3 mt-1 text-sm ${muted}`}>Every page written here is also saved in Drive as a Markdown file, with its pictures, plus a spreadsheet listing everything in Documentation. Copies go one way: editing one in Drive doesn&apos;t change the page.</p>
-      {row("everyone", "Pages everyone can see", s.copies_path, s.copies_dir)}
-      {row("some", "Pages only some people can see", s.private_path, s.private_dir)}
-      <p className={`!mb-3 text-[13px] ${muted}`}>Pick the second one in a drive only Leads can open. Until you do, those pages aren&apos;t copied.</p>
+      <h2 className={`${sectionTitle} !mt-0`}>Pages in Google Drive</h2>
+      <p className={`!mb-3 mt-1 text-sm ${muted}`}>Photos and videos added to a page are kept in Drive, not in the portal. Every page is also saved there as a Markdown file beside them, plus a spreadsheet listing everything in Documentation. Copies go one way: editing one in Drive doesn&apos;t change the page. This is about members of the portal. Nothing here is public.</p>
+      {row("everyone", "Pages the whole team can see", s.copies_path, s.copies_dir)}
+      {row("some", "Pages limited to some members", s.private_path, s.private_dir)}
+      <p className={`!mb-3 text-[13px] ${muted}`}>Pick a place for each, and the portal makes a “Portal copies” folder there. Put the second one in a drive only Leads can open. Until you pick a folder, those pages aren&apos;t copied, and their photos and videos stay in the connected Google account&apos;s own My Drive, in “Portal page photos and videos”. They move by themselves once you pick.</p>
       {pick && <FolderPicker key={pick} src="/api/documentation/folders" onCancel={() => setPick(null)} onPick={(id, path) => save(async () => { const r = await setCopiesFolder(pick, id, path); if (!r.error) { setPick(null); await reload(); } return r; })} />}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {s.copies_dir && <><span className={`text-sm font-semibold ${s.copies_on ? okText : muted}`}>{s.copies_on ? "✓ Copies are on" : "Copies are off"}</span>{s.copies_on && d.todo.copies > 0 && <span className={`text-sm ${muted}`}>{d.todo.copies} waiting</span>}<button type="button" disabled={busy} className={btnSmall} onClick={() => save(async () => { await rpc("doc_settings_save", { p: { copies_on: !s.copies_on } }); await reload(); })}>{s.copies_on ? "Turn off" : "Turn on"}</button></>}{busy ? <span className={`text-sm ${muted}`}>Saving…</span> : mark}</div>

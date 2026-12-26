@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import useNarrowScreen from "@/components/useNarrowScreen";
-import { AUDIENCES, SECTIONS, TYPES, docHref, driveFrames, label, seasonLabel, type DocFull, type DocRow, type Rich } from "@/lib/docs";
+import { AUDIENCES, SECTIONS, TYPES, USE_APPS, docHref, driveFrames, label, seasonLabel, type DocFull, type DocRow, type Rich, type Use } from "@/lib/docs";
 import { frontMatter, toMarkdown } from "@/lib/docs-markdown";
 import { rpc } from "@/lib/inventory-client";
 import { getAccess, makeGoogleDoc } from "../actions";
 import { Badge, CheckMark, DocFind, LabelForm, Star, Sure, dot, labelArgs, type Labels } from "./bits";
-import { DocBody } from "./DocBody";
+import { DocBody, pictureSrc } from "./DocBody";
+import { ScanCard } from "./Label";
 import { PhotoPanel } from "./PhotoPanel";
 import { Page, useDocs, useLoad, useSave } from "./shell";
 import { btnCta, btnGhost, btnSmall, card, chip, errorBox, inputCls, lbl, linkBtn, muted, okText } from "./ui";
@@ -16,7 +17,7 @@ import { btnCta, btnGhost, btnSmall, card, chip, errorBox, inputCls, lbl, linkBt
 const BASE = "/portal/documentation";
 const day = (iso: string, withYear = true) => new Date(iso.length === 10 ? `${iso}T12:00` : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) });
 
-export const labelsOf = (d: DocFull): Labels => ({ type: d.type, topics: d.topics, season: d.season, subteam: d.subteam, tags: d.tags, aliases: d.aliases, owner: d.owner_id, check_by: d.check_by, audience: d.audience, event: d.event, section: d.section, ...(d.can.people ? { people: d.people } : {}) });
+export const labelsOf = (d: DocFull): Labels => ({ type: d.type, topics: d.topics, season: d.season, subteam: d.subteam, tags: d.tags, aliases: d.aliases, owner: d.owner_id, check_by: d.check_by, audience: d.audience, event: d.event, section: d.section, day: d.day ?? null, ...(d.can.people ? { people: d.people } : {}) });
 
 function download(name: string, text: string) {
   const a = document.createElement("a");
@@ -97,7 +98,7 @@ function Export({ d }: { d: DocFull }) {
   const { can, topicPath } = useDocs();
   const { save, busy, mark } = useSave();
   const md = () => frontMatter({ title: d.title, summary: d.summary, type: label(TYPES, d.type), season: d.season === 0 ? "Every season" : d.season, subteam: d.subteam, topics: d.topics.map((t) => topicPath(t).replace(" › ", " > ")), tags: d.tags, link: window.location.href })
-    + `# ${d.title}\n\n${toMarkdown(d.body ?? ({ type: "doc" } as Rich), (a) => (typeof a.media === "string" ? `${window.location.origin}/api/documentation/media/${a.media}` : null))}`;
+    + `# ${d.title}\n\n${toMarkdown(d.body ?? ({ type: "doc" } as Rich), (a) => (a.video ? window.location.href : typeof (a.file ?? a.media) === "string" ? `${window.location.origin}${pictureSrc(a, {})}` : null))}`;
   const item = (text: string, run: () => void) => <button type="button" role="menuitem" disabled={busy} onClick={run} className="block w-full px-4 py-2.5 text-left text-sm hover:bg-[color:var(--p-hint-bg)]">{text}</button>;
   return (
     <span className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
@@ -150,7 +151,7 @@ function Side({ d, again, topicPath }: { d: DocFull; again: () => Promise<void>;
   const { save, busy, mark, clear } = useSave();
   const rows: [string, ReactNode][] = [
     ["Owner", d.owner], ["Topics", d.topics.length > 0 && <span className="flex flex-wrap gap-1">{d.topics.map((t) => <Link key={t} href={`${BASE}/browse?topic=${t}`} className={chip} title={topicPath(t)}>{topicPath(t).split(" › ").pop()}</Link>)}</span>],
-    ["Season", seasonLabel(d.season)], ["Sub-team", d.subteam], ["Tags", d.tags.join(", ")], ["Also called", d.aliases.join(", ")], ["Event", d.event?.title], ["Section", label(SECTIONS, d.section)], ["Check by", d.check_by && new Date(`${d.check_by}T12:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" })],
+    ["Day", d.day && day(d.day)], ["Season", seasonLabel(d.season)], ["Sub-team", d.subteam], ["Tags", d.tags.join(", ")], ["Also called", d.aliases.join(", ")], ["Event", d.event?.title], ["Section", label(SECTIONS, d.section)], ["Check by", d.check_by && new Date(`${d.check_by}T12:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" })],
     ["Seen by", label(AUDIENCES, d.audience ?? d.folder_audience ?? "everyone") + (d.people.length ? ` + ${d.people.length}` : "")],
   ];
   const store = () => save(async () => {
@@ -174,6 +175,8 @@ function Side({ d, again, topicPath }: { d: DocFull; again: () => Promise<void>;
           </div>
         )}
       </div>
+      {!edit && <UsedIn id={d.id} />}
+      {!edit && <ScanCard d={d} />}
       {can("organize") && !edit && <Pin d={d} again={again} />}
       {d.can.site && !edit && <Site d={d} again={again} />}
       {d.can.edit && !edit && (
@@ -187,6 +190,13 @@ function Side({ d, again, topicPath }: { d: DocFull; again: () => Promise<void>;
         {sure === "hide" ? "It stays in Google Drive, but nobody will find it here. A Lead can bring it back under Admin, Folders." : `Nobody will find “${d.title}” here any more. A Lead can bring it back under Admin, Settings.`}</Sure>}
     </aside>
   );
+}
+
+/** The tasks, training, parts and events this doc is attached to. It's attached from over there. */
+function UsedIn({ id }: { id: string }) {
+  const { data } = useLoad(`used:${id}`, () => rpc<Use[]>("doc_used_in", { p_id: id }));
+  if (!data?.length) return null;
+  return <div className={`${card} p-4 text-[13.5px]`}><div className={`${lbl} mb-1.5`}>Used in</div><ul className="!m-0 !list-none space-y-1.5 !p-0">{data.map((u) => <li key={u.app + u.key} className="break-words">{USE_APPS[u.app].name}: <Link href={USE_APPS[u.app].href(u.key)}>{u.title}</Link></li>)}</ul></div>;
 }
 
 function Pin({ d, again }: { d: DocFull; again: () => Promise<void> }) {

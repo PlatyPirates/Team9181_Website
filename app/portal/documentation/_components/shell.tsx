@@ -44,8 +44,8 @@ const ADMIN: { href: string; label: string; perm: DocPerm }[] = [
   { href: `${BASE}/folders`, label: "Folders", perm: "folders" }, { href: `${BASE}/topics`, label: "Topics", perm: "organize" }, { href: `${BASE}/access`, label: "Permissions", perm: "manage_permissions" },
   { href: `${BASE}/settings`, label: "Settings", perm: "folders" }, { href: `${BASE}/website`, label: "Website", perm: "website" },
 ];
-type Tab = "home" | "browse" | "media" | "inbox" | "admin";
-const TAB: Record<string, Tab> = { "": "home", browse: "browse", d: "browse", new: "browse", media: "media", albums: "media", inbox: "inbox", folders: "admin", topics: "admin", website: "admin", settings: "admin", access: "admin" };
+type Tab = "home" | "browse" | "media" | "notebook" | "inbox" | "admin";
+const TAB: Record<string, Tab> = { "": "home", browse: "browse", d: "browse", new: "browse", media: "media", albums: "media", notebook: "notebook", inbox: "inbox", folders: "admin", topics: "admin", website: "admin", settings: "admin", access: "admin" };
 
 function useNav() {
   const { can } = useDocs();
@@ -65,7 +65,7 @@ function DesktopNav() {
   const open = picked ?? active === "admin";
   useEffect(() => () => setPicked(null), []);  // Next keeps a page you leave, so it's put back as it was
   const tabs: { key: Tab; href: string; label: ReactNode }[] = [
-    { key: "home", href: BASE, label: "Home" }, { key: "browse", href: `${BASE}/browse`, label: "Browse" }, { key: "media", href: `${BASE}/media`, label: "Media" },
+    { key: "home", href: BASE, label: "Home" }, { key: "browse", href: `${BASE}/browse`, label: "Browse" }, { key: "media", href: `${BASE}/media`, label: "Media" }, { key: "notebook", href: `${BASE}/notebook`, label: "Notebook" },
     ...(inbox ? [{ key: "inbox" as Tab, href: `${BASE}/inbox`, label: <>Inbox<Count n={boot.inbox} /></> }] : []),
   ];
   return (
@@ -92,42 +92,39 @@ const ICONS = {
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>;
 
-/** A phone's bar along the bottom. More holds the Inbox and Admin, for the people who have them. */
+/** A phone's bar along the bottom. More holds the Notebook, and the Inbox and Admin for the people who have them. */
 function BottomNav({ searching }: { searching?: boolean }) {
   const { boot, can } = useDocs();
   const { at, active, admin, inbox } = useNav();
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => () => setOpen(false), []);
-  const more = [...(inbox ? [{ href: `${BASE}/inbox`, label: "Inbox", n: boot.inbox }] : []), ...admin.map((a) => ({ ...a, n: 0 }))];
+  const more = [{ href: `${BASE}/notebook`, label: "Notebook", n: 0 }, ...(inbox ? [{ href: `${BASE}/inbox`, label: "Inbox", n: boot.inbox }] : []), ...admin.map((a) => ({ ...a, n: 0 }))];
   const item = (href: string, icon: keyof typeof ICONS, label: string, on: boolean) => (
     <Link href={href} aria-current={on ? "page" : undefined} className={slot}><Icon name={icon} /><span className={slotLabel(on)}>{label}</span></Link>
   );
-  const n = 4 + Number(can("write")) + Number(more.length > 0);
   return (
-    <nav aria-label="Documentation" className={`${barCls} ${["grid-cols-4", "grid-cols-5", "grid-cols-6"][n - 4]}`}>
+    <nav aria-label="Documentation" className={`${barCls} ${can("write") ? "grid-cols-6" : "grid-cols-5"}`}>
       {item(BASE, "home", "Home", active === "home")}
       {item(`${BASE}/browse`, "browse", "Browse", active === "browse" && at !== "new" && !searching)}
       {item(`${BASE}/media`, "media", "Media", active === "media")}
       {can("write") && item(`${BASE}/new`, "add", "Add", at === "new")}
       {item(`${BASE}/browse?find=1`, "search", "Search", !!searching)}
-      {more.length > 0 && (
-        <div className="relative min-w-0">
-          {open && <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-0 cursor-default" />}
-          <button type="button" onClick={() => setOpen((o) => !o)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} aria-expanded={open} aria-haspopup="menu" className={`${slot} z-10 w-full`}>
-            <Icon name="more" /><span className={slotLabel(active === "inbox" || active === "admin")}>More</span>
-            {boot.inbox > 0 && <span className="absolute right-[22%] top-1.5 size-2 rounded-full bg-[#b91c1c]"><span className="sr-only">{boot.inbox} in the Inbox</span></span>}
-          </button>
-          {open && (
-            <div role="menu" className="portal-surface absolute bottom-full right-1 z-10 mb-2 w-48 rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] py-1 shadow-xl">
-              {more.map((i) => (
-                <Link key={i.href} role="menuitem" href={i.href} onClick={() => setOpen(false)} aria-current={i.href === path ? "page" : undefined}
-                  className={`block px-4 py-3 text-sm text-[color:var(--p-text)]! no-underline hover:bg-[color:var(--p-hint-bg)] ${i.href === path ? "font-bold" : ""}`}>{i.label}<Count n={i.n} /></Link>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <div className="relative min-w-0">
+        {open && <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-0 cursor-default" />}
+        <button type="button" onClick={() => setOpen((o) => !o)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} aria-expanded={open} aria-haspopup="menu" className={`${slot} z-10 w-full`}>
+          <Icon name="more" /><span className={slotLabel(active === "inbox" || active === "admin" || active === "notebook")}>More</span>
+          {boot.inbox > 0 && <span className="absolute right-[22%] top-1.5 size-2 rounded-full bg-[#b91c1c]"><span className="sr-only">{boot.inbox} in the Inbox</span></span>}
+        </button>
+        {open && (
+          <div role="menu" className="portal-surface absolute bottom-full right-1 z-10 mb-2 w-48 rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] py-1 shadow-xl">
+            {more.map((i) => (
+              <Link key={i.href} role="menuitem" href={i.href} onClick={() => setOpen(false)} aria-current={i.href === path ? "page" : undefined}
+                className={`block px-4 py-3 text-sm text-[color:var(--p-text)]! no-underline hover:bg-[color:var(--p-hint-bg)] ${i.href === path ? "font-bold" : ""}`}>{i.label}<Count n={i.n} /></Link>
+            ))}
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

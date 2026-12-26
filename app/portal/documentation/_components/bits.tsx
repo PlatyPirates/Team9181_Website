@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SUBTEAMS } from "@/lib/profile";
-import { AUDIENCES, DOC_BUCKET, SECTIONS, TYPES, ago, badgeOf, checkState, docHref, label, seasonLabel, seasonNow, type DocRow, type EventRef } from "@/lib/docs";
+import { AUDIENCES, DOC_BUCKET, SECTIONS, TYPES, ago, badgeOf, checkState, docHref, label, seasonLabel, seasonNow, today, type DocRow, type EventRef } from "@/lib/docs";
 import { viewUrls } from "@/lib/files-client";
 import { errMsg, rpc } from "@/lib/inventory-client";
 import { useDocs } from "./shell";
@@ -66,17 +66,17 @@ export function Recent({ d }: { d: DocRow }) {
 }
 
 // ---------------------------------------------------------------- pictures
-/** View links for pictures kept in Supabase, asked for together. */
+/** View links for pictures. Ones in Drive already come with an address; ones still in Supabase are asked for together. */
 export function useUrls(paths: (string | null | undefined)[]): Record<string, string> {
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const key = paths.filter(Boolean).join("|");
+  const key = paths.filter((p) => p && !p.startsWith("/")).join("|");
   useEffect(() => {
     if (!key) return;
     let live = true;
     viewUrls(DOC_BUCKET, key.split("|")).then((u) => live && setUrls((o) => ({ ...o, ...u })), () => undefined);
     return () => { live = false; };
   }, [key]);
-  return urls;
+  return { ...urls, ...Object.fromEntries(paths.filter((p): p is string => !!p?.startsWith("/")).map((p) => [p, p])) };
 }
 
 // ---------------------------------------------------------------- labels
@@ -159,8 +159,8 @@ export function EventPick({ value, onChange, id, any = "None" }: { value: EventR
   );
 }
 
-export interface Labels { type: string | null; topics: string[]; season: number | null; subteam: string | null; tags: string[]; aliases: string[]; owner: string | null; check_by: string | null; audience: string | null; people?: string[]; event: EventRef | null; section: string | null }
-export const blankLabels = (me: string | null = null): Labels => ({ type: null, topics: [], season: null, subteam: null, tags: [], aliases: [], owner: me, check_by: null, audience: null, event: null, section: null });
+export interface Labels { type: string | null; topics: string[]; season: number | null; subteam: string | null; tags: string[]; aliases: string[]; owner: string | null; check_by: string | null; audience: string | null; people?: string[]; event: EventRef | null; section: string | null; day: string | null }
+export const blankLabels = (me: string | null = null): Labels => ({ type: null, topics: [], season: null, subteam: null, tags: [], aliases: [], owner: me, check_by: null, audience: null, event: null, section: null, day: null });
 /** Labels the way doc_label() reads them. */
 export const labelArgs = ({ event, ...l }: Labels) => ({ ...l, event: event?.id ?? null });
 
@@ -178,6 +178,7 @@ export function LabelForm({ value, onChange, inherits, start = false }: { value:
         <Lab text="Season" htmlFor={`${id}s`}><SeasonPick id={`${id}s`} value={value.season} onChange={(v) => set("season", v)} /></Lab>
         <Lab text="Sub-team" htmlFor={`${id}b`}><select id={`${id}b`} value={value.subteam ?? ""} onChange={(e) => set("subteam", e.target.value || null)} className={inputCls}><option value="">None</option>{SUBTEAMS.map((s) => <option key={s}>{s}</option>)}</select></Lab>
       </div>
+      {value.type === "notebook" && <Lab text="Day of the work" htmlFor={`${id}d`} hint="Where it goes in the notebook."><input id={`${id}d`} type="date" max={today()} value={value.day ?? ""} onChange={(e) => set("day", e.target.value || null)} className={`${inputCls} sm:!w-1/3`} /></Lab>}
       <Lab text="Tags" htmlFor={`${id}g`}><WordsPick id={`${id}g`} value={value.tags} onChange={(v) => set("tags", v)} placeholder="CAN, bumpers" suggest={boot.tags} /></Lab>
       {!more ? <button type="button" className={`${linkBtn} text-sm`} onClick={() => setMore(true)}>More labels: also called, owner, who can see it, event</button> : (
         <>
@@ -201,7 +202,7 @@ export function LabelForm({ value, onChange, inherits, start = false }: { value:
 export const metaLine = (d: DocRow, site: string | null) => dot(label(TYPES, d.type), site ?? d.owner ?? d.by, seasonLabel(d.season));
 
 // ---------------------------------------------------------------- finding a doc to point at
-export function DocFind({ not, onPick, onCancel }: { not: string; onPick: (d: DocRow) => void; onCancel: () => void }) {
+export function DocFind({ not, onPick, onCancel, find = "Find the newer doc" }: { not?: string; onPick: (d: DocRow) => void; onCancel: () => void; find?: string }) {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<DocRow[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -214,7 +215,7 @@ export function DocFind({ not, onPick, onCancel }: { not: string; onPick: (d: Do
   }, [q, not]);
   return (
     <div className="rounded-xl border border-[color:var(--t-line)] p-3">
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find the newer doc" aria-label="Find the newer doc" className={inputCls} />
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={find} aria-label={find} className={inputCls} />
       {err && <p className="mt-2 text-sm text-[color:var(--p-error-text)]">{err}</p>}
       {q.trim().length >= 2 && <ul className="mt-2 !list-none !p-0">{rows.map((d) => <li key={d.id}><button type="button" onClick={() => onPick(d)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[color:var(--p-hint-bg)]"><Badge d={d} /><span className="min-w-0 truncate">{d.title}</span></button></li>)}</ul>}
       <button type="button" onClick={onCancel} className={`${btnGhost} mt-2`}>Cancel</button>

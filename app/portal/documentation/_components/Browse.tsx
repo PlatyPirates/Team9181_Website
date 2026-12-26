@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { KINDS, TYPES, docHref, label, seasonLabel, type DocList, type DocRow } from "@/lib/docs";
 import { rpc } from "@/lib/inventory-client";
 import { Badge, CheckMark, DocLine, Empty, Hit, Star, dot, metaLine, useMeta } from "./bits";
+import { Ask, AskLine } from "./Ask";
 import { Page, useDocs, useLoad } from "./shell";
 import { btnCta, btnGhost, card, errorBox, inputCls, lbl, muted } from "./ui";
 
@@ -29,11 +30,13 @@ export function Browse({ init }: { init: BrowseArgs }) {
   const load = (offset: number) => rpc<DocList>("doc_list", { p: { ...args, checked: a.checked === "1", limit: 30, offset } });
   const { data, err, busy } = useLoad(key, () => load(0), true);
   // Remember what people search for, once they've stopped typing.
-  const hits = data?.total ?? 0;
-  useEffect(() => { if (!a.q || a.q.length < 3 || busy || !hits) return; const q = a.q, t = setTimeout(() => { rpc("doc_log_search", { p_q: q }).catch(() => undefined); }, 2500); return () => clearTimeout(t); }, [a.q, busy, hits]);
+  const hits = data?.total ?? 0, loose = !!data?.loose;
+  useEffect(() => { if (!a.q || a.q.length < 3 || busy || !data) return; const q = a.q, t = setTimeout(() => { rpc("doc_log_search", { p_q: q, p_found: hits > 0 && !loose }).catch(() => undefined); }, 2500); return () => clearTimeout(t); }, [a.q, busy, hits, loose, data]);
+  const on = (["season", "type", "kind", "subteam"] as const).filter((f) => a[f]).length + Number(!!a.checked);
+  // Nothing has every word, and no filter is hiding anything: offer to ask for it.
+  const missing = !!a.q && a.q.length >= 3 && !!data && !busy && !on && !a.topic && (!hits || loose);
   const rows = [...(data?.rows ?? []), ...(more.key === key ? more.rows : [])];
   const here = a.topic ? topic(a.topic) : undefined, up = here?.parent ? topic(here.parent) : undefined;
-  const on = (["season", "type", "kind", "subteam"] as const).filter((f) => a[f]).length + Number(!!a.checked);
 
   const group = (f: Filter, title: string, name: (k: string) => string) => {
     const counts = data?.facets[f] ?? {}, keys = [...new Set([...Object.keys(counts), ...(a[f] ? [a[f]] : [])])].sort((x, y) => (f === "season" ? Number(y) - Number(x) : (counts[y] ?? 0) - (counts[x] ?? 0)));
@@ -74,8 +77,9 @@ export function Browse({ init }: { init: BrowseArgs }) {
             <button type="button" aria-expanded={filters} onClick={() => setFilters(!filters)} className={btnGhost}>Filters{on ? ` (${on})` : ""}</button>
           </div>
           {filters && <div className={`${card} mt-2 p-3.5 md:hidden`}>{filterBox}</div>}
+          {missing && <Ask key={a.q} q={a.q!} />}
           <div className="my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13.5px] text-[color:var(--t-muted)]">
-            <span role="status">{!data ? "Loading…" : data.loose ? `Nothing has all of those words. ${data.total} ${data.total === 1 ? "doc has" : "docs have"} some of them` : `${data.total} ${data.total === 1 ? "doc" : "docs"}${a.q ? ", best first" : ""}`}{a.q && here ? ` in ${topicPath(here.id)}` : ""}</span>
+            <span role="status">{!data ? "Loading…" : missing ? (hits ? "Close to it" : "") : data.loose ? `Nothing has all of those words. ${data.total} ${data.total === 1 ? "doc has" : "docs have"} some of them` : `${data.total} ${data.total === 1 ? "doc" : "docs"}${a.q ? ", best first" : ""}`}{a.q && here ? ` in ${topicPath(here.id)}` : ""}</span>
             {!a.q && <select aria-label="Order" value={a.sort ?? ""} onChange={(e) => set({ sort: e.target.value || undefined })} className="!w-auto border-0 bg-transparent text-[13px] text-[color:var(--t-muted)]"><option value="">Newest first</option><option value="title">A to Z</option></select>}
           </div>
           {err && <p role="alert" className={errorBox}>{err}</p>}
@@ -92,8 +96,9 @@ export function Browse({ init }: { init: BrowseArgs }) {
               </article>
             )) : rows.length > 0 && <ul className={`${card} !m-0 !list-none overflow-hidden !p-0`}>{rows.map((d) => <DocLine key={d.id} d={d} sub={metaLine(d, meta.site(d)) || meta.topics(d) || "No labels yet"} right={<CheckMark d={d} />} />)}</ul>}
           </div>
-          {data && !rows.length && <div className={card}><Empty>{a.q ? `Nothing here matches “${a.q}”. Try fewer words, or a different one.` : on ? "Nothing matches those filters." : "Nothing in this topic yet."}{(on > 0 || (a.q && a.topic)) && <> <button type="button" className="font-semibold text-[color:var(--p-accent)] underline" onClick={() => setA({ q: a.q })}>Clear the filters</button></>}</Empty></div>}
+          {data && !rows.length && !missing && <div className={card}><Empty>{a.q ? `Nothing here matches “${a.q}”. Try fewer words, or a different one.` : on ? "Nothing matches those filters." : "Nothing in this topic yet."}{(on > 0 || (a.q && a.topic)) && <> <button type="button" className="font-semibold text-[color:var(--p-accent)] underline" onClick={() => setA({ q: a.q })}>Clear the filters</button></>}</Empty></div>}
           {data && rows.length < data.total && <div className="py-3 text-center"><button type="button" className={btnGhost} onClick={async () => { const r = await load(rows.length).catch(() => null); if (r) setMore({ key, rows: [...(more.key === key ? more.rows : []), ...r.rows] }); }}>Show {Math.min(30, data.total - rows.length)} more</button></div>}
+          {a.q && a.q.length >= 3 && !missing && !busy && hits > 0 && <AskLine key={a.q} q={a.q} />}
           {!!data?.photos && a.q && <p className="mt-3 text-sm"><Link href={`${BASE}/media?q=${encodeURIComponent(a.q)}`}>{data.photos} {data.photos === 1 ? "photo or video matches" : "photos and videos match"} too</Link></p>}
         </div>
       </div>

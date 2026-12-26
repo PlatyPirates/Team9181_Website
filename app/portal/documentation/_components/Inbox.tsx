@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Seg } from "@/components/portal/look";
-import { TYPES, docHref, type DocRow } from "@/lib/docs";
+import { TYPES, docHref, type DocRow, type Wanted } from "@/lib/docs";
+import { taskHref } from "@/lib/tasks";
 import { rpc } from "@/lib/inventory-client";
 import { Badge, DocFind, Empty, TopicPick, dot } from "./bits";
 import { Page, useDocs, useLoad, useSave } from "./shell";
-import { btnCta, btnGhost, card, errorBox, inputCls, lbl, muted } from "./ui";
+import { btnCta, btnGhost, card, errorBox, inputCls, lbl, linkBtn, muted } from "./ui";
 
 type NewFile = DocRow & { folder: string | null };
 interface Box { topic: NewFile[]; topic_n: number; check: DocRow[]; check_n: number; gone: { id: string; title: string; mime: string | null; kind: string; name: string | null; folder: string | null; at: string }[] }
@@ -16,14 +17,16 @@ export function Inbox() {
   const [show, setShow] = useState("all"), [done, setDone] = useState<Record<string, string>>({});
   const { data, err } = useLoad("inbox", () => rpc<Box>("doc_inbox"));
   const finish = (id: string, what: string) => { setDone((o) => ({ ...o, [id]: what })); reboot(); };
+  const { data: wanted } = useLoad("wanted", () => rpc<Wanted[]>("doc_wanted"));
+  const asks = (wanted ?? []).filter((w) => !done[w.id]).length;
   const n = (k: "topic" | "check") => (data ? Math.max(0, data[`${k}_n`] - data[k].filter((d) => done[d.id]).length) : 0);
   const h2 = "!mb-2.5 !mt-6 font-display !text-xl font-bold text-[color:var(--t-title)]";
   return (
-    <Page title="Inbox" sub="New files to label, and docs to check."
-      actions={data && <Seg label="Show" active={show} onPick={setShow} items={[{ key: "all", label: `All (${n("topic") + n("check")})` }, { key: "topic", label: `Needs a topic (${n("topic")})` }, { key: "check", label: `Needs a check (${n("check")})` }]} />}>
+    <Page title="Inbox" sub="New files to label, old docs to check, and docs people asked for."
+      actions={data && <Seg label="Show" active={show} onPick={setShow} items={[{ key: "all", label: `All (${n("topic") + n("check") + asks})` }, { key: "topic", label: `Needs a topic (${n("topic")})` }, { key: "check", label: `Needs a check (${n("check")})` }, { key: "want", label: `Wanted (${asks})` }]} />}>
       {err && <p role="alert" className={errorBox}>{err}</p>}
       {!data && !err && <p className={muted}>Loading…</p>}
-      {data && show !== "check" && (
+      {data && (show === "all" || show === "topic") && (
         <div className={`${card} overflow-hidden`}>
           <div className={`${lbl} hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.3fr)_150px_170px] gap-4 border-b border-[color:var(--t-line)] px-4 py-3 lg:grid`}><span>New in Drive</span><span>Folder</span><span>Topic</span><span>Type</span><span /></div>
           {data.topic.map((d) => <FileRow key={d.id} d={d} done={done[d.id]} onDone={(w) => finish(d.id, w)} />)}
@@ -32,10 +35,15 @@ export function Inbox() {
         </div>
       )}
       <div className="grid grid-cols-1 gap-x-6 lg:grid-cols-2">
-        {data && show !== "topic" && (
+        {data && (show === "all" || show === "check") && (
           <section className="min-w-0"><h2 className={h2}>Needs a check</h2><div className={card}>
             {data.check.map((d) => <CheckRow key={d.id} d={d} done={done[d.id]} onDone={(w) => finish(d.id, w)} />)}
             {!data.check.length && <Empty>Nothing to check right now.</Empty>}</div></section>
+        )}
+        {wanted && (show === "want" || (show === "all" && wanted.length > 0)) && (
+          <section className="min-w-0"><h2 className={h2}>Wanted</h2><div className={card}>
+            {wanted.map((w) => <WantRow key={w.id} w={w} done={done[w.id]} onDone={(x) => finish(w.id, x)} />)}
+            {!wanted.length && <Empty>Nobody is waiting for a doc. When a search finds nothing, people can ask for it, and it shows up here.</Empty>}</div></section>
         )}
         {data && show === "all" && data.gone.length > 0 && (
           <section className="min-w-0"><h2 className={h2}>Left Drive this month</h2><ul className={`${card} !m-0 !list-none !p-0`}>
@@ -79,6 +87,40 @@ function CheckRow({ d, done, onDone }: { d: DocRow; done?: string; onDone: (what
           : <Link href={docHref(d.code)} className={btnCta}>Read and check</Link>}
       </div>
       {mark}{finding && !done && <div className="mt-2"><DocFind not={d.id} onCancel={() => setFinding(false)} onPick={(x) => save(async () => { await rpc("doc_label", { p_ids: [d.id], p: { replaced_by: x.id } }); onDone("Replaced"); })} /></div>}
+    </div>
+  );
+}
+
+interface TaskBoards { boards: { id: string; name: string; manages: boolean; archived?: unknown }[] }
+
+/** Something people looked for and didn't find. */
+function WantRow({ w, done, onDone }: { w: Wanted; done?: string; onDone: (what: string) => void }) {
+  const { can } = useDocs();
+  const [open, setOpen] = useState<"find" | "task" | null>(null), [boards, setBoards] = useState<TaskBoards["boards"] | null>(null), [task, setTask] = useState(w.task);
+  const { save, busy, mark } = useSave();
+  const plan = () => save(async () => {
+    const b = ((await rpc<TaskBoards | null>("tsk_boot"))?.boards ?? []).filter((x) => x.manages && !x.archived);
+    if (!b.length) throw new Error("You need a board you manage in Tasks for this.");
+    setBoards(b); setOpen("task");
+  }, "");
+  const make = (board: string) => save(async () => {
+    const r = await rpc<{ n: number }>("tsk_create", { p: { board, title: `Write a doc: ${w.q}`, body: `${w.n} ${w.n === 1 ? "person" : "people"} asked for this in Documentation.` } });
+    await rpc("doc_want_done", { p_id: w.id, p_task: r.n });
+    setTask(r.n); setOpen(null);
+  }, "✓ Task made");
+  return (
+    <div className="border-b border-[color:var(--t-row-line)] px-4 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="min-w-0 flex-[1_1_12rem]"><b className="block break-words text-[14.5px] font-semibold">{w.q}</b>
+          <span className={`text-[12.5px] ${muted}`} title={w.who.join(", ")}>{dot(`Asked by ${w.n === 1 ? w.who[0] : `${w.n} people`}`, w.searched > 0 && `searched ${w.searched} ${w.searched === 1 ? "time" : "times"}`)}{task && <> · <Link href={taskHref(task)}>TSK-{task}</Link></>}</span></span>
+        {done ? <Done>{done}</Done> : <span className="flex flex-wrap gap-2">
+          {!task && <button type="button" disabled={busy} className={btnGhost} onClick={plan}>Make a task</button>}
+          {can("write") && <Link href={`/portal/documentation/new?want=${w.id}&title=${encodeURIComponent(w.q)}`} className={btnCta}>Write it</Link>}</span>}
+      </div>
+      {!done && <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]"><button type="button" className={linkBtn} onClick={() => setOpen(open === "find" ? null : "find")}>We have this already</button><button type="button" disabled={busy} className={linkBtn} onClick={() => save(async () => { await rpc("doc_want_done", { p_id: w.id }); onDone("Set aside"); })}>Set aside</button>{mark}</div>}
+      {open === "task" && !done && <div className="mt-2 flex flex-wrap items-center gap-2"><label htmlFor={`b-${w.id}`} className="text-[13px]">Which board?</label>
+        <select id={`b-${w.id}`} value="" disabled={busy} onChange={(e) => e.target.value && make(e.target.value)} className={`${inputCls} !w-auto min-w-0 max-w-full !py-1.5 text-sm`}><option value="">Pick a board</option>{boards?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select><button type="button" className={btnGhost} onClick={() => setOpen(null)}>Cancel</button></div>}
+      {open === "find" && !done && <div className="mt-2"><DocFind find="Find the doc that answers it" onCancel={() => setOpen(null)} onPick={(x) => save(async () => { await rpc("doc_want_done", { p_id: w.id, p_item: x.id }); onDone("They'll get a link"); })} /></div>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # Documentation app design
 
-Dec 26, 2026. v1 is built; setup is in `DOCUMENTATION-SETUP.md`. The tables and functions as built are in `supabase/migrations/0084_documentation.sql`, which differs in names from the plan below.
+Dec 26, 2026. v1 and v1.1 are built, except finding photos by what's in them; setup is in `DOCUMENTATION-SETUP.md`. The tables and functions as built are in `supabase/migrations/0084_documentation.sql` and `0086_documentation_more.sql`, which differ in names from the plan below.
 
 Documentation becomes the team’s searchable index of everything written down. Files stay in the Team 9181 Shared drive, and the app adds the topics, tags, owners and search that folders can’t. It replaces the “Coming soon” page at /portal/documentation.
 
@@ -145,7 +145,7 @@ A **Media** tab makes every team photo and video searchable. The files stay in *
 | Date taken, file name, photo or video | Drive | v1 |
 | Tags and title | People add them, to many photos at once | v1 |
 | OK to share | The mark Team Events already uses | v1 |
-| What’s in the picture, such as “robot on the field” | An image model running in a mentor’s browser | v1.1, after a trial |
+| What’s in the picture, such as “robot on the field” | An image model running in a mentor’s browser | Not built. A first small trial couldn’t tell robot parts apart |
 
 **Albums** are hand-picked sets, such as “Sponsor deck” or “Impact essay”. A photo can be in several without being copied. Logos from 07 Brand get their own view.
 
@@ -327,3 +327,9 @@ Each has a default, which the build follows unless you change it.
 - **Private files showing up.** Folders are off by default, and turning one on first lists the files it would show and to whom.
 - **Nobody files anything.** Folder rules label new files automatically, and unlabeled files are still searchable.
 - **The Google connection drops.** The index keeps working on what it has, and Admin shows a warning with a Reconnect button.
+
+## Update, December 26, 2026: photos and videos live in Drive
+
+Supabase keeps only the words of a page. Photos and videos added to a page upload straight to Drive, are filed beside the page's Markdown copy, and are shown in the page through the portal, following who may see the page. Notebook entries have their own folder, `Engineering notebook / season`. YouTube links play in the page too.
+
+On the public season pages, visitors won't need a Google account: the website serves approved photos itself. An approved Drive video needs its own copy that anyone with the link can watch, or a YouTube link.

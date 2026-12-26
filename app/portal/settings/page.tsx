@@ -66,6 +66,7 @@ export default async function NotificationsPage() {
         {open("purchases") && <AlertRow id="purchases" app="purchases" what="My requests, and ones waiting for me" {...v("pur_email", "pur_push")} phone={phone("purchases")} />}
         {open("inventory") && <AlertRow id="inventory" app="inventory" what="Parts I starred that are running low" {...v("inv_email", "inv_push")} phone={phone("inventory")} />}
         {open("finances") && <AlertRow id="finances" app="finances" what="Subscriptions about to renew" {...v("sub_email", "sub_push")} phone={phone("finances")} />}
+        {open("documentation") && <AlertRow id="documentation" app="documentation" what="My docs that need a check, and docs I asked for" {...v("doc_email", "doc_push")} phone={phone("documentation")} />}
         {access.lead && <KindsRow id="join" app="recruiting" what="Join Us forms and new accounts" {...v("join_email", "join_push")} phone={phone("join")}
           kinds={JOIN_KINDS.map((k) => ({ key: k, label: ALERT_LABEL[k] }))} on={(p.kinds as string[] | undefined) ?? [...JOIN_KINDS]} save="join" />}
       </div>

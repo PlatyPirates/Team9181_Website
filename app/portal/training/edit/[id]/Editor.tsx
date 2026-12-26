@@ -6,6 +6,7 @@ import { createClient } from "@/utils/supabase/client";
 import { srcUrl, type UrlMap } from "@/components/training/Blocks";
 import Player from "../../m/[slug]/Player";
 import RichEditor from "./RichEditor";
+import { LayoutEditor, PlaceRow } from "./LayoutEditor";
 import { CheckEditor, EmbedEditor, QuizEditor, TaskEditor } from "./QuestionEditors";
 import {
   BLOCK_TYPES, BLOCK_WIDTHS, CALLOUT_TONES, FULL_ONLY, CODE_LANGS, LEVELS, areaLabel, driveFile, fmtSize, newBlock, newId, videoEmbed,
@@ -198,6 +199,7 @@ function BlockEditor({ b, set, urls, upload, readOnly, modules, addUrl }: {
             <input value={b.caption} readOnly={readOnly} onChange={(e) => set({ caption: e.target.value } as Partial<Block>)} placeholder="Caption (optional)" className={field} />
             <input value={b.alt} readOnly={readOnly} onChange={(e) => set({ alt: e.target.value } as Partial<Block>)} placeholder="Describe the image for screen readers" className={field} />
           </div>
+          <PlaceRow b={b} set={set} readOnly={readOnly} />
           <label className="flex items-center gap-2 text-xs text-[color:var(--p-text-muted)]">
             <input type="checkbox" checked={b.zoom} disabled={readOnly} onChange={(e) => set({ zoom: e.target.checked } as Partial<Block>)} /> Click to see full size
           </label>
@@ -224,6 +226,7 @@ function BlockEditor({ b, set, urls, upload, readOnly, modules, addUrl }: {
             </div>
           )}
           <input value={b.caption} readOnly={readOnly} onChange={(e) => set({ caption: e.target.value } as Partial<Block>)} placeholder="Caption (optional)" className={field} />
+          <PlaceRow b={b} set={set} readOnly={readOnly} />
           <p className="text-xs text-[color:var(--p-text-faint)]">Tip: upload team videos to YouTube as Unlisted, then paste the link. Keep the original in the team Google Drive, under 03 Training &amp; Safety → Training Videos.</p>
         </div>
       );
@@ -288,6 +291,9 @@ function BlockEditor({ b, set, urls, upload, readOnly, modules, addUrl }: {
       );
     case "divider":
       return <hr className="my-2 border-[color:var(--p-border-strong)]" />;
+    case "layout":
+      return <LayoutEditor b={b} set={set} urls={urls} readOnly={readOnly}
+        block={(x, patch) => <BlockEditor b={x} set={patch} urls={urls} upload={upload} readOnly={readOnly} modules={modules} addUrl={addUrl} />} />;
     case "quiz":
       return <QuizEditor b={b} set={set} readOnly={readOnly} />;
     case "check":

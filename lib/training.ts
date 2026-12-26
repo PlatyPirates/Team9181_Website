@@ -3,6 +3,7 @@
 // See supabase/migrations/0025_training.sql.
 import { MENTOR_TITLES } from "@/lib/roles";
 import type { Member } from "@/lib/auth";
+import { MAX_CELLS, MAX_LAYERS, cellShare, layDir, pictureBox, type LayDir, type PicSide, type Shape } from "@/lib/page-layout";
 
 export const TRN_PERMS = [
   "take", "progress", "author", "publish", "signoff", "assign", "all_areas", "manage_areas", "badges", "settings", "manage_permissions",
@@ -107,14 +108,20 @@ export const BLOCK_WIDTHS: { value: "" | BlockWidth; label: string }[] = [
   { value: "quarter", label: "One quarter" },
 ];
 /** Blocks that always take the full row. */
-export const FULL_ONLY: string[] = ["heading", "divider", "embed"];
+export const FULL_ONLY: string[] = ["heading", "divider", "embed", "layout"];
+
+/** A section of a layout. `g` is how much of the row it takes. */
+export interface Cell { id: string; g: number; blocks: Block[] }
+/** How wide an image or video is (percent) and where it sits. Words go beside it on the left or right. */
+export interface PicPlace { size?: number | null; side?: PicSide | null }
 
 export type Block = ({ w?: BlockWidth }) & (
   | { id: string; type: "heading"; level: 2 | 3; text: string }
   | { id: string; type: "text"; doc: RichNode }
   | { id: string; type: "callout"; tone: CalloutTone; doc: RichNode }
-  | { id: string; type: "image"; src: ImageSrc | null; caption: string; alt: string; zoom: boolean }
-  | { id: string; type: "video"; url: string; start: number | null; caption: string }
+  | { id: string; type: "image"; src: ImageSrc | null; caption: string; alt: string; zoom: boolean } & PicPlace
+  | { id: string; type: "video"; url: string; start: number | null; caption: string } & PicPlace
+  | { id: string; type: "layout"; dir: LayDir; cells: Cell[] }
   | { id: string; type: "code"; lang: string; code: string; filename: string }
   | { id: string; type: "file"; path: string; name: string; size: number; note: string }
   | { id: string; type: "link"; url: string; title: string; note: string }
@@ -135,6 +142,7 @@ export const BLOCK_TYPES: { type: BlockType; label: string; hint: string }[] = [
   { type: "callout", label: "Callout", hint: "Tip, note, warning or safety box" },
   { type: "image", label: "Image", hint: "Upload or link a picture" },
   { type: "video", label: "Video", hint: "YouTube, Vimeo or Google Drive" },
+  { type: "layout", label: "Layout", hint: "Columns, rows or a grid for pictures and words" },
   { type: "code", label: "Code", hint: "Highlighted code with a copy button" },
   { type: "file", label: "File", hint: "PDF, CAD, slides to download" },
   { type: "link", label: "Link", hint: "A resource on another site" },
@@ -145,6 +153,13 @@ export const BLOCK_TYPES: { type: BlockType; label: string; hint: string }[] = [
   { type: "embed", label: "Shared section", hint: "Show a section of another module (e.g. a safety intro)" },
 ];
 export const INTERACTIVE: BlockType[] = ["quiz", "check", "task"];
+/** What a layout's sections can hold. Never questions, tasks or shared sections: the database only looks for those
+ *  (to grade them, and to hide their answers) among a lesson section's own blocks. */
+export const CELL_TYPES: BlockType[] = ["text", "image", "video", "heading", "callout", "code", "file", "link", "divider"];
+export const newCell = (blocks: Block[] = []): Cell => ({ id: newId("c"), g: 2, blocks });
+/** A layout from a ready-made structure. `first` goes in its first section. */
+export const newLayout = (s: Shape, first: Block[] = []): Extract<Block, { type: "layout" }> =>
+  ({ id: newId(), type: "layout", dir: s.dir, cells: s.parts.map((p, i) => ({ ...newCell(p.in ? [newLayout(p.in, i ? [] : first)] : i ? [] : first), g: p.g })) });
 
 export interface Section { id: string; title: string; blocks: Block[] }
 
@@ -222,6 +237,7 @@ export function newBlock(type: BlockType): Block {
     case "file": return { id, type, path: "", name: "", size: 0, note: "" };
     case "link": return { id, type, url: "", title: "", note: "" };
     case "divider": return { id, type };
+    case "layout": return { id, type, dir: "row", cells: [] };
     case "quiz": return { id, type, title: "Quiz", mode: "graded", pass_pct: 80, draw: null, shuffle: true, max_attempts: null, questions: [newQuestion("single")] };
     case "check": return { id, type, question: newQuestion("single") };
     case "task": return { id, type, title: "", instructions: emptyDoc(), evidence: "optional" };
@@ -260,6 +276,7 @@ export function uploadPaths(sections: Section[], cover?: ImageSrc | null): strin
   for (const s of sections) for (const b of s.blocks) {
     if (b.type === "image" && b.src?.kind === "upload") out.push(b.src.path);
     if (b.type === "file" && b.path) out.push(b.path);
+    if (b.type === "layout") out.push(...uploadPaths(b.cells.map((c) => ({ id: "", title: "", blocks: c.blocks }))));
     if (b.type === "embed" && b.resolved) out.push(...uploadPaths([{ id: "", title: "", blocks: b.resolved.blocks }]));
   }
   return Array.from(new Set(out));
@@ -425,15 +442,16 @@ function cleanQuestion(v: unknown, seen: Set<string>): Question | null {
   return { id, kind, prompt, options: options.map((o) => (o.correct ? o : { id: o.id, text: o.text })), explanation };
 }
 
-function cleanBlock(v: unknown): Block | null {
-  const b = cleanBlockBody(v);
+function cleanBlock(v: unknown, layer = 0): Block | null {
+  const b = cleanBlockBody(v, layer);
   if (!b) return null;
+  if (b.type === "image" || b.type === "video") { const { size, side } = pictureBox(v as PicPlace); if (size) b.size = size; if (side) b.side = side; }
   const w = (v as Record<string, unknown>).w;
   if ((w === "half" || w === "third" || w === "quarter") && !FULL_ONLY.includes(b.type)) b.w = w;
   return b;
 }
 
-function cleanBlockBody(v: unknown): Block | null {
+function cleanBlockBody(v: unknown, layer: number): Block | null {
   if (!v || typeof v !== "object") return null;
   const b = v as Record<string, unknown>;
   const id = cleanId(b.id, "b");
@@ -459,6 +477,18 @@ function cleanBlockBody(v: unknown): Block | null {
     }
     case "link": return { id, type: "link", url: safeUrl(b.url) ?? "", title: str(b.title, 200), note: str(b.note, 400) };
     case "divider": return { id, type: "divider" };
+    case "layout": {
+      if (layer >= MAX_LAYERS) return null;
+      const cells = (Array.isArray(b.cells) ? b.cells : []).slice(0, MAX_CELLS).map((c): Cell => {
+        const x = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+        return {
+          id: cleanId(x.id, "c"), g: cellShare(x.g),
+          blocks: (Array.isArray(x.blocks) ? x.blocks : []).slice(0, 50).map((y) => cleanBlock(y, layer + 1)).filter((y): y is Block => !!y && (y.type === "layout" || CELL_TYPES.includes(y.type))),
+        };
+      });
+      // Without sections, its structure is still to be picked.
+      return { id, type: "layout", dir: layDir(b.dir), cells };
+    }
     case "quiz": {
       const seen = new Set<string>();
       const questions = (Array.isArray(b.questions) ? b.questions : []).slice(0, 100)
@@ -514,7 +544,7 @@ export function cleanDraft(v: unknown, moduleId?: string): Draft {
     return {
       id,
       title: str(x.title, 140).trim() || "Untitled section",
-      blocks: (Array.isArray(x.blocks) ? x.blocks : []).slice(0, 200).map(cleanBlock).filter(Boolean) as Block[],
+      blocks: (Array.isArray(x.blocks) ? x.blocks : []).slice(0, 200).map((y) => cleanBlock(y)).filter(Boolean) as Block[],
     };
   });
   return { meta, sections };
