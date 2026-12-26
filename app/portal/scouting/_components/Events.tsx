@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { rpc } from "@/lib/inventory-client";
-import { matchName, parseSchedule, parseTeams } from "@/lib/scouting";
+import { STATIONS, matchName, parseSchedule, parseTeams, stationName } from "@/lib/scouting";
 import { btnCta, btnGhost, btnSmall, card, inputCls, muted, sectionTitle } from "@/app/portal/inventory/_components/ui";
 import { Page, useLoad, useSave, useScouting, type EventRow } from "./shell";
 import type { EventData } from "./Overview";
@@ -19,7 +19,7 @@ export function EventsPage() {
         </div>
       )}
       {(ev || id === "new") && <EventForm key={id} ev={ev} onSaved={setOpen} />}
-      {ev && <><Teams key={`t${ev.id}`} ev={ev} /><Schedule key={`s${ev.id}`} ev={ev} /></>}
+      {ev && <Lists key={ev.id} ev={ev} />}
     </Page>
   );
 }
@@ -50,9 +50,15 @@ function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null
   );
 }
 
-function Teams({ ev }: { ev: EventRow }) {
-  const { reload: boot } = useScouting();
+interface ListProps { ev: EventRow; data: EventData | null; reload: () => Promise<void> }
+/** Teams and the schedule share one copy, because saving the schedule can add teams. */
+function Lists({ ev }: { ev: EventRow }) {
   const { data, reload } = useLoad<EventData>(ev.id, () => rpc<EventData>("sct_event", { p_event: ev.id }));
+  return <><Teams ev={ev} data={data} reload={reload} /><Schedule ev={ev} data={data} reload={reload} /></>;
+}
+
+function Teams({ ev, data, reload }: ListProps) {
+  const { reload: boot } = useScouting();
   const [text, setText] = useState<string | null>(null);
   const { save, busy, mark } = useSave();
   const shown = text ?? (data?.teams ?? []).map(([n, nm]) => `${n} ${nm ?? ""}`.trim()).join("\n");
@@ -69,7 +75,8 @@ function Teams({ ev }: { ev: EventRow }) {
   );
 }
 
-function Schedule({ ev }: { ev: EventRow }) {
+function Schedule({ ev, data, reload }: ListProps) {
+  const saved = data?.matches ?? [];
   const { reload: boot } = useScouting();
   const [text, setText] = useState("");
   const [clear, setClear] = useState(false);
@@ -78,7 +85,7 @@ function Schedule({ ev }: { ev: EventRow }) {
   return (
     <section className={`${card} mt-4 p-4`}>
       <h2 className={sectionTitle}>Match schedule</h2>
-      <p className={`mb-2 text-sm ${muted}`}>{ev.matches ? `${ev.matches} matches saved. ` : ""}Paste the schedule: the match, its time, then Red 1, 2, 3 and Blue 1, 2, 3. Matches you paste again are updated.</p>
+      <p className={`mb-2 text-sm ${muted}`}>Paste the schedule: the match, its time, then Red 1, 2, 3 and Blue 1, 2, 3. You can copy the whole table from the event&apos;s Qualification page on frc-events.firstinspires.org. Scores are ignored. Matches you paste again are updated.</p>
       <textarea aria-label="Match schedule" rows={8} className={`${inputCls} font-mono text-sm`} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Qualification 1  Sat 3/6 9:00 AM  9181 118 148 624 3847 1477"} />
       {text && (
         <div className="mt-2 text-sm">
@@ -89,8 +96,23 @@ function Schedule({ ev }: { ev: EventRow }) {
       )}
       <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} /> Remove saved matches that aren&apos;t in this list</label>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <button className={btnCta} disabled={busy || !matches.length} onClick={async () => { const r = await save(async () => { await rpc("sct_matches_save", { p_event: ev.id, p_matches: matches, p_clear: clear }); return true; }, `✓ Saved ${matches.length} matches`); if (r) { setText(""); await boot(); } }}>Save schedule</button>{mark}
+        <button className={btnCta} disabled={busy || !matches.length} onClick={async () => { const r = await save(async () => { await rpc("sct_matches_save", { p_event: ev.id, p_matches: matches, p_clear: clear }); return true; }, `✓ Saved ${matches.length} ${matches.length === 1 ? "match" : "matches"}`); if (r) { setText(""); await Promise.all([reload(), boot()]); } }}>Save schedule</button>{mark}
       </div>
+      {saved.length > 0 && (
+        <details open className="mt-5 border-t border-[color:var(--p-border)] pt-3">
+          <summary className="cursor-pointer font-semibold">Saved schedule: {saved.length} {saved.length === 1 ? "match" : "matches"}</summary>
+          <ul tabIndex={0} aria-label="Saved schedule" className="mb-0 mt-2 max-h-[26rem] list-none overflow-y-auto p-0 text-sm">
+            {saved.map(([k, teams, time]) => (
+              <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--p-border)] py-2 pr-2">
+                <b className="w-24">{matchName(k)}</b><span className={`min-w-0 flex-1 ${muted}`}>{time}</span>
+                <span className="grid w-full grid-cols-6 gap-1 text-center font-mono text-[0.72rem] font-semibold sm:w-[24rem]">
+                  {STATIONS.map((st, i) => <span key={st} title={stationName(st)} className={`truncate rounded border-2 py-0.5 ${st[0] === "r" ? "border-[#b91c1c]" : "border-[#1d4ed8]"}`}>{teams[i]}</span>)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

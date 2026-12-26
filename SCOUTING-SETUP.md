@@ -12,6 +12,8 @@ Run `supabase/migrations/0075_scouting.sql` in the Supabase SQL editor (after 00
 It adds the `sct_*` tables and functions and a private `scouting` storage bucket for robot photos.
 It also updates the shared `file_can` function, so if you ever run 0044 or 0066 again, run 0075 again after it.
 
+Then run `supabase/migrations/0076_scouting_icon.sql` (the App icon setting), also safe to run twice. If you ever run 0075 again, run 0076 again after it.
+
 There are no new packages, environment variables or scheduled jobs.
 
 ## 2. Before an event (a Lead, in the portal)
@@ -19,7 +21,8 @@ There are no new packages, environment variables or scheduled jobs.
 1. **Season packs**: make one from the 2026 game, change the questions, then publish it. Make the 2027 pack after kickoff.
 2. **Events**: add the event, choose its pack, and make it the current event. Paste the team list, and the match schedule when it's out.
 3. **Tablets**: add each team tablet to get its 6-digit code.
-4. **Permissions**: check who can scout, see data and set things up. Parents can scout but can't see the data by default.
+4. **App icon** (at the bottom of Tablets): pick the Home Screen picture before setting devices up. On devices that already have the app, Android can take a day or more to change it, and an iPad or iPhone needs the app removed and added again. Send every entry first.
+5. **Permissions**: check who can scout, see data and set things up. Parents can scout but can't see the data by default.
 
 ## 3. Each device, once, on Wi-Fi
 

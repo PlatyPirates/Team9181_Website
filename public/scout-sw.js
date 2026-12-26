@@ -8,7 +8,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 const isFont = (u) => u.hostname === "fonts.googleapis.com" || u.hostname === "fonts.gstatic.com";
-const isFile = (u) => (u.origin === self.location.origin && (u.pathname.startsWith("/_next/static/") || /^\/scout[^/]*\.(webmanifest|png)$/.test(u.pathname))) || isFont(u);
+const isFile = (u) => (u.origin === self.location.origin && u.pathname.startsWith("/_next/static/")) || isFont(u);
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
@@ -60,7 +60,7 @@ async function warm(running, scripts) {
   // older copy until the page reloads, because the new version's other files aren't known yet.
   const tags = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => new URL(m[1].replace(/&amp;/g, "&"), self.location.origin).href);
   if (tags.some((u) => !scripts.includes(u))) return { ok: await check(), old: true };
-  const all = [...new Set([...needs, ...running, `${self.location.origin}/scout.webmanifest`])];
+  const all = [...new Set([...needs, ...running])];
   for (let i = 0; i < all.length; i += 8) {
     await Promise.all(all.slice(i, i + 8).map((u) => get(c, u).catch((err) => { if (!isFont(new URL(u))) throw err; })));
   }

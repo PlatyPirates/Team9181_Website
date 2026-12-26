@@ -1,5 +1,13 @@
 "use client";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { DEFAULT_PORTAL_THEME, isPortalTheme, type PortalTheme } from "@/lib/portal-theme";
+
+// The theme stays on this device, so it works offline and on tablets nobody is signed in to.
+const THEME = "scout-theme";
+const themeChanged = (f: () => void) => { window.addEventListener(THEME, f); return () => window.removeEventListener(THEME, f); };
+const readTheme = (): PortalTheme => { try { const t = localStorage.getItem(THEME) ?? ""; return isPortalTheme(t) ? t : DEFAULT_PORTAL_THEME; } catch { return DEFAULT_PORTAL_THEME; } };
+export const useTheme = () => useSyncExternalStore(themeChanged, readTheme, () => DEFAULT_PORTAL_THEME);
+export const pickTheme = (t: PortalTheme) => { try { localStorage.setItem(THEME, t); } catch { /* private window */ } window.dispatchEvent(new Event(THEME)); };
 
 export const box = "portal-surface rounded-2xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4 text-[color:var(--p-text)]";
 export const muted = "text-[color:var(--p-text-muted)]";

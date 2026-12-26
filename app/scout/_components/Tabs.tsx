@@ -8,7 +8,7 @@ import { Codes } from "./Codes";
 import { Scan } from "./Scan";
 import { fixDraft, startDraft } from "./Form";
 import { useScout } from "./state";
-import { Btn, box, field, head, lbl, muted, Note, Pill } from "./ui";
+import { Btn, box, field, head, lbl, muted, Note, Pill, pickTheme, useTheme } from "./ui";
 
 const page = "mx-auto grid max-w-3xl gap-4 p-4 sm:p-6";
 
@@ -105,7 +105,7 @@ export function PitTab() {
         {list.map(([n, nm]) => (
           <button key={n} type="button" disabled={!name || !!draft} onClick={() => (done.has(n) ? begin(fixDraft(done.get(n)!.e, name!)) : start(n))} className={`${box} flex items-center gap-3 py-3 text-left disabled:opacity-60`}>
             <span className="font-display text-xl font-bold">{n}</span><span className="min-w-0 flex-1 truncate">{nm}</span>
-            {done.has(n) ? <span className="font-semibold text-[#15803d]">✓ Change</span> : <span aria-hidden className="text-2xl leading-none">›</span>}
+            {done.has(n) ? <span className="font-semibold text-[#15803d] [[data-portal-theme=dark]_&]:text-[#7fc48c]">✓ Change</span> : <span aria-hidden className="text-2xl leading-none">›</span>}
           </button>
         ))}
         {!teams.length && typed > 0 && <Btn disabled={!name || !!draft} onClick={() => start(typed)}>Visit team {typed}, not on the list</Btn>}
@@ -250,6 +250,7 @@ export function CollectTab({ eventOnly, onDone }: { /** A tablet picking up even
 
 // ---------------------------------------------------------------- this device
 export function DeviceTab() {
+  const theme = useTheme();
   const { who, bundle, offline, kept, forget, sync, busy, online, problem, draft } = useScout();
   const [view, setView] = useState<"show" | "scan" | null>(null);
   const [sure, setSure] = useState(false);
@@ -292,6 +293,13 @@ export function DeviceTab() {
           <Btn disabled={!bundle} onClick={() => setView("show")}>Share event as a code</Btn>
         </div>
         <p className={`mb-0 mt-2 text-sm ${muted}`}>For a tablet that can&apos;t get online when the schedule changes.</p>
+      </div>
+      <div className={box}>
+        <div className={head}>Colors</div>
+        <p className={`mb-3 ${muted}`}>Light is easiest to read in the sun. Only this device changes.</p>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Colors">
+          {([["parchment", "Light"], ["heritage", "Heritage"], ["dark", "Dark"]] as const).map(([t, l]) => <Btn key={t} on={theme === t} className="!px-1 text-base" onClick={() => pickTheme(t)}>{l}</Btn>)}
+        </div>
       </div>
       <div className={box}>
         <div className={head}>{who?.mode === "tablet" ? `Team tablet: ${who.name}` : who?.name}</div>

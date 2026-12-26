@@ -59,7 +59,7 @@ export function Form({ d, pack, onDone }: { d: Draft; pack: Pack; onDone: (e: En
   };
 
   const bar = (
-    <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#3f0f1a] px-4 py-2 text-[#fffdf8] sm:px-6">
+    <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--p-border)] bg-[#3f0f1a] px-4 py-2 text-[#fffdf8] sm:px-6">
       <button type="button" className="min-h-[44px] pr-1 text-2xl leading-none" aria-label="Leave this form" onClick={() => setLeaving(true)}>‹</button>
       <span className="font-display text-xl font-bold">{d.kind === "pit" ? "Pit" : matchName(d.match ?? "")}</span>
       <Pill tone={d.kind === "pit" ? "gold" : side === "r" ? "red" : "blue"}>{d.kind === "pit" ? `Team ${d.team}` : d.kind === "notes" ? `${stationName(side)} alliance` : `${stationName(d.station ?? "")} · ${d.team}`}</Pill>

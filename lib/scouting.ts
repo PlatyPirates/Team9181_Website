@@ -179,11 +179,14 @@ export function parseSchedule(text: string): { matches: Match[]; bad: string[] }
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/\s+/g, " ").trim();
     if (!line) continue;
-    // Six team numbers at the end; FIRST marks surrogates with a star.
-    const m = line.match(/^(.*?)((?:[\s,|]+\d{1,5}\*?){6})[\s,|]*$/);
-    if (!m) { if (/\d/.test(line) && !/red ?1/i.test(line)) bad.push(line); continue; }
-    const head = m[1]!;
-    const teams = m[2]!.match(/\d+/g)!.map(Number);
+    // The line ends in numbers: six teams, then the two scores if it's been played. A match number with
+    // no time after it joins them at the front. FIRST marks surrogates with a star.
+    const m = line.match(/^(.*?)((?:[\s,|]+\d{1,5}\*?){6,})[\s,|]*$/);
+    const nums = m?.[2]!.match(/\d+/g) ?? [];
+    if (!m || nums.length > 9 || (nums.length % 2 && Number(nums[0]) > 999)) { if (/\d/.test(line) && !/red ?1/i.test(line)) bad.push(line); continue; }
+    const first = nums.length % 2;
+    const head = first ? `${m[1]} ${nums[0]}` : m[1]!;
+    const teams = nums.slice(first, first + 6).map(Number);
     const time = head.match(/(?:\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b[ ,]*)?(?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?[ ,-]*)?\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?/i)?.[0] ?? null;
     const rest = time ? head.replace(time, " ") : head;
     const num = rest.match(/(\d{1,3})(?!.*\d)/)?.[1];

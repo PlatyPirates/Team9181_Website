@@ -6,9 +6,9 @@ import { Form } from "./_components/Form";
 import { PhotoPage } from "./_components/Photo";
 import { ScoutProvider, useScout } from "./_components/state";
 import { CollectTab, DeviceTab, MatchTab, PitTab, SendTab } from "./_components/Tabs";
-import { Btn, field, muted, Note, Pill } from "./_components/ui";
+import { Btn, field, muted, Note, Pill, useTheme } from "./_components/ui";
 
-const Shell = ({ children }: { children: React.ReactNode }) => <div data-portal-theme="parchment" className="portal-root min-h-[100dvh] bg-[color:var(--p-bg)] pb-[env(safe-area-inset-bottom)] text-[color:var(--p-text)]">{children}</div>;
+const Shell = ({ children }: { children: React.ReactNode }) => <div data-portal-theme={useTheme()} className="portal-root min-h-[100dvh] bg-[color:var(--p-bg)] pb-[env(safe-area-inset-bottom)] text-[color:var(--p-text)]">{children}</div>;
 
 const never = () => () => {};
 export function ScoutApp() {
@@ -60,10 +60,10 @@ function App() {
         : tab === "send" ? <SendTab first={first} onShown={() => setFirst(null)} /> : null}
       {tab === "collect" && <CollectTab />}
       {tab === "device" && <DeviceTab />}
-      <nav aria-label="Scouting" className="portal-surface fixed inset-x-0 bottom-0 z-30 flex border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Scouting" className="portal-surface fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-3xl gap-1 rounded-t-3xl border border-b-0 border-[color:var(--p-border)] bg-[color:var(--p-surface)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-4px_18px_rgba(0,0,0,0.14)]">
         {tabs.map(([k, label, icon]) => (
           <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => { setTab(k); setFirst(null); window.scrollTo(0, 0); }}
-            className={`relative min-h-[62px] min-w-0 flex-1 text-sm font-semibold ${tab === k ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "text-[color:var(--p-accent)]"}`}>
+            className={`relative min-h-[58px] min-w-0 flex-1 touch-manipulation rounded-2xl text-sm font-semibold transition-colors ${tab === k ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "text-[color:var(--p-accent)]"}`}>
             <span aria-hidden className="block text-xl leading-none">{icon}</span>{label}
             {k === "send" && waiting > 0 && <span className="absolute left-1/2 top-1 ml-3 rounded-full bg-[#b91c1c] px-1.5 text-xs text-white">{waiting}</span>}
           </button>
@@ -78,7 +78,7 @@ function Head() {
   const waiting = kept.filter((k) => k.state === "waiting").length;
   const off = !online || !!problem;
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#3f0f1a] px-4 py-3 text-[#fffdf8] sm:px-6">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--p-border)] bg-[#3f0f1a] px-4 py-3 text-[#fffdf8] sm:px-6">
       <span className="font-display text-xl font-bold">Scouting</span>
       <span className="min-w-0 flex-1 truncate text-sm opacity-85">{bundle?.event.name}</span>
       <Pill tone={off ? "gold" : "green"}>{off ? "Offline" : "Online"}{waiting ? ` · ${waiting} to hand off` : ""}</Pill>
