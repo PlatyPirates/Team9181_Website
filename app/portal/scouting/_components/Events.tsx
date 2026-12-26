@@ -1,45 +1,91 @@
 "use client";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { rpc } from "@/lib/inventory-client";
 import { STATIONS, matchName, parseSchedule, parseTeams, stationName } from "@/lib/scouting";
 import { btnCta, btnGhost, btnSmall, card, inputCls, muted, sectionTitle } from "@/app/portal/inventory/_components/ui";
+import { addFromScouting } from "@/app/portal/events/actions";
 import { Page, useLoad, useSave, useScouting, type EventRow } from "./shell";
 import type { EventData } from "./Overview";
 
-export function EventsPage() {
+export function EventsPage({ first }: { first?: string }) {
   const { boot } = useScouting();
-  const [open, setOpen] = useState<string | "new" | null>(null);
+  const [open, setOpen] = useState<string | "new" | null>(boot.events.some((e) => e.id === first) ? first! : null);
+  // What happened in Team Events after a new event was saved. The form itself starts over by then.
+  const [note, setNote] = useState<string | null>(null);
   const id = open ?? boot.events.find((e) => e.active)?.id ?? (boot.events.length ? null : "new");
   const ev = boot.events.find((e) => e.id === id);
   return (
-    <Page title="Events" need="manage_event" sub="Devices download the current event: its teams, its schedule and its questions." actions={<button className={btnCta} onClick={() => setOpen("new")}>+ New event</button>}>
+    <Page title="Events" need="manage_event" sub="Devices download the current event: its teams, its schedule and its questions." actions={<button className={btnCta} onClick={() => { setNote(null); setOpen("new"); }}>+ New event</button>}>
       {boot.events.length > 0 && (
         <div className="mb-5 flex flex-wrap gap-2">
-          {boot.events.map((e) => <button key={e.id} aria-pressed={e.id === id} onClick={() => setOpen(e.id)} className={`${card} px-4 py-2 text-left ${e.id === id ? "!border-[color:var(--p-accent)] ring-2 ring-[color:var(--p-accent)]" : ""}`}><b>{e.name}</b><span className={`block text-xs ${muted}`}>{e.active ? "Current event · " : ""}{e.teams} teams · {e.matches} matches · {e.entries} entries</span></button>)}
+          {boot.events.map((e) => <button key={e.id} aria-pressed={e.id === id} onClick={() => { setNote(null); setOpen(e.id); }} className={`${card} px-4 py-2 text-left ${e.active ? "" : "opacity-55 transition-opacity hover:opacity-100 focus-visible:opacity-100"} ${e.id === id ? "!border-[color:var(--p-accent)] ring-2 ring-[color:var(--p-accent)]" : ""}`}><b>{e.name}</b><span className={`block text-xs ${muted}`}>{e.active ? "Current event · " : ""}{e.teams} teams · {e.matches} matches · {e.entries} entries</span></button>)}
         </div>
       )}
-      {(ev || id === "new") && <EventForm key={id} ev={ev} onSaved={setOpen} />}
-      {ev && <Lists key={ev.id} ev={ev} />}
+      {note && <p role="status" className="mb-3 font-semibold">{note}</p>}
+      {(ev || id === "new") && <EventForm key={`form-${id}`} ev={ev} onSaved={(to, said) => { setNote(said ?? null); setOpen(to); }} />}
+      {ev && <Lists key={`lists-${ev.id}`} ev={ev} />}
     </Page>
   );
 }
 
-function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null) => void }) {
+interface PortalEvents { picked: string | null; /** Picked, or found by its dates. */ found: string | null; create: boolean; options: { id: string; title: string; starts: string }[] }
+/** Which Team Events page goes with this event. Dates usually settle it. */
+function PageLink({ ev }: { ev: EventRow }) {
+  const { data, reload } = useLoad<PortalEvents>(`${ev.id}${ev.starts}${ev.ends}`, () => rpc<PortalEvents>("sct_portal_events", { p_event: ev.id }));
+  const { save, busy, mark } = useSave();
+  if (!data) return null;
+  const page = data.options.find((o) => o.id === data.found);
+  return (
+    <section className={`${card} mt-4 p-4`}>
+      <h2 className={sectionTitle}>Team Events page</h2>
+      <p className={`mb-2 text-sm ${muted}`}>{page ? <>Our matches also show on <Link href={`/portal/events/${page.id}`} className="font-semibold underline">{page.title}</Link>.{data.picked ? " If it moves or is renamed there, this event follows." : ""}</> : "This event isn't in Team Events yet, so there's no sign-up page for it."}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        {data.options.length > 0 && (
+          <select aria-label="Team Events page" className={`${inputCls} sm:!w-96`} disabled={busy} value={data.picked ?? ""} onChange={(e) => { const v = e.target.value || null; save(async () => { await rpc("sct_event_link", { p_event: ev.id, p_portal: v }); await reload(); }); }}>
+            <option value="">Find it by the dates</option>
+            {data.options.map((o) => <option key={o.id} value={o.id}>{o.title} ({new Date(o.starts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })})</option>)}
+          </select>
+        )}
+        {!page && data.create && <button type="button" className={btnGhost} disabled={busy || !ev.starts} title={ev.starts ? undefined : "Add the first and last day first"} onClick={() => save(async () => { const r = await addFromScouting(ev.id); if (r.error) throw new Error(r.error); await reload(); }, "✓ Added as a Draft, and to the Calendar")}>Add it to Team Events</button>}
+        {mark}
+      </div>
+    </section>
+  );
+}
+
+function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null, note?: string) => void }) {
   const { boot, reload } = useScouting();
   const [f, setF] = useState({ name: ev?.name ?? "", code: ev?.code ?? "", starts: ev?.starts ?? "", ends: ev?.ends ?? "", pack: ev?.pack ?? boot.packs.find((p) => p.version)?.id ?? "" });
   const { save, busy, mark } = useSave();
+  // Only offered to people who may create team events.
+  const [mayAdd, setMayAdd] = useState(false);
+  const [add, setAdd] = useState(true);
+  const fresh = !ev;
+  useEffect(() => { if (fresh) rpc<boolean>("evt_can", { want: "create" }).then((x) => setMayAdd(x === true)).catch(() => {}); }, [fresh]);
   const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <form className={`${card} grid gap-3 p-4 sm:grid-cols-2`} onSubmit={async (e) => {
       e.preventDefault();
       const id = await save(() => rpc<string>("sct_event_save", { p_id: ev?.id ?? null, p_name: f.name, p_code: f.code, p_starts: f.starts || null, p_ends: f.ends || null, p_pack: f.pack || null }));
-      if (id) { await reload(); onSaved(id); }
+      if (!id) return;
+      let note: string | undefined;
+      if (fresh && mayAdd && add && f.starts) {
+        const r = await addFromScouting(id).catch(() => ({ error: "Couldn't reach Team Events." }));
+        note = r.error ? `Saved here, but not added to Team Events: ${r.error}` : `✓ Saved. ${"message" in r ? r.message : ""}`;
+      }
+      await reload();
+      onSaved(id, note);
     }}>
       <label className="sm:col-span-2">Name<input required maxLength={100} className={inputCls} value={f.name} onChange={put("name")} placeholder="Space City @ Friendswood #1" /></label>
       <label>Event code<input maxLength={12} className={inputCls} value={f.code} onChange={put("code")} placeholder="TXSPA" /></label>
       <label>Season pack<select className={inputCls} value={f.pack} onChange={put("pack")}><option value="">None yet</option>{boot.packs.map((p) => <option key={p.id} value={p.id}>{p.name}{p.version ? "" : " (not published)"}</option>)}</select></label>
       <label>First day<input type="date" className={inputCls} value={f.starts} onChange={put("starts")} /></label>
       <label>Last day<input type="date" className={inputCls} value={f.ends} onChange={put("ends")} /></label>
+      {fresh && mayAdd && (
+        <label className="!flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-1" checked={add && !!f.starts} disabled={!f.starts} onChange={(e) => setAdd(e.target.checked)} />
+          <span>Add it to Team Events too <span className={muted}>{f.starts ? "(as a Draft competition, and on the team Calendar right away)" : "(needs the first day)"}</span></span></label>
+      )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className={btnCta} disabled={busy}>Save</button>
         {ev && !ev.active && <button type="button" className={btnGhost} onClick={async () => { await save(() => rpc("sct_event_activate", { p_id: ev.id }), "✓ This is the current event now. Devices pick it up the next time they're online."); await reload(); }}>Make this the current event</button>}
@@ -54,7 +100,7 @@ interface ListProps { ev: EventRow; data: EventData | null; reload: () => Promis
 /** Teams and the schedule share one copy, because saving the schedule can add teams. */
 function Lists({ ev }: { ev: EventRow }) {
   const { data, reload } = useLoad<EventData>(ev.id, () => rpc<EventData>("sct_event", { p_event: ev.id }));
-  return <><Teams ev={ev} data={data} reload={reload} /><Schedule ev={ev} data={data} reload={reload} /></>;
+  return <><PageLink ev={ev} /><Teams ev={ev} data={data} reload={reload} /><Schedule ev={ev} data={data} reload={reload} /></>;
 }
 
 function Teams({ ev, data, reload }: ListProps) {
@@ -62,14 +108,15 @@ function Teams({ ev, data, reload }: ListProps) {
   const [text, setText] = useState<string | null>(null);
   const { save, busy, mark } = useSave();
   const shown = text ?? (data?.teams ?? []).map(([n, nm]) => `${n} ${nm ?? ""}`.trim()).join("\n");
-  const teams = parseTeams(shown);
+  const teams = parseTeams(shown), extra = teams.filter((t) => t[2] || t[3]).length;
   return (
     <section className={`${card} mt-4 p-4`}>
       <h2 className={sectionTitle}>Teams</h2>
-      <p className={`mb-2 text-sm ${muted}`}>One team per line, number first. You can paste the list from the event&apos;s page or a spreadsheet. Pasting the schedule also adds any team that&apos;s missing.</p>
+      <p className={`mb-2 text-sm ${muted}`}>One team per line, number first. You can also paste a file with columns like team_number, team_name, city and robot_image_url: the city and picture go on the team&apos;s page. Pasting the schedule also adds any team that&apos;s missing.</p>
       <textarea aria-label="Teams" rows={8} className={`${inputCls} font-mono text-sm`} value={shown} onChange={(e) => setText(e.target.value)} placeholder={"9181 Platy Pirates\n118 Robonauts"} />
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <button className={btnCta} disabled={busy || text === null} onClick={async () => { const r = await save(async () => { await rpc("sct_teams_save", { p_event: ev.id, p_teams: teams }); return true; }); if (r) { await reload(); setText(null); await boot(); } }}>Save {teams.length} teams</button>{mark}
+        {text !== null && extra > 0 && <span className={`text-sm ${muted}`}>With {teams.filter((t) => t[2]).length} cities and {teams.filter((t) => t[3]).length} robot pictures or links</span>}
       </div>
     </section>
   );
@@ -85,12 +132,12 @@ function Schedule({ ev, data, reload }: ListProps) {
   return (
     <section className={`${card} mt-4 p-4`}>
       <h2 className={sectionTitle}>Match schedule</h2>
-      <p className={`mb-2 text-sm ${muted}`}>Paste the schedule: the match, its time, then Red 1, 2, 3 and Blue 1, 2, 3. You can copy the whole table from the event&apos;s Qualification page on frc-events.firstinspires.org. Scores are ignored. Matches you paste again are updated.</p>
+      <p className={`mb-2 text-sm ${muted}`}>Paste the schedule: the match, its time, then Red 1, 2, 3 and Blue 1, 2, 3. You can copy the whole table from the event&apos;s Qualification page on frc-events.firstinspires.org, or paste a file with columns like match_key and red1. Official scores are kept for the team pages. Matches you paste again are updated.</p>
       <textarea aria-label="Match schedule" rows={8} className={`${inputCls} font-mono text-sm`} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Qualification 1  Sat 3/6 9:00 AM  9181 118 148 624 3847 1477"} />
       {text && (
         <div className="mt-2 text-sm">
           <p className="mb-1 font-semibold">{matches.length} {matches.length === 1 ? "match" : "matches"} found{matches.length ? `, ${matchName(matches[0]![0])} to ${matchName(matches[matches.length - 1]![0])}` : ""}</p>
-          {matches[0] && <p className={`mb-1 ${muted}`}>Check the first one: {matchName(matches[0][0])}{matches[0][2] ? `, ${matches[0][2]}` : ""}. Red {matches[0][1].slice(0, 3).join(", ")}. Blue {matches[0][1].slice(3).join(", ")}.</p>}
+          {matches[0] && <p className={`mb-1 ${muted}`}>Check the first one: {matchName(matches[0][0])}{matches[0][2] ? `, ${matches[0][2]}` : ""}. Red {matches[0][1].slice(0, 3).join(", ")}. Blue {matches[0][1].slice(3).join(", ")}.{matches[0][3] ? ` Score ${matches[0][3].join(" to ")}.` : ""}</p>}
           {bad.length > 0 && <p className="mb-1 text-[color:var(--p-error-text)]">{bad.length} {bad.length === 1 ? "line" : "lines"} left out, because they don&apos;t have a match number and six different teams: {bad.slice(0, 3).map((b) => `“${b.slice(0, 60)}”`).join(", ")}</p>}
         </div>
       )}

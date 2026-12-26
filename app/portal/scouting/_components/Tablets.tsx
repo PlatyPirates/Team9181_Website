@@ -19,6 +19,7 @@ export function TabletsPage() {
       <ol className={`${card} mb-5 list-decimal space-y-1 p-4 pl-9`}>
         <li>On the tablet, open <b>team9181.org/scout</b> (or this site&apos;s address with /scout). On an iPad use Safari.</li>
         <li>Add it to the Home Screen, close the browser, and open it from the new icon.</li>
+        <li>For a <b>pit screen</b> on a TV, tablet or laptop, open <b>/pit</b> instead and type the code there.</li>
         <li>Type the code from below. When Device says <b>Ready for offline</b>, it&apos;s safe to go.</li>
       </ol>
       <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); code(null); }}>

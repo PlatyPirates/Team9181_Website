@@ -80,8 +80,8 @@ export const config = {
     /*
      * Run on everything except static assets and the API routes that never
      * use the visitor's session (cron, public calendar feeds, form intake,
-     * personal .ics links). Keep it light — this hits every other request.
+     * personal .ics links, match-day times). Keep it light — this hits every other request.
      */
-    "/((?!_next/static|_next/image|favicon.ico|api/calendar/cron|api/calendar/public|api/calendar/ics|api/recruiting/intake|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|map|txt|xml|woff2?|ttf|pdf|mp4|webm)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/calendar/cron|api/calendar/public|api/calendar/ics|api/recruiting/intake|api/scouting/live|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|map|txt|xml|woff2?|ttf|pdf|mp4|webm)$).*)",
   ],
 };

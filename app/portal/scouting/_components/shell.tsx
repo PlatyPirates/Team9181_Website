@@ -48,7 +48,7 @@ export function ScoutingProvider({ children }: { children: ReactNode }) {
 
 const BASE = "/portal/scouting";
 const TABS: { key: string; label: string; perm: SctPerm; admin?: boolean }[] = [
-  { key: "", label: "Overview", perm: "open_app" }, { key: "data", label: "Data", perm: "see_data" }, { key: "event", label: "Events", perm: "manage_event", admin: true },
+  { key: "", label: "Overview", perm: "open_app" }, { key: "teams", label: "Teams", perm: "see_data" }, { key: "data", label: "Data", perm: "see_data" }, { key: "event", label: "Events", perm: "manage_event", admin: true },
   { key: "packs", label: "Season packs", perm: "packs", admin: true }, { key: "tablets", label: "Tablets", perm: "tablets", admin: true }, { key: "access", label: "Permissions", perm: "manage_permissions", admin: true },
 ];
 

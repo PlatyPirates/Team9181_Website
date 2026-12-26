@@ -1,5 +1,5 @@
 "use client";
-// Every entry, by team. Averages and graphs come with phase 2; this is where Leads check and tidy what came in.
+// Every entry. This is where Leads check and tidy what came in; Teams.tsx adds it up.
 import { useMemo, useState } from "react";
 import { downloadCsv, rpc } from "@/lib/inventory-client";
 import { viewUrls } from "@/lib/files-client";
@@ -8,9 +8,10 @@ import { STEPS, allQuestions, answerText, entryTitle, matchName, matchSort, poin
 import { btnGhost, btnSmall, card, inputBase, muted } from "@/app/portal/inventory/_components/ui";
 import { Page, useLoad, useSave, useScouting } from "./shell";
 
-interface Row { id: string; kind: Entry["kind"]; match: string | null; team: number | null; station: string | null; name: string; pack: string | null; packv: number | null; data: Record<string, unknown>; at: string; got: string; via: "direct" | "tablet" | "qr"; replaces: string | null; removed: boolean; replaced: boolean; tablet: string | null; carrier: string | null }
-interface Loaded { entries: Row[]; packs: Record<string, Pack>; field: Pack["field"] | null; photos: { id: string; team: number; path: string; url?: string }[] }
-const PLAIN: Pack["field"] = { drawing: "plain", image: null, turn: "rotate" };
+export interface Row { id: string; kind: Entry["kind"]; match: string | null; team: number | null; station: string | null; name: string; pack: string | null; packv: number | null; data: Record<string, unknown>; at: string; got: string; via: "direct" | "tablet" | "qr"; replaces: string | null; removed: boolean; replaced: boolean; tablet: string | null; carrier: string | null }
+export interface Loaded { entries: Row[]; packs: Record<string, Pack>; field: Pack["field"] | null; photos: { id: string; team: number; path: string; url?: string }[] }
+export const packFor = (d: Loaded) => (e: Row): Pack | undefined => (e.pack ? d.packs[`${e.pack}:${e.packv}`] : undefined);
+export const PLAIN: Pack["field"] = { drawing: "plain", image: null, turn: "rotate" };
 
 export function EntriesPage() {
   const { boot, can } = useScouting();
@@ -31,7 +32,7 @@ export function EntriesPage() {
     for (const e of data?.entries ?? []) if (e.kind === "match" && !e.replaced && !e.removed) n.set(`${e.match}:${e.team}`, (n.get(`${e.match}:${e.team}`) ?? 0) + 1);
     return n;
   }, [data]);
-  const packOf = (e: Row) => (e.pack ? data?.packs[`${e.pack}:${e.packv}`] : undefined);
+  const packOf = (e: Row) => data ? packFor(data)(e) : undefined;
   const csv = () => {
     const es = rows.filter((e) => e.kind !== "notes" && packOf(e));
     const qs = new Map<string, Question>();
@@ -42,7 +43,7 @@ export function EntriesPage() {
         ...cols.map((c) => { const v = (e.data as Answers)[c.id]; return v === undefined ? "" : typeof v === "number" ? v : c.type === "spot" ? (v as Pt).join(" ") : answerText(c, v); })])]);
   };
   return (
-    <Page title="Data" need="see_data" sub="Everything scouts have sent. Two scouts on one robot are kept as two entries." actions={<button className={btnGhost} disabled={!rows.length} onClick={csv}>Download spreadsheet</button>}>
+    <Page title="Data" need="see_data" sub="Everything scouts have sent, to check and tidy. For how a team is doing, open Teams." actions={<button className={btnGhost} disabled={!rows.length} onClick={csv}>Download spreadsheet</button>}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {boot.events.length > 1 && <select aria-label="Event" className={inputBase} value={ev?.id} onChange={(e) => setPicked(e.target.value)}>{boot.events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>}
         <input className={inputBase} placeholder="Team, match or scout" aria-label="Find entries" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -92,7 +93,7 @@ function Photos({ list, names }: { list: Loaded["photos"]; names?: boolean }) {
   );
 }
 
-function Detail({ e, pack, field }: { e: Row; pack?: Pack; field: Pack["field"] }) {
+export function Detail({ e, pack, field, stacked }: { e: Row; pack?: Pack; field: Pack["field"]; /** For a narrow column. */ stacked?: boolean }) {
   if (e.kind === "notes") {
     const t = (e.data as { teams?: Record<string, { rank?: number; note?: string }> }).teams ?? {};
     return <dl className="grid gap-2">{Object.entries(t).map(([k, n]) => <div key={k}><dt className="font-bold">{k}{n.rank ? `, driving ${["1st", "2nd", "3rd"][n.rank - 1]}` : ""}</dt><dd className="m-0">{n.note}</dd></div>)}</dl>;
@@ -105,7 +106,7 @@ function Detail({ e, pack, field }: { e: Row; pack?: Pack; field: Pack["field"] 
   const p = path && (a[path.id] as PathValue), s = spot ? (a[spot.id] as Pt) : null;
   const color = e.station?.[0] === "r" ? RED : BLUE;
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className={`grid grid-cols-1 gap-5 ${stacked ? "" : "lg:grid-cols-2"}`}>
       {(p || s) && (
         <div><Field field={field} label="Where it started and drove in auto">{p && <PathLine start={p.p.length ? s : null} p={p.p} s={p.s} />}{s && <Robot at={s} color={color} text={String(e.team)} />}</Field>
           {p && p.s.length > 0 && <ol className="mt-2 list-decimal pl-6">{p.s.map(([, , o], i) => <li key={i}>{path!.options?.find((x) => x.id === o)?.label ?? "Stop"}</li>)}</ol>}

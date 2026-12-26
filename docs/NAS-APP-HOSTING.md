@@ -352,6 +352,7 @@ Copy the values from Vercel → Project → Settings → Environment Variables (
 | `CALENDAR_SYNC_ON_SAVE` | Run | `1` if you want it back | | was off to save Vercel CPU |
 | `GOOGLE_CLIENT_ID` | Run | | | Google calendar sync |
 | `GOOGLE_CLIENT_SECRET` | Run | | | |
+| `NEXUS_API_KEY` | Run | optional | same | live queue times in Scouting |
 | `NODE_ENV`, `NEXT_RUNTIME` | — | set by the image / Next | | don't set |
 | S3 / Garage vars | Run | from the storage plan | | e.g. endpoint, bucket, access key, secret, public URL |
 

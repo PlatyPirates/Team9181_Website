@@ -6,8 +6,8 @@ import { SCOPES, wallParts, type EvtEvent, type EvtType } from "@/lib/events";
 import { saveEvent, type ActionState } from "../actions";
 import { Field, btnCta, errorBox, inputCls, muted, panel } from "./ui";
 
-export function EventForm({ mode, types, subteams, event }: {
-  mode: "create" | "pitch" | "edit"; types: EvtType[]; subteams: readonly string[]; event?: EvtEvent;
+export function EventForm({ mode, types, subteams, event, scouting }: {
+  mode: "create" | "pitch" | "edit"; types: EvtType[]; subteams: readonly string[]; event?: EvtEvent; /** They may set up scouting events. */ scouting?: boolean;
 }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(saveEvent, {});
   const router = useRouter();
@@ -109,6 +109,16 @@ export function EventForm({ mode, types, subteams, event }: {
         <Field label="Travel time credited per person (hours)" hint="Added to everyone's hours when the crew list is marked Done. 0 = none.">
           <input type="number" name="travel_hours" min={0} max={24} step={0.25} defaultValue={event?.travel_hours ?? 0} className={`${inputCls} sm:max-w-[10rem]`} />
         </Field>
+      )}
+
+      {mode === "create" && scouting && t?.hour_type === "competition" && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="scouting" defaultChecked className="mt-1" />
+            <span>Set it up in Scouting too <span className={muted}>(same name and dates; if Scouting already has an event on these dates, they&apos;re linked)</span></span></label>
+          <Field label="FIRST event code (optional)" hint="Such as TXSPA. You can add it later in Scouting.">
+            <input name="scouting_code" maxLength={12} className={inputCls} />
+          </Field>
+        </div>
       )}
 
       {mode === "pitch" && (

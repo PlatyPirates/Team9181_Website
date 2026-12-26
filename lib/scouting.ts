@@ -142,7 +142,18 @@ export const STATIONS = ["r1", "r2", "r3", "b1", "b2", "b3"] as const;
 export type Station = (typeof STATIONS)[number];
 export const stationName = (s: string) => `${s[0] === "r" ? "Red" : "Blue"}${s[1] ? ` ${s[1]}` : ""}`;
 export type Match = [key: string, teams: number[], time: string | null];
-export const matchName = (k: string) => `${{ p: "Practice", q: "Match", e: "Playoff" }[k[0] as "p" | "q" | "e"] ?? ""} ${k.slice(1)}`;
+export type Scores = [red: number, blue: number];
+/** The playoff bracket has 13 matches, so the finals are kept as playoff 14, 15 and 16. */
+const BRACKET = 13;
+export const matchName = (k: string) => (k[0] === "e" && Number(k.slice(1)) > BRACKET ? `Final ${Number(k.slice(1)) - BRACKET}`
+  : `${{ p: "Practice", q: "Match", e: "Playoff" }[k[0] as "p" | "q" | "e"] ?? ""} ${k.slice(1)}`);
+/** "Qualification 14" → q14, "Final 1 Replay" → e14r. Null for anything else. */
+export function matchKey(label: string): string | null {
+  const m = label.match(/^(practice|qualification|playoff|final)\D*(\d{1,3})\b(.*)$/i);
+  if (!m) return null;
+  const kind = m[1]!.toLowerCase(), n = Number(m[2]);
+  return `${kind[0] === "p" ? (kind === "playoff" ? "e" : "p") : kind[0] === "q" ? "q" : "e"}${kind === "final" ? BRACKET + n : n}${/replay/i.test(m[3]!) ? "r" : ""}`;
+}
 export const matchSort = (a: string, b: string) => "pqe".indexOf(a[0]!) - "pqe".indexOf(b[0]!) || Number(a.slice(1)) - Number(b.slice(1));
 
 export interface Bundle {
@@ -173,12 +184,62 @@ export interface Entry {
 export const entryTitle = (e: Pick<Entry, "kind" | "match" | "team" | "station">) =>
   e.kind === "pit" ? `Pit · Team ${e.team}` : `${matchName(e.match ?? "")} · ${stationName(e.station ?? "")}${e.kind === "notes" ? " alliance notes" : ` · Team ${e.team}`}`;
 
-/** Lines copied from the event's schedule page or a spreadsheet: a match, maybe a time, then Red 1 to 3 and Blue 1 to 3. */
-export function parseSchedule(text: string): { matches: Match[]; bad: string[] } {
-  const matches: Match[] = [], bad: string[] = [], seen = new Set<string>();
-  for (const raw of text.split(/\r?\n/)) {
+export const OUR_TEAM = 9181;
+
+/** A pasted time such as "Fri 3/20 - 10:36 AM", on this device's clock. Null when it has no date to go by. */
+export function plannedTime(label: string | null, eventStarts: string | null): number | null {
+  const d = label?.match(/(\d{1,2})\/(\d{1,2})/), t = label?.match(/(\d{1,2}):(\d{2})(?::\d{2})? ?([ap])?/i);
+  if (!d || !t || !eventStarts) return null;
+  const h = t[3] ? (Number(t[1]) % 12) + (t[3].toLowerCase() === "p" ? 12 : 0) : Number(t[1]);
+  return new Date(Number(eventStarts.slice(0, 4)), Number(d[1]) - 1, Number(d[2]), h, Number(t[2])).getTime();
+}
+
+// ---------------------------------------------------------------- pasted lists
+/** Links written as [text](address) become their text, and tabs that were pasted as "&#x9;" become tabs. */
+const plain = (text: string) => text.replace(/&#(?:x0*9|0*9);/gi, "\t").replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1");
+
+/** One line of a CSV file, or of a table copied from a spreadsheet. */
+function cells(line: string): string[] {
+  if (line.includes("\t")) return line.split("\t").map((c) => c.trim());
+  return [...line.matchAll(/(?:^|,)(?:\s*"((?:[^"]|"")*)"\s*(?=,|$)|([^,]*))/g)].map((m) => (m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2] ?? "").trim());
+}
+const heads = (c: string[]) => c.map((h) => h.toLowerCase().replace(/[^a-z0-9]+/g, "_"));
+const record = (cols: string[], c: string[]) => Object.fromEntries(cols.map((h, i) => [h, c[i] ?? ""])) as Record<string, string | undefined>;
+
+const MATCH_COLS = ["match_key", "scheduled_date", "scheduled_time", "comp_level", "match_number", "set_number", "red1", "red2", "red3", "blue1", "blue2", "blue3", "red_score", "blue_score"];
+const TEAM_COLS = ["team_number", "team_name", "city", "state_prov", "country", "robot_image_url"];
+
+/** A row with The Blue Alliance's column names. */
+function matchRecord(r: Record<string, string | undefined>): PastedMatch | null {
+  const id = r.match_key?.match(/_(p|qm|sf|f)(\d+)(?:m(\d+))?$/i);
+  const level = (r.comp_level || id?.[1] || "").toLowerCase(), num = Number(r.match_number || id?.[3] || id?.[2]);
+  // In the playoff bracket each match is its own "set", and the match number only counts replays of a tie.
+  const n = level === "sf" ? Number(r.set_number || id?.[2]) : level === "f" ? BRACKET + num : num;
+  const kind = { p: "p", qm: "q", sf: "e", f: "e" }[level];
+  const teams = ["red1", "red2", "red3", "blue1", "blue2", "blue3"].map((c) => Number(r[c]?.match(/\d+/)?.[0]));
+  if (!kind || !Number.isInteger(n) || n < 1 || n > 999 || teams.some((t) => !t) || new Set(teams).size < 6) return null;
+  const d = r.scheduled_date?.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  const day = d && `${new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3])).toLocaleDateString("en-US", { weekday: "short" })} ${Number(d[2])}/${Number(d[3])}`;
+  // A match that hasn't been played has no score, or -1.
+  const s = [r.red_score, r.blue_score].map((x) => (x && /^\d+$/.test(x) ? Number(x) : -1)) as Scores;
+  return [`${kind}${n}`, teams, [day, r.scheduled_time].filter(Boolean).join(" - ") || null, s[0] < 0 || s[1] < 0 ? null : s];
+}
+
+export type PastedMatch = [...Match, Scores | null];
+/**
+ * Matches copied from the event's schedule page or a spreadsheet (a match, maybe a time, Red 1 to 3, Blue 1 to 3, maybe the scores),
+ * or a file with column names such as match_key, red1 and blue_score.
+ */
+export function parseSchedule(text: string): { matches: PastedMatch[]; bad: string[] } {
+  const matches: PastedMatch[] = [], bad: string[] = [], seen = new Set<string>();
+  let cols: string[] | null = null;
+  const add = (line: string, m: PastedMatch | null) => { if (!m || seen.has(m[0])) bad.push(line); else { seen.add(m[0]); matches.push(m); } };
+  for (const raw of plain(text).split(/\r?\n/)) {
     const line = raw.replace(/\s+/g, " ").trim();
     if (!line) continue;
+    const c = cells(raw.trim()), h = heads(c);
+    if (h.includes("red1") && h.includes("blue3") && (h.includes("match_key") || h.includes("match_number"))) { cols = h; continue; }
+    if (cols || /^\d{4}[a-z0-9]+_[a-z]+\d/i.test(c[0]!)) { add(line, matchRecord(record(cols ?? MATCH_COLS, c))); continue; }
     // The line ends in numbers: six teams, then the two scores if it's been played. A match number with
     // no time after it joins them at the front. FIRST marks surrogates with a star.
     const m = line.match(/^(.*?)((?:[\s,|]+\d{1,5}\*?){6,})[\s,|]*$/);
@@ -186,27 +247,37 @@ export function parseSchedule(text: string): { matches: Match[]; bad: string[] }
     if (!m || nums.length > 9 || (nums.length % 2 && Number(nums[0]) > 999)) { if (/\d/.test(line) && !/red ?1/i.test(line)) bad.push(line); continue; }
     const first = nums.length % 2;
     const head = first ? `${m[1]} ${nums[0]}` : m[1]!;
-    const teams = nums.slice(first, first + 6).map(Number);
+    const teams = nums.slice(first, first + 6).map(Number), scores = nums.slice(first + 6).map(Number);
     const time = head.match(/(?:\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b[ ,]*)?(?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?[ ,-]*)?\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?/i)?.[0] ?? null;
     const rest = time ? head.replace(time, " ") : head;
-    const num = rest.match(/(\d{1,3})(?!.*\d)/)?.[1];
-    if (!num || !Number(num) || teams.some((t) => !t) || new Set(teams).size < 6) { bad.push(line); continue; }
+    const num = Number(rest.match(/(\d{1,3})(?!.*\d)/)?.[1]);
+    if (!num || teams.some((t) => !t) || new Set(teams).size < 6) { bad.push(line); continue; }
     const level = /prac|^\W*p\d/i.test(rest) ? "p" : /playoff|elim|final|semi|^\W*[es]f?\d/i.test(rest) ? "e" : "q";
-    const key = `${level}${Number(num)}`;
-    if (seen.has(key)) { bad.push(line); continue; }
-    seen.add(key);
-    matches.push([key, teams, time?.replace(/\s+/g, " ").trim() ?? null]);
+    add(line, [`${level}${/^\W*finals?\b/i.test(rest) ? BRACKET + num : num}`, teams, time?.replace(/\s+/g, " ").trim() ?? null, scores.length === 2 ? (scores as Scores) : null]);
   }
   return { matches, bad };
 }
 
-/** "9181 Platy Pirates" per line, or just numbers. */
-export function parseTeams(text: string): [number, string][] {
-  const out = new Map<number, string>();
-  for (const line of text.split(/\r?\n/)) {
-    if (/^[\d\s,]+$/.test(line)) { for (const n of line.match(/\d+/g) ?? []) if (Number(n) > 0 && Number(n) < 100000) out.set(Number(n), out.get(Number(n)) ?? ""); continue; }
+export type PastedTeam = [team: number, name: string, place: string | null, photo: string | null, logo: string | null];
+/** "9181 Platy Pirates" per line, just numbers, or a file with column names such as team_number, city and robot_image_url. */
+export function parseTeams(text: string): PastedTeam[] {
+  const out = new Map<number, PastedTeam>();
+  const put = (n: number, name = "", ...more: (string | null)[]) => { if (n > 0 && n < 100000) out.set(n, [n, name.replace(/\s+/g, " ").trim().slice(0, 80) || (out.get(n)?.[1] ?? ""), more[0] ?? null, more[1] ?? null, more[2] ?? null]); };
+  const link = (v: string | undefined) => (v && /^https:\/\/[^\s"<>]+$/.test(v) ? v : null);
+  let cols: string[] | null = null;
+  for (const raw of plain(text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^[\d\s,]+$/.test(line)) { for (const n of line.match(/\d+/g) ?? []) put(Number(n)); continue; }
+    const c = cells(line), h = heads(c);
+    if (h.includes("team_number")) { cols = h; continue; }
+    if ((cols || (c.length === 6 && (!c[5] || link(c[5])))) && /^\d{1,5}$/.test(c[0]!)) {
+      const r = record(cols ?? TEAM_COLS, c);
+      put(Number(r.team_number), r.team_name ?? r.nickname ?? r.name, [r.city, r.state_prov, r.country].filter(Boolean).join(", ") || null, link(r.robot_image_url), link(r.logo_url ?? r.team_logo_url));
+      continue;
+    }
     const m = line.match(/^\W*(\d{1,5})[\s,:|–-]+(.*)$/);
-    if (m && Number(m[1])) out.set(Number(m[1]), m[2]!.trim().replace(/^"|"$/g, "").slice(0, 80));
+    if (m) put(Number(m[1]), m[2]!.trim().replace(/^"|"$/g, ""));
   }
-  return [...out].sort((a, b) => a[0] - b[0]);
+  return [...out.values()].sort((a, b) => a[0] - b[0]);
 }
