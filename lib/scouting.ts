@@ -1,7 +1,7 @@
 // Scouting: shapes and rules shared by the offline app (/scout) and the portal pages.
 // What the database enforces is in supabase/migrations/0075_scouting.sql.
 
-export const SCT_PERMS = ["open_app", "see_data", "manage_event", "packs", "tablets", "manage_permissions"] as const;
+export const SCT_PERMS = ["open_app", "see_data", "manage_event", "shifts", "picklist", "packs", "tablets", "manage_permissions"] as const;
 export type SctPerm = (typeof SCT_PERMS)[number];
 
 // ---------------------------------------------------------------- season packs
@@ -21,6 +21,8 @@ export interface Question {
   steps?: number[];
   /** Points each (counter) or for "yes". Options carry their own. */
   points?: number;
+  /** Counter only: points each one gives the other alliance, for fouls. */
+  costs?: number;
   options?: Option[];
   /** Shown big, for the thing scouts tap most. */
   big?: boolean;
@@ -43,6 +45,8 @@ export interface Pack {
   pit: { id: string; title: string; qs: Question[] }[];
   /** drawing: a built-in sketch. image: the team's own picture (blue on the left), which wins if set. turn: how red's half matches blue's. */
   field: { drawing: "rebuilt" | "plain"; image: string | null; turn: "rotate" | "mirror" };
+  /** Which parts of the official score to compare with, by their names there. Left out: worked out from the usual names. */
+  official?: { auto?: string; teleop?: string; end?: string; bonus?: string[] };
 }
 
 export const allQuestions = (p: Pack): Question[] => [...STEPS.flatMap((s) => p.match[s.key] ?? []), ...p.pit.flatMap((s) => s.qs)];
@@ -163,6 +167,16 @@ export interface Bundle {
   matches: Match[];
   pack: { id: string; version: number; data: Pack } | null;
   scouts: [id: string, name: string][];
+  /** Scouts with shifts, and who has which robot: {"q14": "0:3 1:7"} is robot 0 (Red 1) for crew[3], and so on. */
+  crew?: string[];
+  shifts?: Record<string, string>;
+}
+
+/** The robots each scout is down for: match key → station. */
+export function shiftsOf(b: Pick<Bundle, "crew" | "shifts">, scout: string | null | undefined): Map<string, Station> {
+  const i = scout ? b.crew?.indexOf(scout) ?? -1 : -1, out = new Map<string, Station>();
+  if (i >= 0) for (const [k, list] of Object.entries(b.shifts ?? {})) for (const x of list.split(" ")) { const [st, who] = x.split(":").map(Number); if (who === i && STATIONS[st!]) out.set(k, STATIONS[st!]!); }
+  return out;
 }
 
 export interface Entry {

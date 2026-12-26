@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type TouchEvent } from "react";
+import { pingOfficial } from "@/lib/official-ping";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
 import { ColorPill, MatchDayView, Sides, Steps, useLive } from "@/components/scouting/MatchDay";
 import { DEMO_PIT, DEMO_STEPS, STALE, batteryFacts, callFor, clock, colorOf, dayRows, demoDay, isRed, station, until, type Pit, type Row } from "@/lib/match-day";
@@ -82,6 +83,14 @@ function Real({ token, setToken, onTheme }: { token: string | null; setToken: (t
   }, []);
   const { live, now } = useLive(pit?.day ?? null);
   const event = pit?.day?.id;
+  const [starts, ends] = [pit?.day?.active ? pit.day.starts : null, pit?.day?.ends ?? null];
+  useEffect(() => {
+    // The server knows the event's code; this only says it's time to look.
+    const go = () => pingOfficial({ code: "current", starts, ends });
+    go();
+    const again = setInterval(go, 150_000);
+    return () => clearInterval(again);
+  }, [starts, ends]);
   const saves = useMemo<Saves>(() => ({
     stream: async (url) => { await rpc("sct_pit_stream", { p_token: token, p_event: event, p_url: url }); await load(); },
     use: async (match, u) => { await rpc("sct_pit_use", { p_token: token, p_event: event, p_match: match, p_battery: u?.battery ?? null, p_before: u?.before ?? null, p_after: u?.after ?? null, p_trouble: u?.trouble ?? [], p_note: u?.note ?? null }); await load(); },

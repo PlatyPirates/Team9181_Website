@@ -45,7 +45,7 @@ export default async function ScoutingAccessPage({ searchParams }: { searchParam
         {tab === "roles" ? (
           <>
             <h2 className={sectionTitle}>Role defaults</h2>
-            <p className={`mb-3 mt-1 text-sm ${muted}`}>Scout has to be on for anything else to work. By default students and mentors scout and see the data, parents only scout and carry data, and Team Captains, mentors and Leads run the event.</p>
+            <p className={`mb-3 mt-1 text-sm ${muted}`}>Scout has to be on for anything else to work. By default students and mentors scout and see the data, parents only scout and carry data, and Team Captains, mentors and Leads run the event, plan shifts and use the picklist.</p>
             <RoleGrid perms={defs} defaults={def} />
           </>
         ) : (

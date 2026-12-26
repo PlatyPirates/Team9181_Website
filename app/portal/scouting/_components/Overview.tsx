@@ -6,6 +6,7 @@ import { OUR_TEAM, STATIONS, matchName, stationName, type Match } from "@/lib/sc
 import { btnCta, btnSmall, card, inputBase, lbl, muted } from "./ui";
 import { MatchDay } from "@/components/scouting/MatchDay";
 import { Page, useLoad, useScouting } from "./shell";
+import { Checks } from "./Checks";
 
 export interface EventData { teams: [number, string | null][]; matches: Match[]; coverage: Record<string, string[]>; pits: number[] }
 
@@ -90,6 +91,7 @@ export function ProgressPage() {
             ) : <p className={`${card} p-4 text-sm text-[color:var(--t-muted)]`}>{started.length ? "Every robot was scouted in every match you started." : "No matches have been scouted yet."}</p>}
             <h2 className={`mb-1.5 mt-5 font-body ${lbl}`}>Pits to visit</h2>
             <div className={`${card} p-4`}>{pits.length ? <span className="flex flex-wrap gap-1.5">{pits.map(([n]) => <span key={n}>{team(n)}</span>)}</span> : <span className="text-sm text-[color:var(--t-muted)]">{data.teams.length ? "Every pit has been visited." : "The team list isn't in yet."}</span>}</div>
+            {ev && can("see_data") && can("manage_event") && <Checks event={ev.id} />}
           </div>
           <aside className="grid content-start gap-3.5">
             <section className={`${card} p-[18px]`}><h2 className={`font-body ${lbl}`}>Matches</h2><Numbers list={[[started.length, "started"], [seen, "robots"], [missing, "missing"]]} /></section>

@@ -353,6 +353,8 @@ Copy the values from Vercel → Project → Settings → Environment Variables (
 | `GOOGLE_CLIENT_ID` | Run | | | Google calendar sync |
 | `GOOGLE_CLIENT_SECRET` | Run | | | |
 | `NEXUS_API_KEY` | Run | optional | same | live queue times in Scouting |
+| `TBA_AUTH_KEY` | Run | optional | same | teams, schedule and scores in Competition |
+| `FRC_API_USERNAME`, `FRC_API_TOKEN` | Run | optional | same | backup when The Blue Alliance is down |
 | `NODE_ENV`, `NEXT_RUNTIME` | — | set by the image / Next | | don't set |
 | S3 / Garage vars | Run | from the storage plan | | e.g. endpoint, bucket, access key, secret, public URL |
 

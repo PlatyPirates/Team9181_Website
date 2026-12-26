@@ -7,11 +7,12 @@ import { viewUrls } from "@/lib/files-client";
 import { BLUE, Field, INK, PathLine, RED, Robot } from "@/components/scouting/Field";
 import { OUR_TEAM, matchName, type Match, type Scores } from "@/lib/scouting";
 import { round, teamRecord, teamStats, type TeamStats } from "@/lib/scouting-stats";
+import { spread, type OfficialTeam } from "@/lib/scouting-metrics";
 import { btnGhost, card, inputBase, muted } from "./ui";
 import { Detail, PLAIN, packFor, type Loaded } from "./Data";
 import { Page, useLoad, useScouting, type EventRow } from "./shell";
 
-interface TeamInfo { team: number; name: string | null; place: string | null; photo: string | null; logo: string | null }
+interface TeamInfo { team: number; name: string | null; place: string | null; photo: string | null; logo: string | null; official?: OfficialTeam | null }
 interface TeamList { teams: TeamInfo[]; matches: [...Match, Scores | null][] }
 type Everything = Loaded & TeamList;
 
@@ -109,7 +110,7 @@ function Team({ t, data }: { t: TeamInfo; data: Everything }) {
   const theirs = data.matches.filter(([, l]) => l.includes(team));
   const field = data.field ?? PLAIN;
   const tiles: [string, string, string?][] = [
-    ...(n ? [[round(s.average), "points a match", `from ${round(s.worst)} to ${round(s.best)}`], [`${s.clean} of ${n}`, "matches with no trouble", s.clean < n ? `${Math.round((100 * s.clean) / n)}% reliable` : "Nothing broke"]] as [string, string, string][] : []),
+    ...(n ? [[round(s.average), "points a match", `from ${round(s.worst)} to ${round(s.best)}${n > 1 ? `, usually within ${round(spread(s.matches.map((m) => m.total)))}` : ""}`], [`${s.clean} of ${n}`, "matches with no trouble", s.clean < n ? `${Math.round((100 * s.clean) / n)}% reliable` : "Nothing broke"]] as [string, string, string][] : []),
     ...(r ? [[recordText(r), `wins–losses${r.tied ? "–ties" : ""}`, "official scores"], [round(r.average), "alliance score", "official average"]] as [string, string, string][] : []),
   ];
   const pics = data.photos.filter((p) => p.url);
@@ -153,6 +154,7 @@ function Team({ t, data }: { t: TeamInfo; data: Everything }) {
           )}
         </div>
         <div className="min-w-0 space-y-6">
+          {t.official && <Outside o={t.official} />}
           {n > 0 ? <Numbers s={s} /> : <p className={muted}>No matches scouted yet, so there are no numbers.</p>}
           {theirs.length > 0 && (
             <section aria-label="Matches">
@@ -180,13 +182,24 @@ function Team({ t, data }: { t: TeamInfo; data: Everything }) {
   );
 }
 
+/** Estimates and ranks from other sites, kept apart from what our scouts counted. */
+function Outside({ o }: { o: OfficialTeam }) {
+  const rows: [string, string][] = [...(o.rank ? [["Rank", `${o.rank}${o.record ? ` (${o.record.join("–")})` : ""}`] as [string, string]] : []), ...(o.rp !== undefined ? [["Ranking points a match", round(o.rp)] as [string, string]] : []), ...(o.epa !== undefined ? [["Expected points (EPA)", `${round(o.epa)}${o.epaAuto !== undefined ? `, ${round(o.epaAuto)} of it in auto` : ""}`] as [string, string]] : []), ...(o.opr !== undefined ? [["Share of its alliances' scores (OPR)", round(o.opr)] as [string, string]] : [])];
+  if (!rows.length) return null;
+  return (
+    <section aria-label="From other sites"><h2 className={heading}>From other sites</h2>
+      <dl className={`${card} mb-0 mt-2 p-4 text-sm`}>{rows.map(([l, v]) => <div key={l} className="flex flex-wrap items-baseline gap-x-3 border-b border-[color:var(--p-border)] py-1 last:border-0"><dt className={`min-w-0 flex-1 basis-40 ${muted}`}>{l}</dt><dd className="m-0 font-bold">{v}</dd></div>)}</dl>
+      <p className={`mb-0 mt-1 text-sm ${muted}`}>Estimates from whole-alliance scores, by Statbotics and The Blue Alliance. Go by our scouts&apos; counts once there are a few.</p></section>
+  );
+}
+
 function Numbers({ s }: { s: TeamStats }) {
   const top = Math.max(1, s.best), trouble = s.matches.filter((m) => m.trouble.length);
   return (
     <>
       <section aria-label="Points by match">
         <h2 className={heading}>Points by match</h2>
-        <p className={`mb-2 text-sm ${muted}`}>What scouts counted for this robot alone.{trouble.length ? " ⚠ marks a match with trouble." : ""}</p>
+        <p className={`mb-2 text-sm ${muted}`}>What scouts counted for this robot alone: <Key c={1}>auto</Key>, <Key c={2}>teleop</Key> and <Key c={3}>endgame</Key>.{trouble.length ? " ⚠ marks a match with trouble." : ""}</p>
         <div className="overflow-x-auto">
           <ol className="flex h-44 min-w-full list-none items-end gap-1.5 p-0">
             {s.matches.map((m) => {
@@ -194,7 +207,7 @@ function Numbers({ s }: { s: TeamStats }) {
               return (
                 <li key={m.key} title={say} aria-label={say} className="flex h-full min-w-9 max-w-16 flex-1 flex-col items-center justify-end text-xs">
                   <span className="tabular-nums">{m.trouble.length ? "⚠ " : ""}{Math.round(m.total)}</span>
-                  <span className="w-6 rounded-t bg-[#2a78c2]" style={{ height: `${(m.total / top) * 75}%`, minHeight: 2 }} />
+                  <span className="flex w-6 flex-col-reverse gap-[2px] overflow-hidden rounded-t" style={{ height: `${(m.total / top) * 75}%`, minHeight: 2 }}>{([[m.auto, 1], [m.teleop, 2], [m.end, 3]] as const).filter(([v]) => v > 0).map(([v, c]) => <span key={c} style={{ flexGrow: v, background: `var(--c-${c})` }} />)}</span>
                   <span className={`mt-1 whitespace-nowrap ${muted}`}>{matchName(m.key).replace("Match ", "M").replace("Playoff ", "P").replace("Practice ", "Pr")}</span>
                 </li>
               );
@@ -216,3 +229,5 @@ function Numbers({ s }: { s: TeamStats }) {
     </>
   );
 }
+
+const Key = ({ c, children }: { c: number; children: React.ReactNode }) => <span className="whitespace-nowrap"><span aria-hidden className="mr-1 inline-block size-2.5 rounded-[3px]" style={{ background: `var(--c-${c})` }} />{children}</span>;

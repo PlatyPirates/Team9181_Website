@@ -4,7 +4,7 @@ Dec 25, 2026 · @SirFelix
 
 > Source of truth: the Claude Doc at https://claude.ai/artifact/BS1ZjfgZrK7YrkvfsUfQ3U (exported 2026-12-25). Mockup pictures are in scouting-mockups/, beside this file.
 
-**Phase 1 (Collect) built Dec 25, 2026**, on migration `0075_scouting.sql`. See `SCOUTING-SETUP.md`.
+**Phase 1 (Collect) built Dec 25, 2026. Phases 2 (Combine) and 3 (Pick) built Dec 26, 2026**, on migrations `0075` to `0083`. See `SCOUTING-SETUP.md`. The app is now called Competition. Phase 4 and the 2027 season pack are still to come.
 
 ## Summary
 

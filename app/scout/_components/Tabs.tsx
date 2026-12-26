@@ -1,9 +1,11 @@
 "use client";
 // The four screens around the forms: matches, pits, sending, collecting, and this device.
 import { useCallback, useMemo, useRef, useState } from "react";
-import { STATIONS, entryTitle, matchName, matchSort, stationName, type Bundle, type Entry, type Match } from "@/lib/scouting";
+import { STATIONS, entryTitle, matchName, matchSort, shiftsOf, stationName, type Bundle, type Entry, type Match } from "@/lib/scouting";
 import { Catcher, packEntries, unpackEntries, type Parcel } from "@/lib/scouting-qr";
-import { allEntries, mark, putEntries, type Kept } from "@/lib/scouting-store";
+import { allEntries, mark, putEntries, typeScore, type Kept } from "@/lib/scouting-store";
+import { merge } from "@/lib/scouting-docs";
+import { useDeskMaybe } from "@/components/scouting/strategy";
 import { Codes } from "./Codes";
 import { Scan } from "./Scan";
 import { fixDraft, startDraft } from "./Form";
@@ -29,26 +31,38 @@ function WhoScouts() {
 export function MatchTab() {
   const { bundle, kept, prefs, setPrefs, name, draft, begin } = useScout();
   const [picked, setPicked] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const [other, setOther] = useState({ level: "q", n: "", team: "" });
   const mine = useMemo(() => new Set(kept.filter((k) => !k.carried && k.e.event === bundle?.event.id && k.e.kind === "match").map((k) => k.e.match)), [kept, bundle]);
   if (!bundle) return null;
   const last = [...mine].filter(Boolean).sort((a, b) => matchSort(a!, b!)).at(-1);
-  const next = bundle.matches.find(([k]) => !last || matchSort(k, last) > 0) ?? bundle.matches.at(-1);
+  // Someone with shifts goes straight to their next one, on their robot.
+  const shifts = shiftsOf(bundle, name?.[0]), coming = bundle.matches.filter(([k]) => shifts.has(k) && !mine.has(k) && (!last || matchSort(k, last) > 0));
+  const next = coming[0] ?? bundle.matches.find(([k]) => !last || matchSort(k, last) > 0) ?? bundle.matches.at(-1);
   const match: Match | undefined = bundle.matches.find(([k]) => k === picked) ?? next;
-  const i = STATIONS.indexOf(prefs.station as (typeof STATIONS)[number]);
+  // Tapping another robot wins over the shift, for that match only.
+  const own = match && shifts.get(match[0]), station = (own && over !== match[0] ? own : prefs.station) as (typeof STATIONS)[number] | null;
+  const i = station ? STATIONS.indexOf(station) : -1;
   const team = match && i >= 0 ? match[1][i]! : null;
   const ready = !!name && i >= 0 && !draft;
-  const go = (practice: boolean) => begin(startDraft({ kind: "match", match: match![0], team, station: prefs.station, scout: name!, practice }));
+  const go = (practice: boolean) => begin(startDraft({ kind: "match", match: match![0], team, station, scout: name!, practice }));
   const otherKey = Number(other.n) ? `${other.level}${Number(other.n)}` : null;
   return (
     <main className={page}>
       <WhoScouts />
+      {shifts.size > 0 && (
+        <div className={box}>
+          <div className={lbl}>Your shifts</div>
+          {coming.length ? <ul className="m-0 mt-1 list-none p-0">{coming.slice(0, 4).map(([k, teams, t]) => <li key={k} className="flex flex-wrap items-baseline gap-x-3 py-0.5"><b>{matchName(k)}</b><span>{stationName(shifts.get(k)!)}, team {teams[STATIONS.indexOf(shifts.get(k)!)]}</span><span className={`text-sm ${muted}`}>{t}</span></li>)}</ul> : <p className="mb-0 mt-1">You&apos;re done. Thank you!</p>}
+          {coming.length > 4 && <p className={`mb-0 text-sm ${muted}`}>and {coming.length - 4} more</p>}
+        </div>
+      )}
       <div>
-        <div className={lbl}>Which robot do you watch?</div>
+        <div className={lbl}>{own && station === own ? "Your robot in this match" : "Which robot do you watch?"}</div>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {STATIONS.map((s, k) => (
-            <button key={s} type="button" aria-pressed={prefs.station === s} onClick={() => setPrefs({ station: s })}
-              className={`min-h-[60px] rounded-2xl border-[3px] font-bold ${s[0] === "r" ? "border-[#b91c1c]" : "border-[#1d4ed8]"} ${prefs.station === s ? (s[0] === "r" ? "bg-[#b91c1c] text-white" : "bg-[#1d4ed8] text-white") : "portal-surface bg-[color:var(--p-surface)] text-[color:var(--p-text)]"}`}>
+            <button key={s} type="button" aria-pressed={station === s} onClick={() => { setPrefs({ station: s }); setOver(match?.[0] ?? null); }}
+              className={`min-h-[60px] rounded-2xl border-[3px] font-bold ${s[0] === "r" ? "border-[#b91c1c]" : "border-[#1d4ed8]"} ${station === s ? (s[0] === "r" ? "bg-[#b91c1c] text-white" : "bg-[#1d4ed8] text-white") : "portal-surface bg-[color:var(--p-surface)] text-[color:var(--p-text)]"}`}>
               {stationName(s)}{match && <span className="block text-sm font-semibold opacity-85">{match[1][k]}</span>}
             </button>
           ))}
@@ -66,7 +80,7 @@ export function MatchTab() {
           {mine.has(match[0]) && <p className={`mb-0 mt-2 ${muted}`}>You already scouted this match on this device.</p>}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Btn className="text-base" disabled={!ready} onClick={() => go(true)}>Practice</Btn>
-            <Btn className="text-base" disabled={!name || i < 0 || !!draft} onClick={() => begin(startDraft({ kind: "notes", match: match[0], team: null, station: prefs.station![0]!, scout: name! }))}>{i < 0 ? "Alliance notes" : `Notes on all of ${i < 3 ? "red" : "blue"}`}</Btn>
+            <Btn className="text-base" disabled={!name || i < 0 || !!draft} onClick={() => begin(startDraft({ kind: "notes", match: match[0], team: null, station: station![0]!, scout: name! }))}>{i < 0 ? "Alliance notes" : `Notes on all of ${i < 3 ? "red" : "blue"}`}</Btn>
           </div>
           <p className={`mb-0 mt-2 text-sm ${muted}`}>Practice isn&apos;t saved or sent.</p>
         </div>
@@ -78,7 +92,7 @@ export function MatchTab() {
           <input aria-label="Match number" placeholder="Match" inputMode="numeric" className={field} value={other.n} onChange={(e) => setOther({ ...other, n: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
           <input aria-label="Team number" placeholder="Team" inputMode="numeric" className={field} value={other.team} onChange={(e) => setOther({ ...other, team: e.target.value.replace(/\D/g, "").slice(0, 5) })} />
         </div>
-        <Btn className="mt-3 w-full" disabled={!ready || !otherKey || !Number(other.team)} onClick={() => begin(startDraft({ kind: "match", match: otherKey, team: Number(other.team), station: prefs.station, scout: name! }))}>Scout it</Btn>
+        <Btn className="mt-3 w-full" disabled={!ready || !otherKey || !Number(other.team)} onClick={() => begin(startDraft({ kind: "match", match: otherKey, team: Number(other.team), station, scout: name! }))}>Scout it</Btn>
       </details>
     </main>
   );
@@ -187,7 +201,7 @@ function beep(ok: boolean) {
 }
 
 export function CollectTab({ eventOnly, onDone }: { /** A tablet picking up event data. */ eventOnly?: boolean; onDone?: () => void }) {
-  const { bundle, kept, coverage, reload, sync, online, problem, takeBundle } = useScout();
+  const { bundle, kept, coverage, reload, sync, online, problem, takeBundle } = useScout(), desk = useDeskMaybe();
   const catcher = useRef<Catcher>(null!);
   catcher.current ??= new Catcher();
   const [part, setPart] = useState<[number, number] | null>(null);
@@ -204,6 +218,12 @@ export function CollectTab({ eventOnly, onDone }: { /** A tablet picking up even
       if (r.parcel.t === "b") {
         await takeBundle(r.parcel.b);
         setMsg({ text: `✓ Got ${r.parcel.b.event.name}: ${r.parcel.b.teams.length} teams, ${r.parcel.b.matches.length} matches.` });
+      } else if (r.parcel.t === "p") {
+        const { ev, m, p } = r.parcel;
+        if (!desk || ev !== desk.s.event.id) throw new Error(desk ? "That plan is for a different event." : "This device doesn't have match plans yet. Open Strategy once while it's online, then scan this again.");
+        // Anything already drawn here for the same match stays.
+        desk.put(m, merge(null, p, desk.plan(m)));
+        setLast(null); setMsg({ text: `✓ Got the plan for ${matchName(m)}. It's under Strategy.` });
       } else {
         const es = unpackEntries(r.parcel.x), have = new Set((await allEntries()).map((k) => k.id));
         const fresh = es.filter((e) => !have.has(e.id));
@@ -215,7 +235,7 @@ export function CollectTab({ eventOnly, onDone }: { /** A tablet picking up even
       }
       beep(true); setGood(true); setTimeout(() => setGood(false), 900);
     } catch (e) { catcher.current.forget(); setPart(null); beep(false); setMsg({ text: e instanceof Error ? e.message : "That code didn't work.", bad: true }); }
-  }, [reload, sync, takeBundle]);
+  }, [reload, sync, takeBundle, desk]);
 
   const carried = kept.filter((k) => k.carried && k.state !== "sent").length;
   const at = last?.es.find((e) => e.match)?.match ?? null;
@@ -243,8 +263,27 @@ export function CollectTab({ eventOnly, onDone }: { /** A tablet picking up even
       )}
       {eventOnly ? <><p className={`mb-0 text-center ${muted}`}>Point this at the code on a phone or tablet that already has {bundle ? "the newest schedule" : "the event"}.</p><Btn main onClick={onDone}>Done</Btn></>
         : <p className={`mb-0 text-center ${muted}`}>{carried ? `${carried} on this phone, waiting to upload` : last ? "Everything you've scanned is in the portal." : "Point this at the code on a scout's tablet."}</p>}
+      {!eventOnly && bundle && <TypeScore />}
       {problem && !eventOnly && <Note bad>{problem.text}{problem.signIn && <> <a href="/portal/login?next=/scout" className="font-bold underline">Sign in</a></>}</Note>}
     </main>
+  );
+}
+
+/** For events where nobody publishes the scores: what the big screen said. */
+function TypeScore() {
+  const { bundle, kept, sync } = useScout(), last = kept.filter((k) => k.e.kind === "match" && k.e.match && k.e.event === bundle!.event.id).map((k) => k.e.match!).sort(matchSort).at(-1);
+  const [f, setF] = useState<{ m: string | null; r: string; b: string }>({ m: null, r: "", b: "" }), [said, setSaid] = useState<string | null>(null), m = f.m ?? last ?? bundle!.matches[0]?.[0] ?? "";
+  const num = (k: "r" | "b", l: string) => <input aria-label={`${l} score`} placeholder={l} inputMode="numeric" className={field} value={f[k]} onChange={(e) => { setSaid(null); setF({ ...f, [k]: e.target.value.replace(/\D/g, "").slice(0, 4) }); }} />;
+  if (!bundle!.matches.length) return null;
+  return (
+    <details className={box}>
+      <summary className="cursor-pointer text-lg font-bold">Type in a score</summary>
+      <p className={`mb-3 mt-1 ${muted}`}>Only needed at events that don&apos;t put scores online. An official score takes over if one comes in.</p>
+      <div className="grid gap-3"><select aria-label="Match" className={field} value={m} onChange={(e) => { setSaid(null); setF({ m: e.target.value, r: "", b: "" }); }}>{bundle!.matches.map(([k]) => <option key={k} value={k}>{matchName(k)}</option>)}</select>
+        <div className="grid grid-cols-2 gap-3">{num("r", "Red")}{num("b", "Blue")}</div>
+        <Btn disabled={!f.r || !f.b} onClick={async () => { await typeScore(bundle!.event.id, m, [Number(f.r), Number(f.b)]); setSaid(`✓ ${matchName(m)} saved: red ${f.r}, blue ${f.b}. It's sent when there's a connection.`); setF({ m, r: "", b: "" }); sync(); }}>Save score</Btn>
+        {said && <p role="status" className="mb-0 font-semibold">{said}</p>}</div>
+    </details>
   );
 }
 
@@ -313,4 +352,4 @@ export function DeviceTab() {
   );
 }
 
-const withoutPicture = (b: Bundle): Omit<Bundle, "hash"> => ({ event: b.event, teams: b.teams, matches: b.matches, scouts: b.scouts, pack: b.pack && { ...b.pack, data: { ...b.pack.data, field: { ...b.pack.data.field, image: null } } } });
+const withoutPicture = (b: Bundle): Omit<Bundle, "hash"> => ({ event: b.event, teams: b.teams, matches: b.matches, scouts: b.scouts, crew: b.crew, shifts: b.shifts, pack: b.pack && { ...b.pack, data: { ...b.pack.data, field: { ...b.pack.data.field, image: null } } } });

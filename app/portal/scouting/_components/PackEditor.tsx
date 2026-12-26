@@ -8,6 +8,7 @@ import { Field } from "@/components/scouting/Field";
 import { shrinkPhoto } from "@/lib/receipt-photo";
 import { btnCta, btnGhost, btnSmall, card, inputBase, inputCls, muted } from "./ui";
 import { Page, useLoad, useSave, useScouting } from "./shell";
+import type { Strategy } from "@/lib/scouting-metrics";
 
 interface Loaded { id: string; name: string; season: number; version: number; draft: Pack }
 
@@ -44,7 +45,7 @@ function Editor({ from }: { from: Loaded }) {
     await store(); await rpc("sct_pack_publish", { p_id: from.id }); setDirty(false); await reload();
   }, "✓ Published. Devices get it the next time they're online.");
 
-  const tabs: [string, string][] = [["timing", "Timing"], ...STEPS.map((s) => [s.key, s.label] as [string, string]), ["pit", "Pit"], ["field", "Field"]];
+  const tabs: [string, string][] = [["timing", "Timing"], ...STEPS.map((s) => [s.key, s.label] as [string, string]), ["pit", "Pit"], ["field", "Field"], ["official", "Official score"]];
   const step = STEPS.find((s) => s.key === tab);
   return (
     <Page need="packs" title={name || "Season pack"} sub={row?.version ? `Version ${row.version} is on the devices.${row.changed || dirty ? " It doesn't have your newest changes." : ""}` : "Not published yet, so devices can't use it."}
@@ -63,6 +64,7 @@ function Editor({ from }: { from: Loaded }) {
         {step && <WithPreview pack={p} qs={p.match[step.key]} set={(qs) => put({ match: { ...p.match, [step.key]: qs } })} />}
         {tab === "pit" && <Pit p={p} put={put} />}
         {tab === "field" && <FieldPart p={p} put={put} />}
+        {tab === "official" && <OfficialPart p={p} put={put} />}
       </div>
     </Page>
   );
@@ -132,9 +134,10 @@ function Questions({ qs, set }: { qs: Question[]; set: (q: Question[]) => void }
                   // Answers to the old type can't be read as the new one, so it becomes a new question.
                   const type = e.target.value as QType, id = newId();
                   setOpen(id);
-                  edit(i, { id, type, options: HAS_OPTIONS.includes(type) ? q.options ?? [{ id: newId(), label: "" }] : undefined, steps: type === "counter" ? q.steps ?? [1] : undefined, points: HAS_POINTS.includes(type) ? q.points : undefined });
+                  edit(i, { id, type, options: HAS_OPTIONS.includes(type) ? q.options ?? [{ id: newId(), label: "" }] : undefined, steps: type === "counter" ? q.steps ?? [1] : undefined, points: HAS_POINTS.includes(type) ? q.points : undefined, costs: undefined });
                 }}>{Object.entries(Q_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
                 {HAS_POINTS.includes(q.type) && <NumberBox label={q.type === "yesno" ? "Points for yes" : "Points each"} v={q.points} set={(points) => edit(i, { points })} />}
+                {q.type === "counter" && <NumberBox label="Points it gives the other side (fouls)" v={q.costs} set={(costs) => edit(i, { costs })} />}
               </div>
               {q.type === "counter" && <Steps v={q.steps ?? [1]} set={(steps) => edit(i, { steps })} />}
               {HAS_OPTIONS.includes(q.type) && <Options q={q} set={(options) => edit(i, { options })} />}
@@ -203,6 +206,23 @@ function Pit({ p, put }: { p: Pack; put: (x: Partial<Pack>) => void }) {
         </>
       )}
       <p className={`mt-3 text-sm ${muted}`}>Every pit form also has a robot photo at the top.</p>
+    </div>
+  );
+}
+
+/** Which parts of the official score go with ours. Each game names them differently, so they can be picked here if the usual names don't fit. */
+function OfficialPart({ p, put }: { p: Pack; put: (x: Partial<Pack>) => void }) {
+  const o = p.official ?? {}, edit = (x: Partial<NonNullable<Pack["official"]>>) => { const n = Object.fromEntries(Object.entries({ ...o, ...x }).filter(([, v]) => (Array.isArray(v) ? v.length : v))); put({ official: Object.keys(n).length ? n : undefined }); };
+  const { boot } = useScouting(), ev = boot.events.find((e) => e.pack && e.matches && e.active) ?? boot.events.find((e) => e.matches);
+  const { data } = useLoad<Strategy | null>(ev?.id ?? "", () => (ev ? rpc<Strategy>("sct_strategy", { p_event: ev.id }).catch(() => null) : Promise.resolve(null)));
+  const seen = data?.matches.find((m) => m.parts)?.parts?.red ?? {}, numbers = Object.keys(seen).filter((k) => typeof seen[k] === "number").sort(), yes = Object.keys(seen).filter((k) => typeof seen[k] === "boolean").sort();
+  const pick = (k: "auto" | "teleop" | "end", label: string, usual: string) => <label>{label}<input list="official-parts" className={inputCls} maxLength={60} value={o[k] ?? ""} onChange={(e) => edit({ [k]: e.target.value.trim() })} placeholder={usual} /></label>;
+  return (
+    <div className="grid max-w-2xl gap-3">
+      <p className={`mb-0 ${muted}`}>Our counts are compared with these parts of The Blue Alliance&apos;s score. Leave them empty unless the comparison looks wrong: the usual names are found by themselves.{numbers.length ? "" : " The names to pick from show here once an event has official scores."}</p>
+      <datalist id="official-parts">{numbers.map((k) => <option key={k} value={k} />)}</datalist>
+      <div className="grid gap-3 sm:grid-cols-3">{pick("auto", "Auto points", "totalAutoPoints")}{pick("teleop", "Teleop points", "totalTeleopPoints")}{pick("end", "Endgame points", "endGame…Points")}</div>
+      <label>Bonus ranking points, separated by commas<input className={inputCls} maxLength={300} defaultValue={o.bonus?.join(", ") ?? ""} onBlur={(e) => edit({ bonus: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} placeholder={yes.filter((k) => /achieved|bonus/i.test(k)).join(", ") || "Found by themselves"} /></label>
     </div>
   );
 }

@@ -1,10 +1,9 @@
 # Competition and scouting setup
 
-In the portal the app is called **Competition**. Its tabs are Match day, Scouting, Teams and Admin (events, season packs, tablets, permissions).
+In the portal the app is called **Competition**. Its tabs are Match day, Scouting (progress, shifts, entries), Strategy (dashboard, match plan, picklist), Teams, Pit screen and Admin (events, season packs, tablets, permissions).
 
 Scouting replaces the "Coming soon" placeholder at `/portal/scouting` and adds the offline scouting app at `/scout`.
-Design doc: `design_Docs/Scouting App Design.md`. This is phase 1 (Collect): pit and match forms, offline saving, QR handoff.
-The Blue Alliance, shifts, dashboard and whiteboard are phase 2. The picklist is phase 3.
+Design doc: `design_Docs/Scouting App Design.md`. Phases 1 to 3 (Collect, Combine, Pick) are built. Phase 4, the Android and iPhone apps, comes after the season.
 
 ## 1. Database
 
@@ -28,7 +27,25 @@ Then run `supabase/migrations/0081_scouting_stream.sql` (the live stream on the 
 
 Then run `supabase/migrations/0082_scouting_pit_setup.sql` (the Pit screen page and its PINs), the same way.
 
-There are no new packages or scheduled jobs. One environment variable is optional: `NEXUS_API_KEY`, for live queue times.
+Then run `supabase/migrations/0083_scouting_strategy.sql` (official scores, shifts, dashboard, match plans and the picklist), the same way.
+
+There are no new packages or scheduled jobs. These environment variables are optional: `TBA_AUTH_KEY` (teams, schedule and scores), `FRC_API_USERNAME` and `FRC_API_TOKEN` (the backup for it), and `NEXUS_API_KEY` (live queue times).
+
+### Teams, schedule and scores from The Blue Alliance (recommended)
+
+1. Sign in at https://www.thebluealliance.com/account and make a **Read API Key**.
+2. Add it as `TBA_AUTH_KEY` wherever the site runs. Never put the key in the code.
+   - **Vercel:** Settings → Environment Variables, for Production and Preview, then redeploy.
+   - **NAS (Docker):** a line `TBA_AUTH_KEY=your-key` in `app.env`, then `docker compose up -d`.
+3. In Competition → Admin → Events, give the event its code (such as `TXSPA`), its season and its days, then press **Get it now**.
+
+On event days it checks for new scores every few minutes, as long as someone has a Competition page, the pit screen or the scouting app open online.
+Pasting a schedule still works, and typing scores in under **Collect** covers events that nobody publishes.
+
+Backup, for when The Blue Alliance is down: ask FIRST for a free account at https://frc-events.firstinspires.org/services/API,
+then add the user name and token they email you as `FRC_API_USERNAME` and `FRC_API_TOKEN`.
+
+If "Our counts and the official scores" looks wrong for a new game, open the season pack's **Official score** tab and pick which parts to compare.
 
 ### Live queue times (optional)
 
@@ -68,6 +85,8 @@ or use **Get event by scanning** on the tablet.
 
 - **Scouts**: pick a name and a robot position (Red 1 to Blue 3), then scout each match.
 - **Tablet**: open **Send** and show the code. Keep it still; it may change between two or more pictures.
+- **Shifts**: a Lead makes them under Competition → Scouting → Shifts. Each scout then sees their own matches and robots in the scouting app.
+- **Drive team**: open **Strategy** in the scouting app once with a connection. The match plans and picklist then work with no signal, and changes are sent later. To pass a plan to another device with no signal, use **Hand over by QR code** and scan it under **Collect**.
 - **Collector phone** (signed in, with signal): open **Collect** and point the camera at the tablet. It uploads by itself.
 - **Robot photos**: a team tablet shows a code that opens the photo page on a phone. That phone must be signed in to the portal in its browser.
 - Hotspots stay off. Don't delete the icon or clear browser data while entries are waiting.

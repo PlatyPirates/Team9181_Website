@@ -4,7 +4,8 @@
 // next gets online; the database keeps one copy.
 import { createClient } from "@/utils/supabase/client";
 import { uploadFile } from "./files-client";
-import type { Bundle, Entry } from "./scouting";
+import type { Bundle, Entry, Scores } from "./scouting";
+import type { Strategy } from "./scouting-metrics";
 
 /** waiting: only on this device. handed: a collector scanned it. sent: the portal has it. */
 export type State = "waiting" | "handed" | "sent";
@@ -90,7 +91,7 @@ export async function fetchBundle(who: Identity | null, have: string | null): Pr
   const r = await call<BundleReply>("sct_bundle", { p_have: have });
   return { who: r.me ? { mode: "member", ...r.me } : who, bundle: r.none ? null : r.same ? undefined : clean(r) };
 }
-const clean = (r: BundleReply): Bundle => ({ hash: r.hash!, event: r.event!, teams: r.teams!, matches: r.matches!, pack: r.pack ?? null, scouts: r.scouts! });
+const clean = (r: BundleReply): Bundle => ({ hash: r.hash!, event: r.event!, teams: r.teams!, matches: r.matches!, pack: r.pack ?? null, scouts: r.scouts!, crew: r.crew ?? [], shifts: r.shifts ?? {} });
 
 let sending: Promise<Record<string, string[]>> | null = null;
 /** Sends everything the portal doesn't have yet. Returns which robots it now has, per match. */
@@ -111,6 +112,7 @@ async function doSend(who: Identity) {
     Object.assign(coverage, r.coverage);
   }
   if (who.mode === "member") {
+    await sendScores();
     for (const p of await allPhotos()) {
       const path = `events/${p.event}/${p.team}/${p.id}.jpg`;
       const { error } = await uploadFile("scouting", path, p.blob, { contentType: "image/jpeg" });
@@ -121,4 +123,22 @@ async function doSend(who: Identity) {
     }
   }
   return coverage;
+}
+
+// ---------------------------------------------------------------- strategy: plans, picklist, typed scores
+export const fetchStrategy = (event: string) => call<Strategy>("sct_strategy", { p_event: event });
+/** `match` is null for the picklist. `newer`: someone saved since version `have`, so nothing was written. */
+export const saveDoc = (event: string, match: string | null, data: unknown, have: number) =>
+  call<{ version?: number; newer?: { data: unknown; version: number } }>("sct_doc_save", { p_event: event, p_match: match, p_data: data, p_have: have });
+
+/** Scores someone typed in, waiting to be sent: "event:match" → [red, blue]. */
+export async function typeScore(event: string, match: string, s: Scores) { await set("typed", { ...(await get<Record<string, Scores>>("typed")), [`${event}:${match}`]: s }); }
+export async function sendScores() {
+  for (const [k, s] of Object.entries((await get<Record<string, Scores>>("typed")) ?? {})) {
+    const [event, match] = k.split(":");
+    // A match that has since left the schedule can't take a score, so it's dropped instead of stopping everything else.
+    await call("sct_score_type", { p_event: event, p_match: match, p_red: s[0], p_blue: s[1] }).catch((e: unknown) => { if (!(e instanceof Error) || !/schedule|look right/.test(e.message)) throw e; });
+    const left = (await get<Record<string, Scores>>("typed")) ?? {};
+    if (left[k]?.join() === s.join()) { delete left[k]; await set("typed", left); }
+  }
 }

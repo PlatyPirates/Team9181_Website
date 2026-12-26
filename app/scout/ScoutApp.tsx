@@ -5,6 +5,7 @@ import { entryTitle } from "@/lib/scouting";
 import { Form } from "./_components/Form";
 import { PhotoPage } from "./_components/Photo";
 import { ScoutProvider, useScout } from "./_components/state";
+import { StrategyHost, StrategyTab } from "./_components/Strategy";
 import { CollectTab, DeviceTab, MatchTab, PitTab, SendTab } from "./_components/Tabs";
 import { Btn, field, muted, Note, Pill, useTheme } from "./_components/ui";
 
@@ -15,10 +16,10 @@ export function ScoutApp() {
   // The page is built ahead of time; everything it shows comes from this device.
   const here = useSyncExternalStore(never, () => true, () => false);
   const wait = <p className="p-8 text-center text-lg">Opening Scouting…</p>;
-  return <Shell>{here ? <ScoutProvider loading={wait}><App /></ScoutProvider> : wait}</Shell>;
+  return <Shell>{here ? <ScoutProvider loading={wait}><StrategyHost><App /></StrategyHost></ScoutProvider> : wait}</Shell>;
 }
 
-type Tab = "match" | "pit" | "send" | "collect" | "device";
+type Tab = "match" | "pit" | "send" | "collect" | "strategy" | "device";
 
 function App() {
   const s = useScout();
@@ -42,7 +43,7 @@ function App() {
   if (s.draft && pack && s.open) return <Form d={s.draft!} pack={pack} onDone={finished} />;
 
   const waiting = s.kept.filter((k) => k.state === "waiting").length;
-  const tabs: [Tab, string, string][] = [["match", "Match", "▶"], ["pit", "Pits", "⚒"], ["send", "Send", "⇪"], ...(s.who.mode === "member" ? [["collect", "Collect", "⌗"] as [Tab, string, string]] : []), ["device", "Device", "⚙"]];
+  const tabs: [Tab, string, string][] = [["match", "Match", "▶"], ["pit", "Pits", "⚒"], ["send", "Send", "⇪"], ...(s.who.mode === "member" ? [["collect", "Collect", "⌗"] as [Tab, string, string]] : []), ...(s.who.mode === "member" && s.who.perms.includes("see_data") ? [["strategy", "Strategy", "◴"] as [Tab, string, string]] : []), ["device", "Device", "⚙"]];
   return (
     <div className="pb-24">
       <Head />
@@ -56,14 +57,14 @@ function App() {
       )}
       {!s.bundle || !pack ? tab !== "device" && (
         <div className="mx-auto max-w-3xl p-4 sm:p-6"><Note>{s.busy ? "Getting the event…" : s.bundle ? "This event has no published season pack yet. A Lead picks one in the portal, under Competition → Admin → Events." : s.online ? "No event is set up yet. Someone who runs events adds it in the portal, under Competition → Admin → Events." : "This device needs to go online once to get the event, or scan it from another device under Device."}</Note></div>
-      ) : tab === "match" ? <MatchTab /> : tab === "pit" ? <PitTab />
+      ) : tab === "strategy" ? <StrategyTab /> : tab === "match" ? <MatchTab /> : tab === "pit" ? <PitTab />
         : tab === "send" ? <SendTab first={first} onShown={() => setFirst(null)} /> : null}
       {tab === "collect" && <CollectTab />}
       {tab === "device" && <DeviceTab />}
       <nav aria-label="Scouting" className="portal-surface fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-[1200px] gap-1 rounded-t-3xl border border-b-0 border-[color:var(--p-border)] bg-[color:var(--p-surface)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-4px_18px_rgba(0,0,0,0.14)]">
         {tabs.map(([k, label, icon]) => (
           <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => { setTab(k); setFirst(null); window.scrollTo(0, 0); }}
-            className={`relative min-h-[58px] min-w-0 flex-1 touch-manipulation rounded-2xl text-sm font-semibold transition-colors ${tab === k ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "text-[color:var(--p-accent)]"}`}>
+            className={`relative min-h-[58px] min-w-0 flex-1 touch-manipulation overflow-hidden rounded-2xl text-[11px] min-[360px]:text-xs min-[420px]:text-sm font-semibold transition-colors ${tab === k ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "text-[color:var(--p-accent)]"}`}>
             <span aria-hidden className="block text-xl leading-none">{icon}</span>{label}
             {k === "send" && waiting > 0 && <span className="absolute left-1/2 top-1 ml-3 rounded-full bg-[#b91c1c] px-1.5 text-xs text-white">{waiting}</span>}
           </button>

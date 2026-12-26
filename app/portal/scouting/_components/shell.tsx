@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AdminSlot, Seg, bandCls, barCls, h1Cls, slot, slotLabel, tabCls } from "@/components/portal/look";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
+import { pingOfficial } from "@/lib/official-ping";
 import type { SctPerm } from "@/lib/scouting";
 import { errorBox, muted } from "./ui";
 
@@ -34,6 +35,13 @@ export function ScoutingProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", fire);
     return () => { if (t) clearTimeout(t); clearInterval(poll); document.removeEventListener("visibilitychange", fire); client.removeChannel(ch); };
   }, []);
+  const now = boot?.events.find((e) => e.active), [code, starts, ends] = [now?.code, now?.starts, now?.ends];
+  useEffect(() => {
+    const go = () => pingOfficial({ code, starts, ends });
+    go();
+    const t = setInterval(go, 150_000);
+    return () => clearInterval(t);
+  }, [code, starts, ends]);
   const value = useMemo<Shared | null>(() => (boot ? { boot, can: (p) => boot.perms.includes(p), reload, version } : null), [boot, reload, version]);
   if (!value) {
     return (
@@ -51,8 +59,8 @@ const ADMIN: { href: string; label: string; perm: SctPerm }[] = [
   { href: `${BASE}/event`, label: "Events", perm: "manage_event" }, { href: `${BASE}/packs`, label: "Season packs", perm: "packs" },
   { href: `${BASE}/tablets`, label: "Tablets", perm: "tablets" }, { href: `${BASE}/access`, label: "Permissions", perm: "manage_permissions" },
 ];
-type Tab = "match" | "scouting" | "teams" | "pit" | "admin";
-const TAB: Record<string, Tab> = { "": "match", progress: "scouting", data: "scouting", teams: "teams", pit: "pit", event: "admin", packs: "admin", tablets: "admin", access: "admin" };
+type Tab = "match" | "scouting" | "strategy" | "teams" | "pit" | "admin";
+const TAB: Record<string, Tab> = { "": "match", progress: "scouting", shifts: "scouting", data: "scouting", dashboard: "strategy", plan: "strategy", picklist: "strategy", teams: "teams", pit: "pit", event: "admin", packs: "admin", tablets: "admin", access: "admin" };
 
 function useNav() {
   const { can } = useScouting();
@@ -69,7 +77,7 @@ function DesktopNav() {
   useEffect(() => () => setPicked(null), []);  // Next keeps a page you leave, so it's put back as it was
   const tabs: { key: Tab; href: string; label: string }[] = [
     { key: "match", href: BASE, label: "Match day" }, { key: "scouting", href: `${BASE}/progress`, label: "Scouting" },
-    ...(teams ? [{ key: "teams" as Tab, href: `${BASE}/teams`, label: "Teams" }] : []), { key: "pit", href: `${BASE}/pit`, label: "Pit screen" },
+    ...(teams ? [{ key: "strategy" as Tab, href: `${BASE}/dashboard`, label: "Strategy" }, { key: "teams" as Tab, href: `${BASE}/teams`, label: "Teams" }] : []), { key: "pit", href: `${BASE}/pit`, label: "Pit screen" },
   ];
   return (
     <nav className={`${bandCls} flex-wrap`} aria-label="Competition">
@@ -97,7 +105,8 @@ function BottomNav() {
       {item(`${BASE}/progress`, "▦", "Scouting", "scouting")}
       {/* A full load, because the scouting app is its own offline page. */}
       <a href="/scout" className={slot}><span aria-hidden className="text-lg leading-none">＋</span><span className={slotLabel(false)}>Scout</span></a>
-      {teams && item(`${BASE}/teams`, "☰", "Teams", "teams")}
+      {/* Teams is in the row of buttons on these pages, so the bar isn't too crowded. */}
+      {teams && item(`${BASE}/dashboard`, "◴", "Strategy", active === "teams" ? "teams" : "strategy")}
       {item(`${BASE}/pit`, "▣", "Pit", "pit")}
       {admin.length > 0 && <AdminSlot items={admin} on={active === "admin"} />}
     </nav>
@@ -108,14 +117,17 @@ function BottomNav() {
 export function Page({ title, sub, actions, need, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; need?: SctPerm; children: ReactNode }) {
   const { can } = useScouting();
   const { at, active } = useNav();
-  const row = active === "scouting" && can("see_data") ? [{ href: `${BASE}/progress`, label: "Progress" }, { href: `${BASE}/data`, label: "Entries" }] : [];
+  const to = (page: string, label: string) => ({ key: `${BASE}/${page}`, href: `${BASE}/${page}`, label });
+  const row = active === "scouting" ? [to("progress", "Progress"), to("shifts", "Shifts"), ...(can("see_data") ? [to("data", "Entries")] : [])] : active === "strategy" || active === "teams" ? [to("dashboard", "Dashboard"), to("plan", "Match plan"), ...(can("picklist") ? [to("picklist", "Picklist")] : [])] : [];
+  const phone = active === "strategy" || active === "teams" ? [...row, to("teams", "Teams")] : row, wide = active === "teams" ? [] : row;
   return (
     <>
       <DesktopNav />
       <main className="min-w-0 px-4 py-5 pb-32 text-[color:var(--p-text)] md:px-7 md:py-[22px]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="min-w-0"><h1 className={h1Cls}>{title}</h1>{sub && <div className="max-w-3xl text-[13.5px] text-[color:var(--t-muted)]">{sub}</div>}</div>
-          {(row.length > 1 || actions) && <div className="flex max-w-full flex-wrap items-center gap-2">{row.length > 1 && <Seg label="Scouting" active={`${BASE}/${at}`} items={row.map((r) => ({ key: r.href, ...r }))} />}{actions}</div>}
+          {(row.length > 0 || actions) && <div className="flex max-w-full flex-wrap items-center gap-2">
+            {wide.length > 0 && <div className="hidden max-w-full md:block"><Seg label="Pages" active={`${BASE}/${at}`} items={wide} /></div>}{phone.length > 0 && <div className="max-w-full md:hidden"><Seg label="Pages" active={`${BASE}/${at}`} items={phone} /></div>}{actions}</div>}
         </div>
         {need && !can(need) ? <p className={muted}>You don&apos;t have permission to open this page.</p> : children}
       </main>

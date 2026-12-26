@@ -34,8 +34,8 @@ export const PACK_2026: Pack = {
       { id: "fuel", type: "counter", label: "Fuel scored", help: "Only count while their hub is active", steps: [1, 5, 10], points: 1, big: true },
       { id: "miss", type: "counter", label: "Missed", steps: [1, 5] },
       activity,
-      { id: "minor", type: "counter", label: "Minor fouls", steps: [1] },
-      { id: "major", type: "counter", label: "Major fouls", steps: [1] },
+      { id: "minor", type: "counter", label: "Minor fouls", steps: [1], costs: 5 },
+      { id: "major", type: "counter", label: "Major fouls", steps: [1], costs: 15 },
       { id: "broke", type: "yesno", label: "Broke down or tipped", alert: true },
     ],
     end: [

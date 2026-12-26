@@ -2,8 +2,9 @@
 // mode), and cut into numbered pieces. Each piece reads: SCT1/<check>/<piece>/<pieces>/<data>
 import qrcode from "qrcode-generator";
 import type { Bundle, Entry } from "./scouting";
+import type { PlanData } from "./scouting-metrics";
 
-export type Parcel = { t: "e"; x: EntryRow[] } | { t: "b"; b: Omit<Bundle, "hash"> };
+export type Parcel = { t: "e"; x: EntryRow[] } | { t: "b"; b: Omit<Bundle, "hash"> } | { t: "p"; ev: string; m: string; p: PlanData };
 type EntryRow = [string, string, Entry["kind"], string | null, number | null, string | null, string | null, string, string | null, number | null, Record<string, unknown>, string | null, number];
 
 export const packEntries = (es: Entry[]): Parcel => ({ t: "e", x: es.map((e) => [e.id, e.event, e.kind, e.match, e.team, e.station, e.scout, e.name, e.pack, e.packv, e.data, e.replaces, e.at]) });

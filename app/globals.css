@@ -624,6 +624,14 @@
   --t-note: #f8f1e2;
   --t-late: #b91c1c;
   --t-soon: #b45309;
+  /* Graphs in Competition: up to four series, in this order, then the plain bar. Checked for color blindness on both backgrounds. */
+  --c-1: #1f6fb5;
+  --c-2: #b87c0c;
+  --c-3: #008a6b;
+  --c-4: #a04fb0;
+  --c-bar: #6b1e2a;
+  --c-track: #efe3c8;
+  --c-dim: #8c8478;
 }
 .portal-root[data-portal-theme="heritage"] {
   --t-band: rgba(201,162,75,0.16);
@@ -656,6 +664,13 @@
   --t-note: rgba(255,255,255,0.05);
   --t-late: #fca5a5;
   --t-soon: #fcd34d;
+  --c-1: #3987e5;
+  --c-2: #c98500;
+  --c-3: #199e70;
+  --c-4: #b565c4;
+  --c-bar: #c9a24b;
+  --c-track: rgba(255,255,255,0.1);
+  --c-dim: #9a9184;
 }
 /* A group's name in its color. */
 .tsk-ink { color: var(--c); }

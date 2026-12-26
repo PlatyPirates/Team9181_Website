@@ -100,7 +100,30 @@ interface ListProps { ev: EventRow; data: EventData | null; reload: () => Promis
 /** Teams and the schedule share one copy, because saving the schedule can add teams. */
 function Lists({ ev }: { ev: EventRow }) {
   const { data, reload } = useLoad<EventData>(ev.id, () => rpc<EventData>("sct_event", { p_event: ev.id }));
-  return <><PageLink ev={ev} /><Teams ev={ev} data={data} reload={reload} /><Schedule ev={ev} data={data} reload={reload} /></>;
+  return <><Official ev={ev} reload={reload} /><PageLink ev={ev} /><Teams ev={ev} data={data} reload={reload} /><Schedule ev={ev} data={data} reload={reload} /></>;
+}
+
+/** Everything the other sites know about the event, by its code. */
+function Official({ ev, reload }: { ev: EventRow; reload: () => Promise<void> }) {
+  const { reload: boot } = useScouting(), { save, busy, mark } = useSave();
+  const [said, setSaid] = useState<string | null>(null);
+  const go = async () => {
+    setSaid(null);
+    const r = await save(async () => {
+      const res = await fetch("/api/scouting/official", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: ev.id }) });
+      const x = (await res.json().catch(() => ({ error: "Couldn't reach the server. Try again." }))) as { error: string | null; source?: string | null; teams?: number; matches?: number };
+      if (x.error) throw new Error(x.error);
+      return x;
+    }, "✓ Done");
+    if (r) { setSaid(`${r.teams} ${r.teams === 1 ? "team" : "teams"} and ${r.matches} ${r.matches === 1 ? "match" : "matches"} from ${r.source}.${r.matches ? "" : " The schedule usually comes out the evening before matches start."}`); await Promise.all([reload(), boot()]); }
+  };
+  return (
+    <section className={`${card} mt-4 p-4`}>
+      <h2 className={sectionTitle}>Fill in from The Blue Alliance</h2>
+      <p className={`mb-2 text-sm ${muted}`}>{ev.code ? `Gets the teams, schedule, scores and rankings for ${ev.code}${ev.starts ? ` ${ev.starts.slice(0, 4)}` : ""}. During the current event it also checks by itself every few minutes. Nothing you pasted in is deleted.` : "Save an event code above first. Pasting the lists below always works too."}</p>
+      <div className="flex flex-wrap items-center gap-3"><button type="button" className={btnGhost} disabled={busy || !ev.code} onClick={go}>{busy ? "Getting it…" : "Get it now"}</button>{mark}{said && <span role="status" className="text-sm">{said}</span>}</div>
+    </section>
+  );
 }
 
 function Teams({ ev, data, reload }: ListProps) {

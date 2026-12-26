@@ -5,6 +5,7 @@ import type { Answers, Bundle, Entry, Pt } from "@/lib/scouting";
 import { otherSide } from "@/lib/scouting";
 import * as store from "@/lib/scouting-store";
 import type { Identity, Kept } from "@/lib/scouting-store";
+import { pingOfficial } from "@/lib/official-ping";
 import { warm, type Offline } from "./offline";
 
 export interface Draft {
@@ -102,6 +103,7 @@ export function ScoutProvider({ children, loading }: { children: ReactNode; load
       if (me) { live.current.who = me; setWho(me); await store.set("who", me); }
       if (r.bundle !== undefined) { live.current.bundle = r.bundle; setBundle(r.bundle); await store.set("bundle", r.bundle); }
       if (me) { const got = await store.send(me); setCoverage((c) => ({ ...c, ...got })); }
+      pingOfficial(live.current.bundle?.event);
     } catch (e) {
       const p = why(e);
       setProblem(p);
@@ -150,7 +152,7 @@ export function ScoutProvider({ children, loading }: { children: ReactNode; load
     who, bundle, kept, photos, prefs, setPrefs, draft, setDraft, open, setOpen, begin: (d) => { setDraft(d); setOpen(true); window.scrollTo(0, 0); }, online, problem, coverage, offline, busy, sync, reload,
     name: who?.mode === "member" ? [who.id, who.name] : prefs.scout,
     pair: async (code) => { const w = await store.pairTablet(code); live.current.who = w; setWho(w); await store.set("who", w); await sync(); },
-    forget: async () => { await store.drop("who"); live.current.who = null; setWho(null); setProblem(null); },
+    forget: async () => { await Promise.all([store.drop("who"), store.drop("strategy")]); live.current.who = null; setWho(null); setProblem(null); },
     takeBundle: async (b) => {
       const cur = live.current.bundle;
       // The code leaves out the field picture; keep ours if it's the same season pack.
