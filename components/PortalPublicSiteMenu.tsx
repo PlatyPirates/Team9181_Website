@@ -2,7 +2,7 @@
 
 import { useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { NAV_LINKS } from "@/lib/site-nav";
+import { navLinks } from "@/lib/site-nav";
 
 // Portal header's "Public site" link. Clicking it goes to the public home page;
 // hovering (or keyboard focus) opens a list of the public pages to jump straight to.
@@ -11,12 +11,12 @@ import { NAV_LINKS } from "@/lib/site-nav";
 
 // Flatten the public nav: each top-level page, then its sub-pages indented under it
 // (skipping a child that just repeats its parent's link, e.g. "Our Sponsors").
-const ITEMS = NAV_LINKS.flatMap((link) => [
+const items = (seasons: boolean) => navLinks(seasons).flatMap((link) => [
   { href: link.href, label: link.label, sub: false },
   ...(link.children ?? []).filter((c) => c.href !== link.href).map((c) => ({ ...c, sub: true })),
 ]);
 
-export default function PortalPublicSiteMenu() {
+export default function PortalPublicSiteMenu({ seasons = false }: { /** At least one season page is published. */ seasons?: boolean }) {
   const [open, setOpen] = useState(false);
 
   const close = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -49,7 +49,7 @@ export default function PortalPublicSiteMenu() {
       {/* pt-2 bridges the gap so the menu stays open while the pointer moves down to it */}
       <div className="invisible absolute top-full left-0 z-50 pt-2 opacity-0 -translate-y-2 transition-[opacity,translate,visibility] duration-300 ease-out group-data-[open=true]:visible group-focus-within:visible group-data-[open=true]:opacity-100 group-focus-within:opacity-100 group-data-[open=true]:translate-y-0 group-focus-within:translate-y-0 motion-reduce:transition-none">
         <ul className="min-w-[200px] overflow-hidden rounded-md border border-[color:var(--p-border-strong)] border-t-[3px] border-t-[color:var(--p-accent)] bg-[color:var(--p-surface-strong)] py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.25)] backdrop-blur">
-          {ITEMS.map((item) => (
+          {items(seasons).map((item) => (
             <li key={item.href}>
               <Link
                 href={item.href}

@@ -6,7 +6,7 @@ export const DOC_PERMS = ["open_app", "write", "check", "organize_subteam", "pla
 export type DocPerm = (typeof DOC_PERMS)[number];
 
 export type DocKind = "drive" | "page" | "link" | "media" | "training";
-export const TYPES = { howto: "How-to", reference: "Reference", notebook: "Notebook entry", decision: "Decision", notes: "Meeting notes", form: "Form" } as const;
+export const TYPES = { howto: "How-to", reference: "Reference", notebook: "Notebook entry", decision: "Decision", notes: "Meeting notes", form: "Form", log: "Captain's Log" } as const;
 export const SECTIONS = { robot: "Robot", competition: "Competition", outreach: "Outreach", offseason: "Offseason", code: "Code", cad: "CAD", notebook: "Docs and notebook", other: "Other" } as const;
 export const AUDIENCES = { everyone: "Everyone", staff: "Mentors and Leads", leads: "Leads only", people: "Only people I pick" } as const;
 export type Audience = keyof typeof AUDIENCES;

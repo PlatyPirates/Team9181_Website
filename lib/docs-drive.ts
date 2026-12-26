@@ -4,6 +4,7 @@ import { GoogleError } from "@/lib/calendar/google";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { DOC_BUCKET, SECTIONS, TYPES, docHref, label, seasonLabel, type Rich } from "@/lib/docs";
 import { saveWriteUps, tidyAppFiles } from "@/lib/app-files";
+import { syncSiteCopies } from "@/lib/site-copies";
 import { copyIn, fileName, moveTo, trash, upload } from "@/lib/drive-io";
 import { frontMatter, picturesIn, toMarkdown } from "@/lib/docs-markdown";
 import { fileText, sheetText, tidyText } from "@/lib/docs-text";
@@ -44,7 +45,7 @@ async function notOurs(admin: Admin, files: GFile[]): Promise<GFile[]> {
   for (let i = 0; i < files.length; i += 100) {
     const ids = files.slice(i, i + 100).map((f) => f.id);
     const found = await Promise.all([admin.from("doc_copies").select("id:file_id").in("file_id", ids), admin.from("doc_files").select("id:drive_id").in("drive_id", ids),
-      admin.from("app_files").select("id:drive_id").in("drive_id", ids), admin.from("funding_copies").select("id:file_id").in("file_id", ids)]);
+      admin.from("app_files").select("id:drive_id").in("drive_id", ids), admin.from("funding_copies").select("id:file_id").in("file_id", ids), admin.from("site_copies").select("id:drive_id").in("drive_id", ids)]);
     for (const r of found) { if (r.error) throw new Error(r.error.message); for (const x of r.data) ours.add(x.id as string); }
   }
   return files.filter((f) => !ours.has(f.id));
@@ -323,7 +324,7 @@ async function saveCopy(admin: Admin, token: string, it: CopyItem, roots: { ever
   }
   const topics = (await topicNames(admin, [it.id])).get(it.id) ?? [];
   const loc = it.deleted_at ? await findOrMakeFolder(token, "Deleted", root)
-    : await pickedPlace(token, it, root) ?? await findOrMakeFolder(token, it.season ? String(it.season) : "Every season", await findOrMakeFolder(token, it.type === "notebook" ? "Engineering notebook" : fileName(topics[0]?.top ?? "No topic"), root));
+    : await pickedPlace(token, it, root) ?? await findOrMakeFolder(token, it.season ? String(it.season) : "Every season", await findOrMakeFolder(token, it.type === "notebook" ? "Engineering notebook" : it.type === "log" ? "Captain's Log" : fileName(topics[0]?.top ?? "No topic"), root));
   // A page that became private (or public) starts over in the other place, so nothing stays behind in the old one.
   const same = had && had.root === root && (await folderAlive(token, had.file_id as string));
   // The page's own folder. It moves as a whole when it can, so anything else people put in it comes along.
@@ -433,7 +434,7 @@ export async function syncDocs(ms: number): Promise<SyncResult> {
   if (!s) return { skipped: "not set up" };
   if (!(await driveRow())?.refresh_token_enc) return { skipped: "Google Drive isn't connected" };
   const { count } = await admin.from("doc_folders").select("id", { count: "exact", head: true });
-  if (!count && !s.copies_on) return { skipped: "no folders yet" };
+  if (!count && !s.copies_on && !((await admin.from("site_copies").select("key", { count: "exact", head: true })).count)) return { skipped: "no folders yet" };
   if (!(await ask<boolean>(admin, "doc_lock", { p_seconds: Math.ceil(ms / 1000) + 30 }))) return { skipped: "already running" };
   const out: SyncResult = {}, until = Date.now() + ms;
   try {
@@ -446,10 +447,11 @@ export async function syncDocs(ms: number): Promise<SyncResult> {
     const c = await saveCopies(admin, token, s as Settings, Math.min(until, Date.now() + ms / 3));
     out.copies = c.saved;
     const w = await saveWriteUps(admin, token, Math.min(until, Date.now() + ms / 4));
+    const web = await syncSiteCopies(admin, token, Math.min(until, Date.now() + ms / 4), true);
     out.texts = await readTexts(admin, token, Math.min(until, Date.now() + ms / 2));
     await takeBack(admin, token);
     if (Date.now() < until) await saveIndex(admin, token, s as Settings);
-    out.error = moved ?? apps.error ?? c.error ?? w.error;
+    out.error = moved ?? apps.error ?? c.error ?? w.error ?? web.error;
   } catch (e) {
     out.error = msg(e);
   }

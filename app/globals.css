@@ -745,6 +745,11 @@
   [data-lay] > [data-cell] { flex: none; }
 }
 @media print { [data-lay="row"] { break-inside: avoid; } }
+/* The same words on the public season pages, in the public site's colors (which follow its dark theme). */
+.site-prose { --p-text: var(--color-charcoal); --t-title: var(--color-maroon-deep); --p-accent: var(--color-burgundy); --p-border-strong: color-mix(in srgb, var(--color-maroon-deep) 30%, transparent); --p-text-muted: color-mix(in srgb, var(--color-charcoal) 75%, transparent);
+  --t-muted: color-mix(in srgb, var(--color-charcoal) 72%, transparent); --p-hint-bg: color-mix(in srgb, var(--color-gold) 20%, transparent); --p-cta-bg: #6b1e2a; --p-cta-text: #fffdf8; font-size: 1.03rem; }
+.site-prose h2 { font-size: 1.65rem; }
+.site-prose figure > :is(button, iframe) { max-width: 48rem; }
 .doc-prose figcaption { font-size: 0.8rem; color: var(--t-muted); margin-top: 0.4rem; }
 .doc-call { border-left: 5px solid; border-radius: 8px; padding: 0.7rem 1rem; margin: 0.9em 0; }
 .doc-call > p:last-child { margin-bottom: 0; }

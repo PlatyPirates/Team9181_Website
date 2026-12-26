@@ -1,3 +1,4 @@
+import { liveSeasons } from "@/lib/site-seasons-server";
 import type { ReactNode } from "react";
 import PortalHeader from "@/components/PortalHeader";
 import PortalBackButton from "@/components/PortalBackButton";
@@ -52,7 +53,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     <div data-portal-theme={theme} data-portal-season={seasonOn ? available.key : undefined} className={`${SHELL}${festive ? " isolate" : ""}`}>
       {seasonOn && <style dangerouslySetInnerHTML={{ __html: seasonCss(available) }} />}
       <FestiveProvider on={festive} initialSnow={snow}>
-        <PortalHeader member={member} theme={theme} season={season} festive={festive} />
+        <PortalHeader member={member} theme={theme} season={season} festive={festive} publicSeasons={(await liveSeasons()).length > 0} />
         {festive && <FestiveThemeOverlay theme={theme} />}
         {member.status === "active" && (
           <PresenceTracker id={member.id} name={member.full_name || member.username} role={member.role} />

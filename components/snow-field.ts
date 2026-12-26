@@ -8,6 +8,10 @@
 // that is swept off a ledge turns into a snowball of matching size, and a
 // snowball that bursts or melts goes back onto the ledge under it.
 //
+// Two or three snowballs dropped on top of each other become a snowman, whose
+// face turns toward the pointer. A hard throw knocks its head off, and a
+// big snowball thrown hard smashes all of it.
+//
 // The drifts keep growing for as long as the page is open, into tall mounds, and
 // carry on where they were when you come back from an app. They stop just short
 // of covering the text of the tile above.
@@ -16,7 +20,10 @@
 // slow piling up. It runs at full speed only while something is in motion.
 
 type Ledge = { el: Element; x: number; y: number; w: number; h: Float32Array; full: Float32Array; peak: number };
-type Ball = { x: number; y: number; vx: number; vy: number; r: number; area: number; angle: number; still: number; rest: number; seed: number };
+type Ball = { x: number; y: number; vx: number; vy: number; r: number; area: number; angle: number; still: number; rest: number; seed: number; on: Ledge | null; man: Snowman | null };
+/** The balls stacked on a snowball, bottom to top (the last is the head), where it looks (-1 to 1) and its little bounce when made. */
+type Snowman = { upper: Part[]; lookX: number; lookY: number; pop: number };
+type Part = { r: number; area: number; seed: number };
 type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number };
 
 const COL = 3; // px per snow column
@@ -31,6 +38,8 @@ const MAX_BALLS = 40;
 const BURST_SPEED = 900; // one row's drop survives, two rows or a hard throw bursts
 const MELT_AFTER = 45; // seconds a snowball lies still before it melts back into the snow
 const LAYER = 14; // px that pile up in one "build time" (90s at the default snow amount)
+const KNOCK_SPEED = 450; // a throw this hard takes a snowman's head off
+const SMASH = 300; // speed times the ball's share of the snowman's size: this much smashes it
 const START = 6; // px of snow already on the tiles when the page first opens
 const TALLEST = 52; // the top row, which has room above it
 const PACK = 0.72; // snow gets denser when packed into a ball
@@ -57,6 +66,16 @@ function drift(w: number, n: number, seed: number, peak: number) {
   return out;
 }
 
+/** The circles a snowball or snowman is made of, bottom to top. */
+function circles(b: Ball) {
+  const out = [{ x: b.x, y: b.y, r: b.r, seed: b.seed }];
+  for (const p of b.man?.upper ?? []) {
+    const below = out[out.length - 1];
+    out.push({ x: b.x, y: below.y - below.r * 0.8 - p.r * 0.72, r: p.r, seed: p.seed });
+  }
+  return out;
+}
+
 /** Faint grain, so a tall drift doesn't look like flat white paint. */
 function makeGrain(g: CanvasRenderingContext2D) {
   const tile = document.createElement("canvas");
@@ -69,7 +88,7 @@ function makeGrain(g: CanvasRenderingContext2D) {
 }
 
 /** The drifts as they were when the home page was last left (cleared by a reload). */
-let left: { at: number; heights: Float32Array[] } | null = null;
+let left: { at: number; heights: Float32Array[]; men: { ledge: number; across: number; area: number; seed: number; upper: Part[] }[] } | null = null;
 
 export class SnowField {
   private grid: HTMLElement;
@@ -85,6 +104,7 @@ export class SnowField {
   private buildSeconds = 90;
   private pointer: { x: number; y: number; t: number; vx: number; vy: number } | null = null;
   private tap: { x: number; y: number } | null = null; // where the last touch began
+  private touched: { x: number; y: number } | null = null; // on touch screens, snowmen look at the last touch
   private scoop = 0; // snow swept up but not yet enough for a ball
   private held: Ball | null = null; // picked up with the button down
   private rolling: { ball: Ball; ledge: Ledge } | null = null; // following the pointer along a tile
@@ -124,11 +144,25 @@ export class SnowField {
     document.documentElement.addEventListener("pointerleave", this.onLeave, { signal });
     grid.addEventListener("touchstart", this.onTouchStart, { signal, passive: false });
     this.last = performance.now();
+    for (const m of left?.men ?? []) {
+      const l = this.ledges[m.ledge];
+      if (!l) continue;
+      const b = this.addBall(l.x + m.across * l.w, 0, m.area);
+      b.seed = m.seed;
+      b.on = l;
+      b.y = this.ground(l, b.x) - b.r;
+      b.man = { upper: m.upper, lookX: 0, lookY: 0, pop: 0 };
+    }
     this.schedule();
   }
 
   destroy() {
-    if (!this.calm) left = { at: Date.now(), heights: this.ledges.map((l) => l.h) };
+    if (!this.calm) {
+      const men = this.balls.flatMap((b) =>
+        b.man && b.on ? [{ ledge: this.ledges.indexOf(b.on), across: (b.x - b.on.x) / b.on.w, area: b.area, seed: b.seed, upper: b.man.upper }] : [],
+      );
+      left = { at: Date.now(), heights: this.ledges.map((l) => l.h), men };
+    }
     this.off.abort();
     this.resize.disconnect();
     cancelAnimationFrame(this.raf);
@@ -183,6 +217,16 @@ export class SnowField {
       } else h = full.map((v) => (v / peak) * START);
       return { el, x: r.left, y: r.top - grid.top + above, w: r.width, h, full, peak };
     });
+    // Whatever sits on a tile moves with it.
+    for (const b of this.balls) {
+      const was = b.on;
+      const now = was && this.ledges.find((l) => l.el === was.el);
+      if (was && now) {
+        b.x = now.x + ((b.x - was.x) / was.w) * now.w;
+        b.y += now.y - was.y;
+      }
+      b.on = now ?? null;
+    }
   }
 
   private point(e: { clientX: number; clientY: number }) {
@@ -203,8 +247,8 @@ export class SnowField {
     if (!was || dt > 0.25) {
       // First sight of the pointer (or it paused): nothing to sweep yet.
       this.pointer = { ...p, t: e.timeStamp, vx: 0, vy: 0 };
-      if (this.held) this.wake();
-      else this.hint(e);
+      if (!this.held) this.hint(e);
+      if (this.held || this.gazing()) this.wake();
       return;
     }
     const mix = 0.5;
@@ -220,13 +264,14 @@ export class SnowField {
       }
       this.hint(e);
     }
-    if (this.held) this.wake();
+    if (this.held || this.gazing()) this.wake();
   };
 
   private onLeave = () => {
     this.letGo(0, 0);
     this.pointer = null;
     this.scoop = 0;
+    if (this.gazing()) this.wake();
   };
 
   private onDown = (e: PointerEvent) => {
@@ -235,7 +280,8 @@ export class SnowField {
   };
 
   private onTouchStart = (e: TouchEvent) => {
-    this.tap = this.point(e.touches[0]);
+    this.tap = this.touched = this.point(e.touches[0]);
+    if (this.gazing()) this.wake();
     // A finger on a snowball picks it up; anywhere else the page scrolls as usual.
     if (e.touches.length === 1 && this.take({ clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, target: e.target }, true)) {
       e.preventDefault();
@@ -265,7 +311,7 @@ export class SnowField {
     if (!ball) return;
     e.preventDefault();
     e.stopPropagation();
-    ball.vx = (Math.random() - 0.5) * 160;
+    ball.vx = (Math.random() - 0.5) * 50;
     ball.vy = -230;
     this.wake();
   };
@@ -280,7 +326,7 @@ export class SnowField {
     let best: Ball | null = null;
     let bestD = Infinity;
     for (const b of this.balls) {
-      const d = Math.hypot(b.x - p.x, b.y - p.y) - b.r;
+      const d = Math.min(...circles(b).map((c) => Math.hypot(c.x - p.x, c.y - p.y) - c.r));
       if (d < slack && d < bestD) {
         best = b;
         bestD = d;
@@ -300,6 +346,7 @@ export class SnowField {
     this.rolling = null;
     this.held = ball;
     ball.rest = 0;
+    ball.on = null;
     this.pointer = { ...p, t: performance.now(), vx: 0, vy: 0 };
     this.grid.dataset.grab = "held";
     if (touch) this.followTouch();
@@ -348,6 +395,8 @@ export class SnowField {
     const k = speed > 1500 ? 1500 / speed : 1;
     b.vx = fresh ? p.vx * k : 0;
     b.vy = fresh ? p.vy * k : 0;
+    // Let go just over another snowball: set it down gently so they stack.
+    if (speed < 500 && this.balls.some((o) => o !== b && o.on && this.stacks(b, o, 14))) b.vx = b.vy = 0;
     this.wake();
   };
 
@@ -390,11 +439,13 @@ export class SnowField {
 
   private addBall(x: number, y: number, area: number) {
     if (this.balls.length >= MAX_BALLS) {
-      const i = this.balls.findIndex((b) => b !== this.held && b !== this.rolling?.ball);
+      const spare = (b: Ball) => b !== this.held && b !== this.rolling?.ball;
+      const loose = this.balls.findIndex((b) => spare(b) && !b.man);
+      const i = loose >= 0 ? loose : this.balls.findIndex(spare);
       this.burst(this.balls[i], 0.4);
       this.balls.splice(i, 1);
     }
-    const b: Ball = { x, y, vx: 0, vy: 0, r: radius(area), area, angle: 0, still: 0, rest: 0, seed: Math.random() * 6 };
+    const b: Ball = { x, y, vx: 0, vy: 0, r: radius(area), area, angle: 0, still: 0, rest: 0, seed: Math.random() * 6, on: null, man: null };
     this.balls.push(b);
     return b;
   }
@@ -423,7 +474,7 @@ export class SnowField {
     if (!this.rolling) {
       const l = this.ledges.find((c) => this.beside(c, x, y));
       if (!l) return;
-      const ball = this.balls.find((b) => Math.abs(b.x - x) < b.r + 8 && this.under(b, 6) === l);
+      const ball = this.balls.find((b) => !b.man && Math.abs(b.x - x) < b.r + 8 && this.under(b, 6) === l);
       if (ball) this.rolling = { ball, ledge: l };
       else {
         this.scoop += this.clear(l, x - 5, x + 5);
@@ -435,6 +486,14 @@ export class SnowField {
     }
     const { ball, ledge } = this.rolling;
     const from = ball.x;
+    const man = this.balls.find((b) => b.man && b.on === ledge && Math.abs(b.x - x) < b.r + ball.r);
+    if (man) {
+      // A snowman stands in the way: the ball stops against it.
+      ball.x = man.x + (from < man.x ? -1 : 1) * (man.r + ball.r);
+      ball.on = null;
+      this.letGo(0, x);
+      return;
+    }
     ball.x = x;
     ball.angle += (x - from) / ball.r;
     ball.still = ball.rest = 0;
@@ -502,22 +561,24 @@ export class SnowField {
   }
 
   private grow(b: Ball, area: number) {
+    if (b.man) return;
     b.area = Math.min(b.area + area, Math.PI * (MAX_R / PACK) ** 2);
     b.r = radius(b.area);
   }
 
-  private powder(x: number, y: number, n: number, speed: number) {
+  private powder(x: number, y: number, n: number, speed: number, size = 1) {
     for (let i = 0; i < n && this.puffs.length < 260; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = speed * (0.3 + Math.random() * 0.9);
       const max = 0.35 + Math.random() * 0.5;
-      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.4, r: 0.8 + Math.random() * 1.8, life: max, max });
+      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.4, r: (0.8 + Math.random() * 1.8) * size, life: max, max });
     }
   }
 
   /** A snowball falls apart: powder in the air, the rest onto the ledge below it, if it was on one. */
   private burst(b: Ball, force: number, l?: Ledge) {
     this.powder(b.x, b.y, Math.round(6 + b.r * 1.6 * force), 60 + 170 * force);
+    for (const c of circles(b).slice(1)) this.powder(c.x, c.y, Math.round(6 + c.r * 1.6 * force), 60 + 170 * force);
     const under = l ?? this.under(b, 6);
     if (under) this.deposit(under, b.x, b.area * 0.6, b.r * 2);
   }
@@ -539,7 +600,7 @@ export class SnowField {
           b.y += (p.y - b.y) * Math.min(1, dt * 30);
         }
         b.vx = b.vy = 0;
-        const got = this.carve(b.x, b.y, b.r); // dragging it through snow packs more on
+        const got = b.man ? 0 : this.carve(b.x, b.y, b.r); // dragging it through snow packs more on
         if (got > 0) this.grow(b, got);
         continue;
       }
@@ -548,7 +609,10 @@ export class SnowField {
         b.still += dt;
         continue;
       }
-      if (b.still > 0.4) continue; // asleep until something touches it
+      if (b.still > 0.4) {
+        b.vx = b.vy = 0; // asleep until something touches it
+        continue;
+      }
       const bottom = b.y + b.r;
       b.vy += GRAVITY * dt;
       b.x += b.vx * dt;
@@ -585,6 +649,7 @@ export class SnowField {
           b.y = ground - b.r;
           b.vy = b.vy > 90 ? -b.vy * 0.28 : 0;
           grounded = true;
+          b.on = l;
           // Rounded ends let it roll off; otherwise snow slows it down.
           const edge = Math.min(b.x - l.x, l.x + l.w - b.x);
           if (edge < 7) b.vx += (b.x < l.x + l.w / 2 ? -1 : 1) * 260 * dt;
@@ -594,6 +659,7 @@ export class SnowField {
           break;
         }
       } else b.angle += (b.vx * dt) / b.r / 2;
+      if (!grounded) b.on = null;
       if (grounded && Math.hypot(b.vx, b.vy) < 7) b.still += dt;
       else b.still = 0;
     }
@@ -631,15 +697,18 @@ export class SnowField {
       for (let j = i + 1; j < this.balls.length; j++) {
         const a = this.balls[i];
         const b = this.balls[j];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const reach = a.r + b.r;
-        if (dx * dx + dy * dy >= reach * reach) continue;
+        // The lowest ball is the widest, so this rules out most pairs.
+        if (Math.abs(b.x - a.x) >= a.r + b.r) continue;
+        if (a === this.held || b === this.held) continue; // carried in front of the others
+        const touch = this.touch(a, b);
+        if (!touch) continue;
+        if (this.knock(a, b) || this.knock(b, a) || this.stack(a, b)) return;
+        const { dx, dy, reach } = touch;
         const d = Math.hypot(dx, dy) || 0.01;
         const nx = dx / d;
         const ny = dy / d;
-        const fixedA = a === this.held || a === this.rolling?.ball;
-        const fixedB = b === this.held || b === this.rolling?.ball;
+        const fixedA = !!a.man || a === this.rolling?.ball;
+        const fixedB = !!b.man || b === this.rolling?.ball;
         const ma = fixedA ? 0 : fixedB ? 1 : b.area / (a.area + b.area);
         const mb = fixedB ? 0 : 1 - ma;
         const over = reach - d;
@@ -658,6 +727,109 @@ export class SnowField {
         // Only a real bump wakes sleeping balls, so a heap can settle.
         if (hit > 20 || over > 0.5) a.still = b.still = 0;
       }
+    }
+  }
+
+  /** Where two snowballs or snowmen overlap, if they do. */
+  private touch(a: Ball, b: Ball) {
+    for (const p of circles(a)) {
+      for (const q of circles(b)) {
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        const reach = p.r + q.r;
+        if (dx * dx + dy * dy < reach * reach) return { dx, dy, reach };
+      }
+    }
+    return null;
+  }
+
+  /** Is `top` sitting on (or within `gap` px above) `low`, close enough to the middle to stay there? */
+  private stacks(top: Ball, low: Ball, gap: number) {
+    if (top.man || (low.man && low.man.upper.length > 1) || Math.min(top.r, low.r) < 5) return false;
+    const parts = circles(low);
+    const c = parts[parts.length - 1];
+    return Math.abs(top.x - c.x) < Math.max(c.r, top.r) * 0.65 && top.y < c.y - c.r * 0.25 && top.y > c.y - c.r - top.r - gap;
+  }
+
+  /** A ball dropped on a resting one turns the two into a snowman; a third makes it taller. */
+  private stack(a: Ball, b: Ball) {
+    const [top, low] = a.y < b.y ? [a, b] : [b, a];
+    if (top === this.rolling?.ball || low === this.rolling?.ball) return false;
+    if (!low.on || top.on || top.vy < 0 || Math.abs(low.vx) > 40 || Math.hypot(top.vx, top.vy) > 650) return false;
+    if (!this.stacks(top, low, 2)) return false;
+    // Biggest at the bottom, whichever way round they were stacked.
+    const parts: Part[] = [low, ...(low.man?.upper ?? []), top].map(({ r, area, seed }) => ({ r, area, seed })).sort((p, q) => q.r - p.r);
+    const [body, ...upper] = parts;
+    Object.assign(low, body);
+    low.y = this.ground(low.on, low.x) - low.r;
+    low.vx = low.vy = low.angle = low.still = low.rest = 0;
+    low.man = { upper, lookX: low.man?.lookX ?? 0, lookY: low.man?.lookY ?? 0, pop: 1 };
+    this.balls.splice(this.balls.indexOf(top), 1);
+    const head = circles(low)[1];
+    this.powder(low.x, head.y + head.r * 0.8, 8, 60);
+    return true;
+  }
+
+  /** A hard throw at a snowman sends its head flying; one that is also big smashes the whole snowman. */
+  private knock(m: Ball, o: Ball) {
+    if (!m.man || o.man || o === this.rolling?.ball || Math.hypot(o.vx, o.vy) < KNOCK_SPEED) return false;
+    const size = m.area + m.man.upper.reduce((sum, p) => sum + p.area, 0);
+    if ((Math.hypot(o.vx, o.vy) * o.area) / size >= SMASH) {
+      for (const c of circles(m)) this.powder(c.x, c.y, 12, 260, 2.6); // chunks, flying the way the ball was going
+      for (const p of this.puffs.slice(-12 * (m.man.upper.length + 1))) p.vx += o.vx * 0.35;
+      if (m.on) this.deposit(m.on, m.x, size * 0.3, m.r * 3);
+      this.burst(m, 1.4);
+      this.burst(o, 1);
+      this.balls = this.balls.filter((b) => b !== m && b !== o);
+      return true;
+    }
+    const parts = circles(m);
+    const at = parts[parts.length - 1];
+    const head = m.man.upper.pop();
+    if (!head) return false;
+    if (!m.man.upper.length) m.man = null;
+    m.still = m.rest = 0;
+    this.powder(at.x, at.y + at.r * 0.6, 14, 130);
+    const b = this.addBall(at.x, at.y, head.area);
+    b.seed = head.seed;
+    b.vx = o.vx * 0.7;
+    b.vy = Math.min(-160, o.vy * 0.5);
+    o.vx *= -0.2;
+    o.vy *= 0.4;
+    // Clear of each other, so they don't stack straight back together.
+    o.x = at.x - Math.sign(b.vx || 1) * (o.r + b.r + 2);
+    return true;
+  }
+
+  /** Where a snowman wants to look: at the pointer, or straight ahead when there is none. */
+  private gaze(b: Ball) {
+    const p = this.pointer ?? this.touched;
+    if (!p) return { x: 0, y: 0 };
+    const parts = circles(b);
+    const head = parts[parts.length - 1];
+    const dx = p.x - head.x;
+    const dy = p.y - head.y;
+    const d = Math.hypot(dx, dy) + head.r * 2; // nearly straight ahead when the pointer is on its face
+    return { x: dx / d, y: dy / d };
+  }
+
+  /** Is any snowman still turning its head, or bouncing from being made? */
+  private gazing() {
+    return this.balls.some((b) => {
+      if (!b.man) return false;
+      const to = this.gaze(b);
+      return b.man.pop > 0 || Math.abs(to.x - b.man.lookX) + Math.abs(to.y - b.man.lookY) > 0.02;
+    });
+  }
+
+  private turnHeads(dt: number) {
+    const k = 1 - Math.exp(-9 * dt);
+    for (const b of this.balls) {
+      if (!b.man) continue;
+      const to = this.gaze(b);
+      b.man.lookX += (to.x - b.man.lookX) * k;
+      b.man.lookY += (to.y - b.man.lookY) * k;
+      b.man.pop = Math.max(0, b.man.pop - dt * 2.2);
     }
   }
 
@@ -683,6 +855,8 @@ export class SnowField {
     for (let n = this.balls.length - 1; n >= 0; n--) {
       const b = this.balls[n];
       if (b === this.held || b === this.rolling?.ball || b.still <= 0.4) continue;
+      if (b.on) b.y = this.ground(b.on, b.x) - b.r; // rides up as the snow under it grows
+      if (b.man) continue; // snowmen stay
       b.rest += dt;
       if (b.rest < MELT_AFTER) continue;
       const lost = Math.min(b.area, dt * 60);
@@ -697,7 +871,7 @@ export class SnowField {
   }
 
   private moving() {
-    return !!this.held || this.puffs.length > 0 || this.balls.some((b) => b.still <= 0.4);
+    return !!this.held || this.puffs.length > 0 || this.balls.some((b) => b.still <= 0.4) || this.gazing();
   }
 
   private wake() {
@@ -721,6 +895,7 @@ export class SnowField {
     const dt = Math.min(gone, 1 / 25);
     const steps = Math.max(1, Math.ceil(dt * 120));
     if (this.moving()) for (let i = 0; i < steps; i++) this.step(dt / steps);
+    this.turnHeads(dt);
     this.draw();
     this.schedule();
   };
@@ -736,7 +911,10 @@ export class SnowField {
       this.drawDrift(g, l, 1.6, "#b6c4d6");
       this.drawDrift(g, l, 0, "#f8fafc");
     }
-    for (const b of this.balls) this.drawBall(g, b);
+    for (const b of this.balls) {
+      if (b.man) this.drawSnowman(g, b, b.man);
+      else this.drawBall(g, b);
+    }
     for (const p of this.puffs) {
       g.globalAlpha = Math.min(1, (p.life / p.max) * 1.4);
       g.fillStyle = "#f8fafc";
@@ -774,7 +952,71 @@ export class SnowField {
     }
   }
 
-  private drawBall(g: CanvasRenderingContext2D, b: Ball) {
+  private drawSnowman(g: CanvasRenderingContext2D, b: Ball, man: Snowman) {
+    const parts = circles(b);
+    const head = parts[parts.length - 1];
+    const chest = parts[parts.length - 2];
+    const foot = b.y + b.r;
+    g.save();
+    if (man.pop > 0) {
+      // A quick squash and stretch when it comes to life.
+      const s = 0.16 * Math.sin(man.pop * Math.PI * 3) * man.pop;
+      g.translate(b.x, foot);
+      g.scale(1 + s, 1 - s);
+      g.translate(-b.x, -foot);
+    }
+    // Twig arms, behind the body; the one on the pointer's side lifts a little.
+    g.strokeStyle = "#7a5230";
+    g.lineCap = "round";
+    for (const side of [-1, 1]) {
+      const lift = 0.35 + 0.3 * Math.max(0, side * man.lookX);
+      const x0 = chest.x + side * chest.r * 0.8;
+      const y0 = chest.y - chest.r * 0.2;
+      const x1 = x0 + side * chest.r * 0.75;
+      const y1 = y0 - chest.r * lift;
+      g.lineWidth = Math.max(1.2, chest.r * 0.1);
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.moveTo(x0 + (x1 - x0) * 0.65, y0 + (y1 - y0) * 0.65);
+      g.lineTo(x1 - side * chest.r * 0.05, y1 - chest.r * 0.25);
+      g.stroke();
+    }
+    for (const c of parts) this.drawBall(g, { ...c, angle: 0 });
+    // The face slides across the head toward where it looks.
+    const { lookX: lx, lookY: ly } = man;
+    const r = head.r;
+    const fx = head.x + lx * r * 0.36;
+    const fy = head.y + ly * r * 0.32 - r * 0.05;
+    g.fillStyle = "#1e293b";
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.arc(fx + side * r * 0.3, fy - r * 0.2, Math.max(1, r * 0.1), 0, Math.PI * 2);
+      g.fill();
+    }
+    // Carrot: pointing at you it's a round dot, to the side it's long.
+    const nx = fx + lx * r * 0.12;
+    const ny = fy + r * 0.12;
+    const len = Math.hypot(lx, ly);
+    const w = Math.max(1.4, r * 0.15);
+    g.fillStyle = "#f0803c";
+    g.beginPath();
+    g.arc(nx, ny, w, 0, Math.PI * 2);
+    g.fill();
+    if (len > 0.05) {
+      const ux = lx / len;
+      const uy = ly / len;
+      g.beginPath();
+      g.moveTo(nx - uy * w, ny + ux * w);
+      g.lineTo(nx + lx * r * 0.85, ny + ly * r * 0.85);
+      g.lineTo(nx + uy * w, ny - ux * w);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+
+  private drawBall(g: CanvasRenderingContext2D, b: Pick<Ball, "x" | "y" | "r" | "seed" | "angle">) {
     const { x, y, r } = b;
     const light = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
     light.addColorStop(0, "#ffffff");

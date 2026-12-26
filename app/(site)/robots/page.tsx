@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { liveSeasons } from "@/lib/site-seasons-server";
 import { asset } from "@/lib/asset";
 import { Grid, InfoCard, PageHero, PhotoPlaceholder, Section, SectionHead } from "@/components/ui";
 
@@ -28,7 +30,8 @@ const LOG = [
   { date: "2024", title: "Team 9181 founded", text: "How and why the team started — the origin story belongs here." },
 ];
 
-export default function RobotsPage() {
+export default async function RobotsPage() {
+  if ((await liveSeasons()).length) redirect("/seasons");  // the season pages take over once one is published
   return (
     <>
       <PageHero eyebrow="Robot Gallery & Ship's Log" title="Our Robots">

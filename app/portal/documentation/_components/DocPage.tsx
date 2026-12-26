@@ -7,12 +7,13 @@ import { AUDIENCES, SECTIONS, TYPES, USE_APPS, docHref, lessonHref, driveFrames,
 import { frontMatter, toMarkdown } from "@/lib/docs-markdown";
 import { rpc } from "@/lib/inventory-client";
 import { getAccess, makeGoogleDoc } from "../actions";
+import { approve } from "../website/actions";
 import { Badge, CheckMark, DocFind, LabelForm, Star, Sure, dot, labelArgs, type Labels } from "./bits";
 import { DocBody, pictureSrc } from "./DocBody";
 import { ScanCard } from "./Label";
 import { PhotoPanel } from "./PhotoPanel";
 import { Page, useDocs, useLoad, useSave } from "./shell";
-import { btnCta, btnGhost, btnSmall, card, chip, errorBox, inputCls, lbl, linkBtn, muted, okText } from "./ui";
+import { btnCta, btnGhost, btnSmall, card, chip, errorBox, inputCls, lbl, linkBtn, muted, okText, waitText } from "./ui";
 
 const BASE = "/portal/documentation";
 const day = (iso: string, withYear = true) => new Date(iso.length === 10 ? `${iso}T12:00` : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) });
@@ -212,14 +213,19 @@ function Pin({ d, again }: { d: DocFull; again: () => Promise<void> }) {
 export function Site({ d, again }: { d: DocFull; again: () => Promise<void> }) {
   const { save, busy, mark } = useSave();
   const [asked, setAsked] = useState(false);
-  const set = (on: boolean) => save(async () => { await rpc("doc_site", { p_ids: [d.id], p_on: on, p_release: d.kind === "media" }); setAsked(false); await again(); });
+  const { data: s, reload } = useLoad(`site:${d.id}:${d.version}:${d.site}`, () => rpc<{ newer: boolean; year: number | null; live: boolean; pics: boolean; error: string | null } | null>("site_state", { p_id: d.id }));
+  const [note, setNote] = useState<string | null>(null);
+  const set = (on: boolean) => save(async () => { const r = await approve([d.id], on, !!s?.pics); if (r.error) throw new Error(r.error); setNote(r.note ?? null); setAsked(false); await Promise.all([again(), reload()]); });
+  const where = !s ? null : !s.year ? <>It has no season, so no page shows it yet. Set one under Edit labels.</> : s.live ? <>On the <Link href={`/seasons/${s.year}`}>{s.year} page</Link>.</> : <>It shows once the {s.year} page is published.</>;
   return (
     <div className={`${card} p-4 text-[13.5px]`}>
       <div className={`${lbl} mb-1.5`}>Public website</div>
-      {d.site ? <><p className={`!mb-2 font-semibold ${okText}`}>✓ Approved{d.site_by ? ` by ${d.site_by}` : ""}{d.site_at ? `, ${day(d.site_at)}` : ""}</p><button type="button" disabled={busy} className={btnSmall} onClick={() => set(false)}>Take it back</button></>
+      {d.site && !asked ? <><p className={`!mb-2 font-semibold ${okText}`}>✓ Approved{d.site_by ? ` by ${d.site_by}` : ""}{d.site_at ? `, ${day(d.site_at)}` : ""}</p>{where && <p className="!mb-2">{where}</p>}{s?.newer && <p className={`!mb-2 font-semibold ${waitText}`}>Changed since. Visitors still see the version that was approved.</p>}<div className="flex flex-wrap gap-2">{s?.newer && <button type="button" disabled={busy} className={btnCta} onClick={() => setAsked(true)}>Approve the changes</button>}<button type="button" disabled={busy} className={btnSmall} onClick={() => set(false)}>Take it back</button></div></>
         : d.site_blocked ? <p className={`!mb-0 ${muted}`}>Not everyone on the team can see this, so it can&apos;t go on the website.</p>
-        : asked ? <Sure yes={d.kind === "media" ? "Yes, everyone has a release" : "Approve"} busy={busy} onNo={() => setAsked(false)} onYes={() => set(true)}>{d.kind === "media" ? "Does everyone shown have a media release? Anyone will be able to see this once the season pages are built." : "Anyone will be able to read this once the season pages are built. Check it for members' names and private details."}</Sure>
-        : <><p className={`!mb-2 ${muted}`}>For the season pages, which aren&apos;t built yet. Nothing is public now.</p><button type="button" className={btnGhost} onClick={() => setAsked(true)}>Show on website</button></>}
+        : asked ? <Sure yes={s?.pics ? "Yes, everyone has a release" : "Approve"} busy={busy} onNo={() => setAsked(false)} onYes={() => set(true)}>{d.kind === "media" ? "Does everyone shown have a media release? Anyone will be able to see this." : <>Anyone will be able to read this. Check it for members&apos; names and private details.{s?.pics && " It has photos or videos, so check too that everyone shown has a media release. Ones picked from Media are approved along with it."}</>}</Sure>
+        : <><p className={`!mb-2 ${muted}`}>Not on the public season pages.</p><button type="button" disabled={!s} className={btnGhost} onClick={() => setAsked(true)}>Show on website</button></>}
+      {d.kind === "page" && <p className="!mb-0 mt-2.5"><a href={`/seasons/preview?page=${d.code}`} target="_blank" rel="noopener">Preview how visitors see it</a></p>}
+      {(note ?? s?.error) && <p className={`!mb-0 mt-2 ${waitText}`}>{note ?? s?.error}</p>}
       {mark && <div className="mt-2">{mark}</div>}
     </div>
   );

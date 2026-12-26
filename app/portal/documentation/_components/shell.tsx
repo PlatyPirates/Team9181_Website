@@ -42,15 +42,15 @@ export function DocsProvider({ bare, children }: { bare?: boolean; children: Rea
 const BASE = "/portal/documentation";
 const ADMIN: { href: string; label: string; perm: DocPerm }[] = [
   { href: `${BASE}/folders`, label: "Folders", perm: "folders" }, { href: `${BASE}/topics`, label: "Topics", perm: "organize" }, { href: `${BASE}/access`, label: "Permissions", perm: "manage_permissions" },
-  { href: `${BASE}/settings`, label: "Settings", perm: "folders" }, { href: `${BASE}/website`, label: "Website", perm: "website" },
+  { href: `${BASE}/settings`, label: "Settings", perm: "folders" },
 ];
-type Tab = "home" | "browse" | "media" | "notebook" | "inbox" | "admin";
-const TAB: Record<string, Tab> = { "": "home", browse: "browse", d: "browse", new: "browse", media: "media", albums: "media", notebook: "notebook", inbox: "inbox", folders: "admin", topics: "admin", website: "admin", settings: "admin", access: "admin" };
+type Tab = "home" | "browse" | "media" | "notebook" | "website" | "inbox" | "admin";
+const TAB: Record<string, Tab> = { "": "home", browse: "browse", d: "browse", new: "browse", media: "media", albums: "media", notebook: "notebook", inbox: "inbox", folders: "admin", topics: "admin", website: "website", settings: "admin", access: "admin" };
 
 function useNav() {
   const { can } = useDocs();
   const at = usePathname().slice(BASE.length + 1).split("/")[0] ?? "";
-  return { at, active: TAB[at] ?? null, admin: ADMIN.filter((a) => can(a.perm)), inbox: can("check") || can("organize") || can("organize_subteam") };
+  return { at, active: TAB[at] ?? null, admin: ADMIN.filter((a) => can(a.perm)), website: can("website"), inbox: can("check") || can("organize") || can("organize_subteam") };
 }
 
 const Count = ({ n }: { n: number }) => (n > 0 ? <span className="ml-1.5 rounded-full bg-[color:var(--p-cta-bg)] px-1.5 py-px text-[11px] font-bold text-[color:var(--p-cta-text)]">{n > 99 ? "99+" : n}<span className="sr-only"> waiting</span></span> : null);
@@ -58,7 +58,7 @@ const Count = ({ n }: { n: number }) => (n > 0 ? <span className="ml-1.5 rounded
 /** The band of tabs under the portal header (md and up), with a search box on every page but Home. */
 function DesktopNav() {
   const { boot } = useDocs();
-  const { at, active, admin, inbox } = useNav();
+  const { at, active, admin, website, inbox } = useNav();
   const router = useRouter();
   // The Admin pages slide out beside the Admin tab when it's clicked. They start out showing on an Admin page.
   const [picked, setPicked] = useState<boolean | null>(null);
@@ -66,6 +66,7 @@ function DesktopNav() {
   useEffect(() => () => setPicked(null), []);  // Next keeps a page you leave, so it's put back as it was
   const tabs: { key: Tab; href: string; label: ReactNode }[] = [
     { key: "home", href: BASE, label: "Home" }, { key: "browse", href: `${BASE}/browse`, label: "Browse" }, { key: "media", href: `${BASE}/media`, label: "Media" }, { key: "notebook", href: `${BASE}/notebook`, label: "Notebook" },
+    ...(website ? [{ key: "website" as Tab, href: `${BASE}/website`, label: "Website" }] : []),
     ...(inbox ? [{ key: "inbox" as Tab, href: `${BASE}/inbox`, label: <>Inbox<Count n={boot.inbox} /></> }] : []),
   ];
   return (
@@ -92,14 +93,14 @@ const ICONS = {
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>;
 
-/** A phone's bar along the bottom. More holds the Notebook, and the Inbox and Admin for the people who have them. */
+/** A phone's bar along the bottom. More holds the Notebook, and the Website, Inbox and Admin for the people who have them. */
 function BottomNav({ searching }: { searching?: boolean }) {
   const { boot, can } = useDocs();
-  const { at, active, admin, inbox } = useNav();
+  const { at, active, admin, website, inbox } = useNav();
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => () => setOpen(false), []);
-  const more = [{ href: `${BASE}/notebook`, label: "Notebook", n: 0 }, ...(inbox ? [{ href: `${BASE}/inbox`, label: "Inbox", n: boot.inbox }] : []), ...admin.map((a) => ({ ...a, n: 0 }))];
+  const more = [{ href: `${BASE}/notebook`, label: "Notebook", n: 0 }, ...(website ? [{ href: `${BASE}/website`, label: "Website", n: 0 }] : []), ...(inbox ? [{ href: `${BASE}/inbox`, label: "Inbox", n: boot.inbox }] : []), ...admin.map((a) => ({ ...a, n: 0 }))];
   const item = (href: string, icon: keyof typeof ICONS, label: string, on: boolean) => (
     <Link href={href} aria-current={on ? "page" : undefined} className={slot}><Icon name={icon} /><span className={slotLabel(on)}>{label}</span></Link>
   );
@@ -113,7 +114,7 @@ function BottomNav({ searching }: { searching?: boolean }) {
       <div className="relative min-w-0">
         {open && <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-0 cursor-default" />}
         <button type="button" onClick={() => setOpen((o) => !o)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} aria-expanded={open} aria-haspopup="menu" className={`${slot} z-10 w-full`}>
-          <Icon name="more" /><span className={slotLabel(active === "inbox" || active === "admin" || active === "notebook")}>More</span>
+          <Icon name="more" /><span className={slotLabel(active === "inbox" || active === "admin" || active === "website" || active === "notebook")}>More</span>
           {boot.inbox > 0 && <span className="absolute right-[22%] top-1.5 size-2 rounded-full bg-[#b91c1c]"><span className="sr-only">{boot.inbox} in the Inbox</span></span>}
         </button>
         {open && (

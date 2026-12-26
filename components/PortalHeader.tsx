@@ -48,7 +48,7 @@ function ThemeControls({ theme, season, festive }: { theme: PortalTheme; season:
 }
 
 /** `festive`: Christmas decorations on (Santa hat on the logo, garland under the header). */
-export default function PortalHeader({ member, theme, season = null, festive = false }: { member: Member; theme: PortalTheme; season?: SeasonButton | null; festive?: boolean }) {
+export default function PortalHeader({ member, theme, season = null, festive = false, publicSeasons = false }: { member: Member; theme: PortalTheme; season?: SeasonButton | null; festive?: boolean; /** The public site has season pages. */ publicSeasons?: boolean }) {
   return (
     <header className="sticky top-0 z-40 border-b border-[color:var(--p-border-strong)] bg-[color:var(--p-surface-strong)] backdrop-blur">
       {/* Phones: two rows. Logo + theme switch on top, then the three buttons
@@ -72,7 +72,7 @@ export default function PortalHeader({ member, theme, season = null, festive = f
         <div className="flex min-w-0 items-center justify-between gap-4 px-6 py-3">
           <div className="flex min-w-0 items-center gap-6">
             <Brand festive={festive} />
-            <PortalPublicSiteMenu />
+            <PortalPublicSiteMenu seasons={publicSeasons} />
           </div>
           <nav className="flex items-center gap-5">
             <Link href="/portal" className={PORTAL_NAV_BUTTON}>

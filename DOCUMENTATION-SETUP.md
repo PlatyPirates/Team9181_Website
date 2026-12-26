@@ -64,7 +64,7 @@ Don't delete photos or videos from these folders: they are the originals, and th
 | Leads | Everything, including folders, settings, website approval and permissions |
 | Parents | Nothing, until a Lead turns on Open Documentation |
 
-"OK to share" on photos uses the Team Events permission. "Show on website" is separate, and nothing is public until the season pages are built.
+"OK to share" on photos uses the Team Events permission. "Show on website" is separate, and nothing is public until the season is published too (see 5g).
 
 ## 5. What v1.1 added
 
@@ -139,6 +139,25 @@ Files already in Supabase move over the same way as above. Removing a file in th
 
 Not built: finding photos by what's in them. A small trial on the three robot photos on the public site told a robot from a logo, but couldn't reliably pick out parts. The model is also about 600 MB, too big to run on the website's server.
 
+## 5g. Public season pages
+
+Run `supabase/migrations/0091_season_pages.sql` after 0090, before the new code goes live. If 0084 or 0086 is ever run again, run 0091 again after it.
+
+It adds drafts for 2023 to 2026. Nothing is public until someone with the Website permission (Leads to start) publishes a season in **Documentation → Website**, a tab only people with that permission see.
+
+1. Open a season, fill in what you have, and press **Preview**. Empty parts don't show, and each section has its own switch.
+2. **New log entry** writes a Captain's Log page. It's a page in Documentation, with a day and a season.
+3. Approve log entries, docs and photos with **Show on website**. In Media, use Select to approve several photos at once. Each one needs a season label.
+4. Press **Publish**. **Unpublish** takes the whole season off again.
+
+- Visitors see what was approved, as it was then. Later edits wait for **Approve the changes**, and edits to the season page wait for **Publish changes**.
+- Visitors need no Google account. The website shows photos and files itself, from copies in a "Website copies" folder in Drive.
+- A video from Drive gets a copy that anyone with its link can watch, while a published page shows it. Google has to allow sharing outside the team for that. If it doesn't, the Website page says so, and a YouTube link in a page works instead.
+- Google Docs, Sheets and Slides show as PDFs.
+- Pages with photos that were approved before 0091 need approving again, because nobody was asked about media releases for them.
+- A photo that's taken back can stay visible for up to about an hour to someone who has its address.
+- Until the first season is published, the menu keeps showing Robots. After that, Seasons takes its place and `/robots` leads there.
+
 ## 6. Check these with the real accounts
 
 Testing used a stand-in for Google Drive and for Supabase, so try these once:
@@ -151,3 +170,4 @@ Testing used a stand-in for Google Drive and for Supabase, so try these once:
 - A picture added to a lesson, and a file added to a sponsor record.
 - A word that's only inside a PDF, a day after 0086.
 - The notebook's PDF from Chrome, and a printed QR label scanned with a phone.
+- A published season, opened in a private window with no Google account: its photos, and a video from Drive.

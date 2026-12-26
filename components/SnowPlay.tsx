@@ -7,7 +7,7 @@ import { SnowField } from "./snow-field";
  * The home page's app grid with snow you can play in (Christmas decorations on).
  * Snow keeps piling up on every tile marked `data-snow-ledge`. Moving the mouse
  * along a pile rolls it into a snowball that grows and drops off the end of the
- * tile; snowballs can also be picked up and thrown. Piling speed follows the header's snow
+ * tile; snowballs can also be picked up, thrown, and stacked into a snowman. Piling speed follows the header's snow
  * slider. With decorations off, or the slider at None, this is just the grid.
  *
  * The drawing sits over the tiles but never catches clicks, so links work as usual.

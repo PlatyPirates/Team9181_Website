@@ -80,7 +80,7 @@ export function useUrls(paths: (string | null | undefined)[]): Record<string, st
 }
 
 // ---------------------------------------------------------------- labels
-const Lab = ({ text, hint, children, htmlFor }: { text: string; hint?: string; children: ReactNode; htmlFor?: string }) => (
+export const Lab = ({ text, hint, children, htmlFor }: { text: string; hint?: string; children: ReactNode; htmlFor?: string }) => (
   <div><label htmlFor={htmlFor} className={`${lbl} mb-1 block`}>{text}</label>{children}{hint && <p className="!mb-0 mt-1 text-xs text-[color:var(--t-muted)]">{hint}</p>}</div>
 );
 
@@ -178,7 +178,7 @@ export function LabelForm({ value, onChange, inherits, start = false }: { value:
         <Lab text="Season" htmlFor={`${id}s`}><SeasonPick id={`${id}s`} value={value.season} onChange={(v) => set("season", v)} /></Lab>
         <Lab text="Sub-team" htmlFor={`${id}b`}><select id={`${id}b`} value={value.subteam ?? ""} onChange={(e) => set("subteam", e.target.value || null)} className={inputCls}><option value="">None</option>{SUBTEAMS.map((s) => <option key={s}>{s}</option>)}</select></Lab>
       </div>
-      {value.type === "notebook" && <Lab text="Day of the work" htmlFor={`${id}d`} hint="Where it goes in the notebook."><input id={`${id}d`} type="date" max={today()} value={value.day ?? ""} onChange={(e) => set("day", e.target.value || null)} className={`${inputCls} sm:!w-1/3`} /></Lab>}
+      {(value.type === "notebook" || value.type === "log") && <Lab text="Day of the work" htmlFor={`${id}d`} hint={value.type === "log" ? "Where it goes in the Captain's Log. Without one, it's the day the page was made." : "Where it goes in the notebook."}><input id={`${id}d`} type="date" max={today()} value={value.day ?? ""} onChange={(e) => set("day", e.target.value || null)} className={`${inputCls} sm:!w-1/3`} /></Lab>}
       <Lab text="Tags" htmlFor={`${id}g`}><WordsPick id={`${id}g`} value={value.tags} onChange={(v) => set("tags", v)} placeholder="CAN, bumpers" suggest={boot.tags} /></Lab>
       {!more ? <button type="button" className={`${linkBtn} text-sm`} onClick={() => setMore(true)}>More labels: also called, owner, who can see it, event</button> : (
         <>
@@ -189,7 +189,7 @@ export function LabelForm({ value, onChange, inherits, start = false }: { value:
             <Lab text="Who can see it" htmlFor={`${id}w`} hint={inherits && inherits !== "everyone" ? `Its Drive folder is for ${label(AUDIENCES, inherits).toLowerCase()}. This can only make it stricter.` : undefined}>
               <select id={`${id}w`} value={value.audience ?? ""} onChange={(e) => set("audience", e.target.value || null)} className={inputCls}><option value="">{inherits ? "Same as its folder" : "Everyone"}</option>{Object.entries(AUDIENCES).filter(([k]) => k !== "everyone" && (k !== "people" || value.people)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Lab>
             <Lab text="Event" htmlFor={`${id}e`}><EventPick id={`${id}e`} value={value.event} onChange={(v) => set("event", v)} /></Lab>
-            <Lab text="Season page section" htmlFor={`${id}p`} hint="Where it goes on the public season pages, once those are built."><select id={`${id}p`} value={value.section ?? ""} onChange={(e) => set("section", e.target.value || null)} className={inputCls}><option value="">Not set</option>{Object.entries(SECTIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Lab>
+            <Lab text="Season page section" htmlFor={`${id}p`} hint="Where it goes on the public season pages, if it's approved for them."><select id={`${id}p`} value={value.section ?? ""} onChange={(e) => set("section", e.target.value || null)} className={inputCls}><option value="">Not set</option>{Object.entries(SECTIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Lab>
           </div>
           {value.people && <Lab text="Also let in" hint="These people can see it even when the rule above, or its folder, leaves them out."><PeoplePick value={value.people} onChange={(v) => set("people", v)} /></Lab>}
         </>

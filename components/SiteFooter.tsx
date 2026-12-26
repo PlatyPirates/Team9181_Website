@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wrap, externalLink } from "@/components/ui";
+import { liveSeasons } from "@/lib/site-seasons-server";
 import { SOCIALS } from "@/lib/socials";
 
 const SITE_LINKS = [
@@ -13,7 +14,8 @@ const SITE_LINKS = [
 const heading = "mb-2.5 text-[0.95rem] text-gold-light";
 const link = "text-gold-light hover:text-gold-light";
 
-export default function SiteFooter() {
+export default async function SiteFooter() {
+  const seasons = (await liveSeasons()).length > 0;
   return (
     <footer className="theme-fixed mt-10 bg-maroon-deep pt-10 pb-7 text-parchment">
       <Wrap>
@@ -25,7 +27,7 @@ export default function SiteFooter() {
           <div>
             <h4 className={heading}>Site</h4>
             <ul>
-              {SITE_LINKS.map(({ href, label }) => (
+              {SITE_LINKS.map((l) => (seasons && l.href === "/robots" ? { href: "/seasons", label: "Seasons" } : l)).map(({ href, label }) => (
                 <li key={href} className="mb-1.5 text-[0.92rem]">
                   <Link href={href} className={link}>{label}</Link>
                 </li>

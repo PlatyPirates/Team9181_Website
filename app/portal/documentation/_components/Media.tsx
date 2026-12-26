@@ -11,6 +11,7 @@ import useNarrowScreen from "@/components/useNarrowScreen";
 import type { Album, DocFull, EventRef, Photo, PhotoList } from "@/lib/docs";
 import { errMsg, rpc } from "@/lib/inventory-client";
 import { finishMedia, startMedia } from "../actions";
+import { approve } from "../website/actions";
 import { Empty, EventPick, SeasonPick, Sure, WordsPick, useUrls } from "./bits";
 import { AlbumPick, PhotoPanel } from "./PhotoPanel";
 import { Page, useDocs, useLoad, useSave } from "./shell";
@@ -118,6 +119,8 @@ function Bulk({ ids, total, onAll, onDone }: { ids: string[]; total: number; onA
   const [what, setWhat] = useState<"tags" | "event" | "season" | "album" | "share" | "site" | null>(null), [tags, setTags] = useState<string[]>([]), [event, setEvent] = useState<EventRef | null>(null), [season, setSeason] = useState<number | null>(null);
   const { save, busy, mark } = useSave();
   const run = (fn: string, args: Record<string, unknown>) => save(async () => { for (let i = 0; i < ids.length; i += 200) await rpc(fn, { p_ids: ids.slice(i, i + 200), ...args }); setWhat(null); setTags([]); await onDone(); });
+  const [note, setNote] = useState<string | null>(null);
+  const site = (on: boolean) => save(async () => { setNote(null); for (let i = 0; i < ids.length; i += 200) { const r = await approve(ids.slice(i, i + 200), on, true); if (r.error) throw new Error(r.error); if (r.note) setNote(r.note); } setWhat(null); await onDone(); });
   const b = (k: NonNullable<typeof what>, t: string) => <button type="button" disabled={!ids.length} aria-pressed={what === k} className={`${btnSmall} ${what === k ? "border-[color:var(--p-accent)]!" : ""}`} onClick={() => setWhat(what === k ? null : k)}>{t}</button>;
   return (
     <div className={`${card} sticky top-2 z-10 mt-3 p-3`}>
@@ -128,7 +131,8 @@ function Bulk({ ids, total, onAll, onDone }: { ids: string[]; total: number; onA
       {what === "season" && <div className="mt-2 flex flex-wrap items-center gap-2"><div className="w-44"><SeasonPick value={season} onChange={setSeason} /></div><button type="button" disabled={busy} className={btnCta} onClick={() => run("doc_label", { p: { season } })}>Set on {ids.length}</button></div>}
       {what === "album" && <AlbumPick ids={ids} onDone={onDone} />}
       {what === "share" && <div className="mt-2 flex flex-wrap gap-2"><Sure yes={`Yes, all ${ids.length} are OK to share`} busy={busy} onNo={() => setWhat(null)} onYes={() => run("doc_share", { p_on: true })}>The team could use them outside, for example in a sponsor deck. Check that everyone shown has said yes to photos in their profile. <button type="button" className="font-semibold underline" onClick={() => run("doc_share", { p_on: false })}>Take the mark off instead</button></Sure></div>}
-      {what === "site" && <div className="mt-2"><Sure yes="Yes, everyone has a release" busy={busy} onNo={() => setWhat(null)} onYes={() => run("doc_site", { p_on: true, p_release: true })}>Does everyone shown in all {ids.length} have a media release? Anyone will be able to see them once the season pages are built. <button type="button" className="font-semibold underline" onClick={() => run("doc_site", { p_on: false })}>Take them off the list instead</button></Sure></div>}
+      {what === "site" && <div className="mt-2"><Sure yes="Yes, everyone has a release" busy={busy} onNo={() => setWhat(null)} onYes={() => site(true)}>Does everyone shown in all {ids.length} have a media release? Anyone will be able to see them. <button type="button" className="font-semibold underline" onClick={() => site(false)}>Take them off the website instead</button></Sure></div>}
+      {note && <p role="status" className="!mb-0 mt-2 text-[13px]">{note}</p>}
     </div>
   );
 }

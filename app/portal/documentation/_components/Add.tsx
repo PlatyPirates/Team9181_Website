@@ -12,7 +12,7 @@ import { USE_KEY } from "./PhotoPanel";
 import { Page, useDocs, useSave } from "./shell";
 import { btnCta, card, inputCls, lbl, muted } from "./ui";
 
-export function Add({ topic, notebook, want }: { topic?: string; /** Goes straight to a notebook entry. */ notebook?: boolean; /** Goes straight to a page that answers something on the Wanted list. */ want?: { id: string; title: string } }) {
+export function Add({ topic, notebook, log, want }: { /** Goes straight to a Captain's Log entry for this season. */ log?: number; topic?: string; /** Goes straight to a notebook entry. */ notebook?: boolean; /** Goes straight to a page that answers something on the Wanted list. */ want?: { id: string; title: string } }) {
   const { boot, can, reload } = useDocs();
   const router = useRouter();
   const [start, setStart] = useState<Start | null>(null), [tab, setTab] = useState<"link" | null>(null);
@@ -31,7 +31,8 @@ export function Add({ topic, notebook, want }: { topic?: string; /** Goes straig
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- once, when the page opens
   const blank = (p: Partial<Start> = {}): Start => ({ id: crypto.randomUUID(), base: 0, title: "", summary: "", body: { type: "doc", content: [{ type: "paragraph" }] }, labels, ...p });
   const entry = () => blank({ labels: { ...labels, type: "notebook", day: today(), season: seasonNow(), subteam: boot.subteams?.[0] ?? null } });
-  if (!start && can("write") && (notebook || want)) setStart(notebook ? entry() : blank({ title: want!.title, want: want!.id }));
+  const logged = () => blank({ labels: { ...labels, type: "log", day: log === seasonNow() ? today() : null, season: log!, subteam: boot.subteams?.[0] ?? null } });
+  if (!start && can("write") && (notebook || want || log)) setStart(notebook ? entry() : log ? logged() : blank({ title: want!.title, want: want!.id }));
   if (start) return <PageEditor start={start} />;
   const write = (p: Partial<Start> = {}) => setStart(blank(p));
   const read = (f: File) => save(async () => {
