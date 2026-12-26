@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { rpc } from "@/lib/inventory-client";
 import { STATIONS, matchName, parseSchedule, parseTeams, stationName } from "@/lib/scouting";
-import { btnCta, btnGhost, btnSmall, card, inputCls, muted, sectionTitle } from "@/app/portal/inventory/_components/ui";
+import { btnCta, btnGhost, btnSmall, card, inputCls, muted, sectionTitle } from "./ui";
 import { addFromScouting } from "@/app/portal/events/actions";
 import { Page, useLoad, useSave, useScouting, type EventRow } from "./shell";
 import type { EventData } from "./Overview";

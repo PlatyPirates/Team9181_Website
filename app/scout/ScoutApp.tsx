@@ -55,7 +55,7 @@ function App() {
         <div className="mx-auto max-w-3xl p-4 pb-0 sm:px-6"><Btn main className="min-h-[68px] w-full" onClick={() => s.setOpen(true)}>Continue {entryTitle(s.draft)}</Btn></div>
       )}
       {!s.bundle || !pack ? tab !== "device" && (
-        <div className="mx-auto max-w-3xl p-4 sm:p-6"><Note>{s.busy ? "Getting the event…" : s.bundle ? "This event has no published season pack yet. A Lead picks one in the portal, under Scouting." : s.online ? "No event is set up yet. Someone who runs events adds it in the portal, under Scouting." : "This device needs to go online once to get the event, or scan it from another device under Device."}</Note></div>
+        <div className="mx-auto max-w-3xl p-4 sm:p-6"><Note>{s.busy ? "Getting the event…" : s.bundle ? "This event has no published season pack yet. A Lead picks one in the portal, under Competition → Admin → Events." : s.online ? "No event is set up yet. Someone who runs events adds it in the portal, under Competition → Admin → Events." : "This device needs to go online once to get the event, or scan it from another device under Device."}</Note></div>
       ) : tab === "match" ? <MatchTab /> : tab === "pit" ? <PitTab />
         : tab === "send" ? <SendTab first={first} onShown={() => setFirst(null)} /> : null}
       {tab === "collect" && <CollectTab />}
@@ -108,7 +108,7 @@ function Welcome({ back }: { back: string }) {
         <input id="pair" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="off" placeholder="000000" className={`${field} text-center font-mono text-3xl tracking-[0.35em]`} />
         <Btn type="submit" disabled={busy || code.length !== 6}>{busy ? "Pairing…" : "Pair this tablet"}</Btn>
         {err && <Note bad>{err}</Note>}
-        <p className={`mb-0 text-center ${muted}`}>A Lead gets the code in the portal, under Scouting, then Tablets.</p>
+        <p className={`mb-0 text-center ${muted}`}>A Lead gets the code in the portal, under Competition → Admin → Tablets.</p>
       </form>
     </main>
   );

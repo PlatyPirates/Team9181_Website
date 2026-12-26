@@ -42,7 +42,7 @@ export function StreamPage({ url, next, now, canSet, save, onPit }: { url: strin
             {text.trim() && !streamEmbed(text) && <p className="mb-0 text-[color:var(--p-error-text)]">{/youtube\.com\/(@|c\/|user\/)/i.test(text) ? "That's a channel page. Open the live video itself and copy its link." : "That doesn't look like a YouTube video link."}</p>}
             {note}
             <div className="flex flex-wrap gap-3"><button className={cta} disabled={busy || (text.trim() ? !streamEmbed(text) : !url)}>{busy ? "Saving…" : text.trim() || !url ? "Save" : "Remove the stream"}</button>{edit && <button type="button" className={ghost} onClick={() => setEdit(false)}>Cancel</button>}</div>
-          </> : <p className="mb-0">Pick a current event first, in Scouting → Events.</p>}
+          </> : <p className="mb-0">Pick a current event first, in Competition → Admin → Events.</p>}
         </form>
       )}
     </main>

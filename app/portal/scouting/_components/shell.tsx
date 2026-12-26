@@ -1,16 +1,16 @@
 "use client";
-// Scouting's portal pages: the tabs, and what every page shares.
+// The Competition app's portal pages, laid out like Tasks: the tabs, and what every page shares.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
+import { AdminSlot, Seg, bandCls, barCls, h1Cls, slot, slotLabel, tabCls } from "@/components/portal/look";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
 import type { SctPerm } from "@/lib/scouting";
-import { errorBox, muted } from "@/app/portal/inventory/_components/ui";
+import { errorBox, muted } from "./ui";
 
 export interface EventRow { id: string; name: string; code: string | null; starts: string | null; ends: string | null; pack: string | null; active: boolean; teams: number; matches: number; entries: number }
 export interface PackRow { id: string; name: string; season: number; version: number; updated: string; /** The draft has changes nobody has published. */ changed: boolean }
-export interface DeviceRow { id: string; name: string; paired: boolean; seen: string | null; code: string | null }
+export interface DeviceRow { id: string; name: string; paired: boolean; seen: string | null; code: string | null; /** A pit screen, not a scouting tablet. */ pit?: boolean }
 interface Boot { perms: SctPerm[]; events: EventRow[]; packs: PackRow[]; devices: DeviceRow[] | null }
 
 interface Shared { boot: Boot; can: (p: SctPerm) => boolean; reload: () => Promise<void>; /** Goes up when an entry arrives. */ version: number }
@@ -37,9 +37,9 @@ export function ScoutingProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Shared | null>(() => (boot ? { boot, can: (p) => boot.perms.includes(p), reload, version } : null), [boot, reload, version]);
   if (!value) {
     return (
-      <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6">
-        <h1 className="font-display text-3xl font-extrabold text-[color:var(--p-text)]">Scouting</h1>
-        {err ? <p role="alert" className={errorBox}>{err}</p> : <p className={muted}>{boot === null ? "Scouting isn't turned on for your account. Ask a Lead." : "Loading…"}</p>}
+      <main className="px-4 py-5 md:px-7 md:py-[22px]">
+        <h1 className={h1Cls}>Competition</h1>
+        {err ? <p role="alert" className={errorBox}>{err}</p> : <p className={muted}>{boot === null ? "Competition isn't turned on for your account. Ask a Lead." : "Loading…"}</p>}
       </main>
     );
   }
@@ -47,30 +47,80 @@ export function ScoutingProvider({ children }: { children: ReactNode }) {
 }
 
 const BASE = "/portal/scouting";
-const TABS: { key: string; label: string; perm: SctPerm; admin?: boolean }[] = [
-  { key: "", label: "Overview", perm: "open_app" }, { key: "teams", label: "Teams", perm: "see_data" }, { key: "data", label: "Data", perm: "see_data" }, { key: "event", label: "Events", perm: "manage_event", admin: true },
-  { key: "packs", label: "Season packs", perm: "packs", admin: true }, { key: "tablets", label: "Tablets", perm: "tablets", admin: true }, { key: "access", label: "Permissions", perm: "manage_permissions", admin: true },
+const ADMIN: { href: string; label: string; perm: SctPerm }[] = [
+  { href: `${BASE}/event`, label: "Events", perm: "manage_event" }, { href: `${BASE}/packs`, label: "Season packs", perm: "packs" },
+  { href: `${BASE}/tablets`, label: "Tablets", perm: "tablets" }, { href: `${BASE}/access`, label: "Permissions", perm: "manage_permissions" },
 ];
+type Tab = "match" | "scouting" | "teams" | "pit" | "admin";
+const TAB: Record<string, Tab> = { "": "match", progress: "scouting", data: "scouting", teams: "teams", pit: "pit", event: "admin", packs: "admin", tablets: "admin", access: "admin" };
 
-export function Page({ title, sub, actions, need, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; need?: SctPerm; children: ReactNode }) {
+function useNav() {
   const { can } = useScouting();
   const at = usePathname().slice(BASE.length + 1).split("/")[0] ?? "";
-  const tabs = TABS.filter((t) => can(t.perm)).map((t) => ({ ...t, href: t.key ? `${BASE}/${t.key}` : BASE }));
+  return { at, active: TAB[at] ?? null, admin: ADMIN.filter((a) => can(a.perm)), teams: can("see_data") };
+}
+
+/** The band of tabs under the portal header (md and up). */
+function DesktopNav() {
+  const { at, active, admin, teams } = useNav();
+  // The Admin pages slide out beside the Admin tab when it's clicked. They start out showing on an Admin page.
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const open = picked ?? active === "admin";
+  useEffect(() => () => setPicked(null), []);  // Next keeps a page you leave, so it's put back as it was
+  const tabs: { key: Tab; href: string; label: string }[] = [
+    { key: "match", href: BASE, label: "Match day" }, { key: "scouting", href: `${BASE}/progress`, label: "Scouting" },
+    ...(teams ? [{ key: "teams" as Tab, href: `${BASE}/teams`, label: "Teams" }] : []), { key: "pit", href: `${BASE}/pit`, label: "Pit screen" },
+  ];
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 sm:py-8">
-      <nav aria-label="Scouting" className="hidden flex-wrap gap-1 border-b border-[color:var(--p-border-strong)] sm:flex">
-        {tabs.map((t) => (
-          <Link key={t.key} href={t.href} aria-current={t.key === at ? "page" : undefined}
-            className={`-mb-px border-b-[3px] px-4 py-2 text-sm font-semibold no-underline ${t.key === at ? "border-[color:var(--p-accent)]" : "border-transparent opacity-75 hover:opacity-100"}`}>{t.label}</Link>
-        ))}
-      </nav>
-      <MobileTabMenu items={tabs} active={at} label="Scouting" />
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0"><h1 className="mb-0 font-display text-3xl font-extrabold text-[color:var(--p-text)]">{title}</h1>{sub && <p className={`mb-0 mt-1 max-w-2xl ${muted}`}>{sub}</p>}</div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-      </div>
-      <div className="mt-5">{need && !can(need) ? <p className={muted}>You don&apos;t have permission to open this page.</p> : children}</div>
-    </main>
+    <nav className={`${bandCls} flex-wrap`} aria-label="Competition">
+      {tabs.map((t) => <Link key={t.key} href={t.href} aria-current={t.key === active ? "page" : undefined} className={tabCls(t.key === active)}>{t.label}</Link>)}
+      {admin.length > 0 && <button type="button" aria-expanded={open} onClick={() => setPicked(!open)} className={tabCls(active === "admin")}>Admin</button>}
+      {admin.length > 0 && (
+        <div inert={!open} className={`self-center overflow-hidden transition-[max-width,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? "max-w-[23rem] opacity-100" : "max-w-0 opacity-0"}`}>
+          <div className="w-max py-1"><Seg label="Admin" active={`${BASE}/${at}`} items={admin.map((a) => ({ key: a.href, ...a }))} /></div>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function BottomNav() {
+  const { active, admin, teams } = useNav();
+  const item = (href: string, icon: string, label: string, key?: Tab) => (
+    <Link href={href} aria-current={key && key === active ? "page" : undefined} className={slot}>
+      <span aria-hidden className="text-lg leading-none">{icon}</span><span className={slotLabel(!!key && key === active)}>{label}</span>
+    </Link>
+  );
+  return (
+    <nav aria-label="Competition" className={`${barCls} ${["grid-cols-4", "grid-cols-5", "grid-cols-6"][Number(teams) + Number(admin.length > 0)]}`}>
+      {item(BASE, "⌂", "Match", "match")}
+      {item(`${BASE}/progress`, "▦", "Scouting", "scouting")}
+      {/* A full load, because the scouting app is its own offline page. */}
+      <a href="/scout" className={slot}><span aria-hidden className="text-lg leading-none">＋</span><span className={slotLabel(false)}>Scout</span></a>
+      {teams && item(`${BASE}/teams`, "☰", "Teams", "teams")}
+      {item(`${BASE}/pit`, "▣", "Pit", "pit")}
+      {admin.length > 0 && <AdminSlot items={admin} on={active === "admin"} />}
+    </nav>
+  );
+}
+
+/** Tabs, then the page. Scouting pages get their row of joined buttons beside the title. */
+export function Page({ title, sub, actions, need, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; need?: SctPerm; children: ReactNode }) {
+  const { can } = useScouting();
+  const { at, active } = useNav();
+  const row = active === "scouting" && can("see_data") ? [{ href: `${BASE}/progress`, label: "Progress" }, { href: `${BASE}/data`, label: "Entries" }] : [];
+  return (
+    <>
+      <DesktopNav />
+      <main className="min-w-0 px-4 py-5 pb-32 text-[color:var(--p-text)] md:px-7 md:py-[22px]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0"><h1 className={h1Cls}>{title}</h1>{sub && <div className="max-w-3xl text-[13.5px] text-[color:var(--t-muted)]">{sub}</div>}</div>
+          {(row.length > 1 || actions) && <div className="flex max-w-full flex-wrap items-center gap-2">{row.length > 1 && <Seg label="Scouting" active={`${BASE}/${at}`} items={row.map((r) => ({ key: r.href, ...r }))} />}{actions}</div>}
+        </div>
+        {need && !can(need) ? <p className={muted}>You don&apos;t have permission to open this page.</p> : children}
+      </main>
+      <BottomNav />
+    </>
   );
 }
 

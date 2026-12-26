@@ -304,7 +304,7 @@ export function DeviceTab() {
       <div className={box}>
         <div className={head}>{who?.mode === "tablet" ? `Team tablet: ${who.name}` : who?.name}</div>
         <p className={`mb-3 ${muted}`}>{who?.mode === "tablet" ? "Anyone can scout on it by picking their name." : "This device scouts and collects as you."}</p>
-        {who?.mode === "member" && <a className="mr-5 inline-block py-2 text-lg font-semibold" href="/portal/scouting">Open Scouting in the portal</a>}
+        {who?.mode === "member" && <a className="mr-5 inline-block py-2 text-lg font-semibold" href="/portal/scouting">Open Competition in the portal</a>}
         {!sure ? <button type="button" className={`py-2 text-base underline ${muted}`} onClick={() => setSure(true)}>{who?.mode === "tablet" ? "Unpair this tablet" : "Use this device as a team tablet instead"}</button>
           : unsent || !online ? <Note bad>{unsent ? `${unsent} ${unsent === 1 ? "entry hasn't" : "entries haven't"} reached the portal yet. Send ${unsent === 1 ? "it" : "them"} first.` : "Do this while you're online, or you'd be locked out of the app."}</Note>
           : <Btn alert onClick={forget}>Yes, {who?.mode === "tablet" ? "unpair it" : "switch"}</Btn>}

@@ -5,9 +5,9 @@ import { requireMember, roleLabel, type Member } from "@/lib/auth";
 import { evtRoleKey } from "@/lib/events";
 import { PeopleGrid, RoleGrid, type OverrideRow, type PermDef, type PersonRow } from "./PermGrids";
 import { Page } from "../_components/shell";
-import { muted, sectionTitle } from "@/app/portal/inventory/_components/ui";
+import { muted, sectionTitle } from "../_components/ui";
 
-export const metadata: Metadata = { title: "Permissions · Scouting" };
+export const metadata: Metadata = { title: "Permissions · Competition" };
 
 // Rendered on the server like the other apps' permission pages: it's opened rarely, by a few Leads.
 export default async function ScoutingAccessPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -15,7 +15,7 @@ export default async function ScoutingAccessPage({ searchParams }: { searchParam
   const sb = await createClient();
   const { data: allowed } = await sb.rpc("sct_can", { want: "manage_permissions" });
   if (!allowed) {
-    return <Page title="Permissions"><p className={muted}>Only Leads can change Scouting permissions.</p></Page>;
+    return <Page title="Permissions"><p className={muted}>Only Leads can change Competition permissions.</p></Page>;
   }
   const tab = (await searchParams).tab === "people" ? "people" : "roles";
   const [{ data: perms }, { data: defaults }, { data: overrides }, { data: people }] = await Promise.all([
@@ -32,7 +32,7 @@ export default async function ScoutingAccessPage({ searchParams }: { searchParam
   const def = (defaults ?? []) as { role_key: string; perm: string }[];
   return (
     <Page title="Permissions"
-      sub="Each role has defaults. Override any permission for one person in the People tab. People see a change the next time they open a page in Scouting.">
+      sub="Each role has defaults. Override any permission for one person in the People tab. People see a change the next time they open a page in Competition.">
       <nav className="flex gap-2" aria-label="Permission views">
         {(["roles", "people"] as const).map((t) => (
           <Link key={t} href={`?tab=${t}`} aria-current={tab === t ? "page" : undefined}

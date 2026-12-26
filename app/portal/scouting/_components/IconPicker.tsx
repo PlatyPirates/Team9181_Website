@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { rpc } from "@/lib/inventory-client";
 import { drawIcon, ICON_BACKGROUNDS, ICON_CHOICES, iconUrl, loadPicture, type ScoutIcon } from "@/lib/scouting-icon";
-import { btnCta, btnGhost, card, muted, sectionTitle } from "@/app/portal/inventory/_components/ui";
+import { btnCta, btnGhost, card, muted, sectionTitle } from "./ui";
 import { iconChanged } from "../tablets/actions";
 import { useLoad, useSave } from "./shell";
 

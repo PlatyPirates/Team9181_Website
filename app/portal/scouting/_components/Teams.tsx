@@ -7,7 +7,7 @@ import { viewUrls } from "@/lib/files-client";
 import { BLUE, Field, INK, PathLine, RED, Robot } from "@/components/scouting/Field";
 import { OUR_TEAM, matchName, type Match, type Scores } from "@/lib/scouting";
 import { round, teamRecord, teamStats, type TeamStats } from "@/lib/scouting-stats";
-import { btnGhost, card, inputBase, muted } from "@/app/portal/inventory/_components/ui";
+import { btnGhost, card, inputBase, muted } from "./ui";
 import { Detail, PLAIN, packFor, type Loaded } from "./Data";
 import { Page, useLoad, useScouting, type EventRow } from "./shell";
 
@@ -66,7 +66,7 @@ export function TeamsPage({ event }: { event?: string }) {
         <label className="flex items-center gap-2 text-sm">Sort by <select className={inputBase} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="team">Team number</option><option value="points">Average points</option><option value="record">Win record</option></select></label>
       </div>
       {err && <p role="alert" className="text-[color:var(--p-error-text)]">{err}</p>}
-      {data && !shown.length && <p className={muted}>{data.teams.length ? `No team matches “${find.trim()}”.` : "No teams yet. Paste the team list on the Events tab."}</p>}
+      {data && !shown.length && <p className={muted}>{data.teams.length ? `No team matches “${find.trim()}”.` : "No teams yet. Paste the team list under Admin → Events."}</p>}
       <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {ev && shown.map(({ t, s, r, pit, photo }) => (
           <li key={t.team} className="min-w-0">

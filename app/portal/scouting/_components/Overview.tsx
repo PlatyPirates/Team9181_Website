@@ -3,44 +3,99 @@ import Link from "next/link";
 import { rpc } from "@/lib/inventory-client";
 import { useState, useSyncExternalStore } from "react";
 import { OUR_TEAM, STATIONS, matchName, stationName, type Match } from "@/lib/scouting";
-import { btnCta, btnGhost, btnSmall, card, inputBase, muted } from "@/app/portal/inventory/_components/ui";
+import { btnCta, btnSmall, card, inputBase, lbl, muted } from "./ui";
 import { MatchDay } from "@/components/scouting/MatchDay";
 import { Page, useLoad, useScouting } from "./shell";
 
 export interface EventData { teams: [number, string | null][]; matches: Match[]; coverage: Record<string, string[]>; pits: number[] }
 
-export function Overview() {
-  const { boot, can } = useScouting();
+/** The current event and how much of it has been scouted. */
+function useCurrent() {
+  const { boot } = useScouting();
   const ev = boot.events.find((e) => e.active);
   const { data, err } = useLoad<EventData | null>(ev?.id ?? "", () => (ev ? rpc<EventData>("sct_event", { p_event: ev.id }) : Promise.resolve(null)));
   const pack = boot.packs.find((p) => p.id === ev?.pack);
+  const started = data?.matches.filter(([k]) => data.coverage[k]?.length) ?? [];
+  const seen = started.reduce((n, [k]) => n + data!.coverage[k]!.length, 0);
+  /** Matches someone started scouting, with the robots nobody has. */
+  const holes = started.map(([k, t]) => ({ k, robots: STATIONS.map((s, i) => ({ s, team: t[i]! })).filter((x) => !data!.coverage[k]!.includes(x.s)) })).filter((x) => x.robots.length);
+  const sub = ev ? [ev.name, ev.starts && new Date(`${ev.starts}T12:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" }), pack && `${pack.name}, version ${pack.version}`].filter(Boolean).join(" · ") : "No event is set up yet.";
+  return { ev, data, err, pack, started, seen, holes, missing: holes.reduce((n, h) => n + h.robots.length, 0), sub };
+}
+
+export function Overview() {
+  const { boot, can } = useScouting();
+  const { ev, data, err, pack, started, seen, missing, sub } = useCurrent();
   const todo: [boolean, string, string][] = [
     [boot.packs.some((p) => p.version > 0), "Make a season pack and publish it", "packs"], [!!ev, "Add the event", "event"],
     [!!pack?.version, "Give the event a published season pack", "event"], [!!ev?.matches, "Paste in the match schedule", "event"], [!!boot.devices?.some((d) => d.paired), "Pair the team tablets", "tablets"],
   ];
-  const seen = data ? data.matches.reduce((n, [k]) => n + (data.coverage[k]?.length ?? 0), 0) : 0;
-  const started = data?.matches.filter(([k]) => data.coverage[k]?.length) ?? [];
-  const holes = started.flatMap(([k, t]) => STATIONS.map((s, i) => ({ k, s, team: t[i]! })).filter((x) => !data!.coverage[k]!.includes(x.s)));
   return (
-    <Page title={ev?.name ?? "Scouting"} sub={ev ? [ev.starts && new Date(`${ev.starts}T12:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" }), pack && `${pack.name}, version ${pack.version}`].filter(Boolean).join(" · ") : "No event is set up yet."}
-      actions={<><Link href="/pit" className={btnGhost}>Pit screen</Link><a href="/scout" className={btnCta}>Start scouting</a></>}>
-      {can("packs") && can("manage_event") && todo.some(([ok]) => !ok) && (
-        <div className={`${card} mb-5 p-4`}><h2 className="mb-2 font-display text-lg font-bold text-[color:var(--p-text)]">Before the event</h2>
-          <ul className="grid list-none gap-1 p-0">{todo.map(([ok, t, to]) => <li key={t}>{ok ? "✓ " : "○ "}{ok ? <span className={muted}>{t}</span> : <Link href={`/portal/scouting/${to}`}>{t}</Link>}</li>)}</ul>
+    <Page title="Match day" sub={sub} actions={<a href="/scout" className={btnCta}>Start scouting</a>}>
+      <div className="grid grid-cols-1 gap-[22px] lg:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="min-w-0">
+          {ev && <MatchDay key={ev.id} />}
+          {err && <p role="alert" className="text-[color:var(--p-error-text)]">{err}</p>}
+          {data && <Matches data={data} />}
+          {!ev && <p className={`${card} p-4 text-sm text-[color:var(--t-muted)]`}>Once an event is set up, our matches and queue times show here.</p>}
         </div>
-      )}
-      {ev && <MatchDay key={ev.id} className="mb-5" />}
+        <aside className="grid content-start gap-3.5">
+          {can("packs") && can("manage_event") && todo.some(([ok]) => !ok) && (
+            <section className={`${card} p-[18px]`}><h2 className={`mb-2 font-body ${lbl}`}>Before the event</h2>
+              <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">{todo.map(([ok, t, to]) => <li key={t}>{ok ? "✓ " : "○ "}{ok ? <span className={muted}>{t}</span> : <Link href={`/portal/scouting/${to}`}>{t}</Link>}</li>)}</ul>
+            </section>
+          )}
+          {data && (
+            <section className={`${card} p-[18px]`}>
+              <h2 className={`font-body ${lbl}`}>Scouting so far</h2>
+              <Numbers list={[[seen, "robots"], [missing, "missing"], [data.pits.length, "pits"]]} />
+              <p className="mb-0 mt-2 text-xs text-[color:var(--t-muted)]">{started.length} of {data.matches.length} matches started. <Link href="/portal/scouting/progress" className="font-semibold">See what&apos;s missing →</Link></p>
+            </section>
+          )}
+        </aside>
+      </div>
+    </Page>
+  );
+}
+
+const Numbers = ({ list }: { list: [number | string, string][] }) => (
+  <div className="mt-2.5 grid auto-cols-fr grid-flow-col text-center">
+    {list.map(([n, t]) => <div key={t}><div className={`font-display text-[28px] font-extrabold leading-tight ${t === "missing" && n ? "text-[color:var(--t-late)]" : "text-[color:var(--t-title)]"}`}>{n}</div><div className="text-xs text-[color:var(--t-muted)]">{t}</div></div>)}
+  </div>
+);
+
+/** What still needs a scout: robots missed in matches, and pits nobody has visited. */
+export function ProgressPage() {
+  const { can } = useScouting();
+  const { ev, data, err, started, seen, holes, missing, sub } = useCurrent();
+  const pits = data?.teams.filter(([n]) => n !== OUR_TEAM && !data.pits.includes(n)) ?? [];
+  const team = (n: number, extra = "") => {
+    const cls = `rounded-md border-2 px-2 py-0.5 font-mono text-xs font-semibold text-[color:var(--p-text)]! no-underline ${extra || "border-[color:var(--p-border-strong)]"}`;
+    return can("see_data") ? <Link href={`/portal/scouting/teams/${n}`} className={cls}>{n}</Link> : <span className={cls}>{n}</span>;
+  };
+  return (
+    <Page title="Scouting" sub={sub} actions={<a href="/scout" className={btnCta}>Start scouting</a>}>
       {err && <p role="alert" className="text-[color:var(--p-error-text)]">{err}</p>}
+      {!ev && <p className={`${card} p-4 text-sm text-[color:var(--t-muted)]`}>Once an event is set up, this shows what still needs a scout.</p>}
       {data && (
-        <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {([[`${started.length} of ${data.matches.length}`, "matches started"], [seen, "robots scouted"], [holes.length, "robots missing"], [`${data.pits.length} of ${data.teams.length}`, "pits visited"]] as const).map(([n, t]) => (
-              <div key={t} className={`${card} px-4 py-3`}><div className="font-display text-2xl font-bold">{n}</div><div className={`text-sm ${muted}`}>{t}</div></div>
-            ))}
+        <div className="grid grid-cols-1 gap-[22px] lg:grid-cols-[minmax(0,1fr)_330px]">
+          <div className="min-w-0">
+            <h2 className={`mb-1.5 font-body ${lbl}`}>Robots missed in matches</h2>
+            {holes.length ? (
+              <ul className={`${card} m-0 list-none p-0`}>{holes.map(({ k, robots }) => (
+                <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[color:var(--t-row-line)] px-3.5 py-2.5 last:border-b-0">
+                  <b className="w-24 shrink-0">{matchName(k)}</b><span className="flex flex-wrap gap-1.5">{robots.map(({ s, team: n }) => <span key={s} title={stationName(s)}>{team(n, s[0] === "r" ? "border-[#b91c1c]" : "border-[#1d4ed8]")}</span>)}</span>
+                </li>
+              ))}</ul>
+            ) : <p className={`${card} p-4 text-sm text-[color:var(--t-muted)]`}>{started.length ? "Every robot was scouted in every match you started." : "No matches have been scouted yet."}</p>}
+            <h2 className={`mb-1.5 mt-5 font-body ${lbl}`}>Pits to visit</h2>
+            <div className={`${card} p-4`}>{pits.length ? <span className="flex flex-wrap gap-1.5">{pits.map(([n]) => <span key={n}>{team(n)}</span>)}</span> : <span className="text-sm text-[color:var(--t-muted)]">{data.teams.length ? "Every pit has been visited." : "The team list isn't in yet."}</span>}</div>
           </div>
-          {holes.length > 0 && <p className="mt-4">Still missing: {holes.slice(0, 12).map((h) => `${matchName(h.k)} ${stationName(h.s)} (${h.team})`).join(", ")}{holes.length > 12 ? ` and ${holes.length - 12} more` : ""}</p>}
-          <Matches data={data} />
-        </>
+          <aside className="grid content-start gap-3.5">
+            <section className={`${card} p-[18px]`}><h2 className={`font-body ${lbl}`}>Matches</h2><Numbers list={[[started.length, "started"], [seen, "robots"], [missing, "missing"]]} /></section>
+            <section className={`${card} p-[18px]`}><h2 className={`font-body ${lbl}`}>Pits</h2><Numbers list={[[data.pits.length, "visited"], [pits.length, "to visit"]]} /></section>
+          </aside>
+        </div>
       )}
     </Page>
   );
@@ -69,7 +124,7 @@ function Matches({ data }: { data: EventData }) {
   const see = can("see_data");
   return (
     <section className="mt-6">
-      <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">Matches</h2>
+      <h2 className={`mb-2 font-body ${lbl}`}>All matches</h2>
       {!data.matches.length ? <p className={muted}>The schedule isn&apos;t in yet.</p> : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">

@@ -206,7 +206,7 @@ export async function setUpScouting(id: string): Promise<ActionState> {
     const { error } = await sb.rpc("sct_event_from_portal", { p_portal: id });
     if (error) return { error: error.message };
     refresh(id);
-    return { ok: true, message: "Scouting is set up. Next, paste its teams and schedule there." };
+    return { ok: true, message: "It's set up in the Competition app. Next, paste its teams and schedule there." };
   } catch (e) {
     return err(e);
   }

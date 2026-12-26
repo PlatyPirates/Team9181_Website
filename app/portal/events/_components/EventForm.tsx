@@ -114,8 +114,8 @@ export function EventForm({ mode, types, subteams, event, scouting }: {
       {mode === "create" && scouting && t?.hour_type === "competition" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="scouting" defaultChecked className="mt-1" />
-            <span>Set it up in Scouting too <span className={muted}>(same name and dates; if Scouting already has an event on these dates, they&apos;re linked)</span></span></label>
-          <Field label="FIRST event code (optional)" hint="Such as TXSPA. You can add it later in Scouting.">
+            <span>Set it up in the Competition app too <span className={muted}>(same name and dates; if it already has an event on these dates, they&apos;re linked)</span></span></label>
+          <Field label="FIRST event code (optional)" hint="Such as TXSPA. You can add it later in the Competition app.">
             <input name="scouting_code" maxLength={12} className={inputCls} />
           </Field>
         </div>

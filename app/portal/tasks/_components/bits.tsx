@@ -12,10 +12,8 @@ export const chipBtn = (on: boolean) =>
     ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
     : "border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] text-[color:var(--p-text)]"}`;
 
+export { box, lbl, solidBtn } from "@/components/portal/look";
 export const redText = "text-[color:var(--t-late)]";
-export const lbl = "text-xs font-semibold uppercase tracking-[0.06em] text-[color:var(--t-muted)]";
-export const box = "portal-surface rounded-[14px] border border-[color:var(--t-line)] bg-[color:var(--p-surface)] shadow-[0_1px_2px_rgba(63,15,26,0.06)]";
-export const solidBtn = "inline-flex items-center justify-center rounded-xl bg-[color:var(--p-cta-bg)] px-3.5 py-[9px] text-[13px] font-bold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)] disabled:opacity-60";
 export const tint = (c: string) => ({ "--c": c }) as CSSProperties;
 /** "Leo T." */
 export const short = (name: string | undefined) => { const w = (name ?? "Someone").trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1]![0]}.` : w[0]!; };

@@ -35,8 +35,8 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
   const [collapsed, setCollapsed] = useState(initial === "collapsed");
   const [peek, setPeek] = useState(false); // rail only: names are out while hovered / tabbed into
   const [drawer, setDrawer] = useState(false);
-  // Tasks has its own bar along the bottom of a phone, so there the button is just the icon, above the bar.
-  const small = inApp(pathname, "/portal/tasks");
+  // Tasks and Competition have their own bar along the bottom of a phone, so there the button is just the icon, above the bar.
+  const small = inApp(pathname, "/portal/tasks") || inApp(pathname, "/portal/scouting");
   const [tucked, setTucked] = useTucked(small);
 
   // Close the phone drawer after navigating.

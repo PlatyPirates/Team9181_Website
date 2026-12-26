@@ -5,7 +5,7 @@ import { downloadCsv, rpc } from "@/lib/inventory-client";
 import { viewUrls } from "@/lib/files-client";
 import { BLUE, Field, PathLine, RED, Robot } from "@/components/scouting/Field";
 import { STEPS, allQuestions, answerText, entryTitle, matchName, matchSort, points, stationName, type Answers, type Entry, type Pack, type PathValue, type Pt, type Question } from "@/lib/scouting";
-import { btnGhost, btnSmall, card, inputBase, muted } from "@/app/portal/inventory/_components/ui";
+import { btnGhost, btnSmall, card, inputBase, muted } from "./ui";
 import { Page, useLoad, useSave, useScouting } from "./shell";
 
 export interface Row { id: string; kind: Entry["kind"]; match: string | null; team: number | null; station: string | null; name: string; pack: string | null; packv: number | null; data: Record<string, unknown>; at: string; got: string; via: "direct" | "tablet" | "qr"; replaces: string | null; removed: boolean; replaced: boolean; tablet: string | null; carrier: string | null }
@@ -43,7 +43,7 @@ export function EntriesPage() {
         ...cols.map((c) => { const v = (e.data as Answers)[c.id]; return v === undefined ? "" : typeof v === "number" ? v : c.type === "spot" ? (v as Pt).join(" ") : answerText(c, v); })])]);
   };
   return (
-    <Page title="Data" need="see_data" sub="Everything scouts have sent, to check and tidy. For how a team is doing, open Teams." actions={<button className={btnGhost} disabled={!rows.length} onClick={csv}>Download spreadsheet</button>}>
+    <Page title="Scouting" need="see_data" sub="Everything scouts have sent, to check and tidy. For how a team is doing, open Teams." actions={<button className={btnGhost} disabled={!rows.length} onClick={csv}>Download spreadsheet</button>}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {boot.events.length > 1 && <select aria-label="Event" className={inputBase} value={ev?.id} onChange={(e) => setPicked(e.target.value)}>{boot.events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>}
         <input className={inputBase} placeholder="Team, match or scout" aria-label="Find entries" value={q} onChange={(e) => setQ(e.target.value)} />

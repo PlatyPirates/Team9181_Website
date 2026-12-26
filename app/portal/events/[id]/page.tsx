@@ -264,13 +264,13 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
           {scouting && (scouting.event || scouting.manage) && (
             <section className={`${panel} space-y-2`}>
-              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Scouting</h2>
+              <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Matches and scouting</h2>
               {scouting.event ? (
-                <Link href={scouting.manage ? `/portal/scouting/event?open=${scouting.event.id}` : "/portal/scouting"} className="font-semibold underline">Open {scouting.event.name} in Scouting</Link>
+                <Link href={scouting.manage ? `/portal/scouting/event?open=${scouting.event.id}` : "/portal/scouting"} className="font-semibold underline">Open {scouting.event.name} in Competition</Link>
               ) : (
                 <>
-                  <p className={`text-sm ${muted}`}>Scouting doesn&apos;t have this competition yet.</p>
-                  <Act className={btnGhost} action={setUpScouting.bind(null, id)}>Set up scouting</Act>
+                  <p className={`text-sm ${muted}`}>The Competition app doesn&apos;t have this one yet.</p>
+                  <Act className={btnGhost} action={setUpScouting.bind(null, id)}>Set it up in Competition</Act>
                 </>
               )}
             </section>

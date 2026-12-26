@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { rpc } from "@/lib/inventory-client";
 import type { Pack } from "@/lib/scouting";
 import { PACK_2026 } from "@/lib/scouting-2026";
-import { btnCta, btnSmall, card, muted } from "@/app/portal/inventory/_components/ui";
+import { btnCta, btnSmall, card, muted } from "./ui";
 import { Page, useSave, useScouting, type PackRow } from "./shell";
 
 export function PackList() {

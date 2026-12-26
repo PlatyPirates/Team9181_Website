@@ -41,7 +41,7 @@ function Welcome({ onPaired }: { onPaired: (token: string) => void }) {
     <main className="flex min-h-[100dvh] items-center justify-center p-6">
       <form onSubmit={go} className="portal-surface w-full max-w-md rounded-2xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-8 text-center">
         <h1 className="font-display text-3xl font-extrabold !text-[color:var(--p-text)]">Pit screen</h1>
-        <p className={`mt-2 ${muted}`}>For a TV or a shared tablet, type a 6-digit code from Scouting → Tablets.</p>
+        <p className={`mt-2 ${muted}`}>For a TV or a shared tablet, type the 6-digit code from Competition → Pit screen.</p>
         <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" aria-label="Pairing code" placeholder="000000" className="mt-4 w-full rounded-xl border-2 border-[color:var(--p-border-strong)] bg-transparent py-4 text-center font-mono text-4xl tracking-[0.3em]" />
         {err && <p role="alert" className="mt-3 text-sm text-[color:var(--p-error-text)]">{err}</p>}
         <button disabled={busy || code.length !== 6} className={`${cta} mt-4 w-full`}>{busy ? "Pairing…" : "Pair this screen"}</button>
@@ -59,6 +59,7 @@ function Real({ token, setToken, onTheme }: { token: string | null; setToken: (t
     try {
       const r = await rpc<Pit | null>("sct_pit", { p_token: token });
       if (!r && token) return setToken(null);
+      if (token) rpc("sct_pit_seen", { p_token: token }).catch(() => { /* only for "last on" in the portal */ });
       setPit(r); setOffline(null); put(LAST, r ? JSON.stringify({ at: Date.now(), pit: r }) : null);
     } catch (e) {
       let last: { at: number; pit: Pit } | null = null;
@@ -223,7 +224,7 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
                 </section>
               )}
             </>
-          ) : <section className={`${panel} grid flex-1 place-items-center py-[3em] text-center font-display text-[1.6em] font-bold`}>{!day ? "No current event. Pick one in Scouting → Events." : rows.length ? `All ${rows.length} of our scheduled matches are played.` : "Our matches aren't in yet. They show up when the schedule is pasted in Scouting → Events."}</section>}
+          ) : <section className={`${panel} grid flex-1 place-items-center py-[3em] text-center font-display text-[1.6em] font-bold`}>{!day ? "No current event. Pick one in Competition → Admin → Events." : rows.length ? `All ${rows.length} of our scheduled matches are played.` : "Our matches aren't in yet. They show up when the schedule is pasted in Competition → Admin → Events."}</section>}
         </main>
         <aside className="flex min-h-0 min-w-0 flex-col gap-[1em] lg:overflow-y-auto">
           {ask && (

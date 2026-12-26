@@ -6,7 +6,7 @@ import { Q_TYPES, STEPS, newId, type Answer, type Answers, type Option, type Pac
 import { Ask } from "@/app/scout/_components/Questions";
 import { Field } from "@/components/scouting/Field";
 import { shrinkPhoto } from "@/lib/receipt-photo";
-import { btnCta, btnGhost, btnSmall, card, inputBase, inputCls, muted } from "@/app/portal/inventory/_components/ui";
+import { btnCta, btnGhost, btnSmall, card, inputBase, inputCls, muted } from "./ui";
 import { Page, useLoad, useSave, useScouting } from "./shell";
 
 interface Loaded { id: string; name: string; season: number; version: number; draft: Pack }
