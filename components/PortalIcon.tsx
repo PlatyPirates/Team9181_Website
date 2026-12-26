@@ -1,7 +1,7 @@
 import type React from "react";
 import type { SVGProps } from "react";
 
-export type IconName = "calendar" | "sponsors" | "inventory" | "attendance" | "outreach" | "roster" | "admin" | "scouting" | "documentation" | "training" | "profile" | "tasks" | "purchase" | "permissions" | "recruiting" | "finances";
+export type IconName = "calendar" | "sponsors" | "inventory" | "attendance" | "outreach" | "roster" | "admin" | "scouting" | "documentation" | "training" | "profile" | "tasks" | "purchase" | "settings" | "website" | "recruiting" | "finances";
 
 const base = {
   viewBox: "0 0 24 24",
@@ -163,14 +163,25 @@ function Purchase(p: SVGProps<SVGSVGElement>) {
   );
 }
 
-function Permissions(p: SVGProps<SVGSVGElement>) {
-  // Key
+function Settings(p: SVGProps<SVGSVGElement>) {
+  // Sliders
   return (
     <svg {...base} {...p}>
-      <circle cx="8" cy="12" r="4" />
-      <path d="M12 12h9" />
-      <path d="M17 12v4" />
-      <path d="M20 12v3" />
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </svg>
+  );
+}
+
+function Website(p: SVGProps<SVGSVGElement>) {
+  // Globe: the public website's settings, inside the Settings app
+  return (
+    <svg {...base} {...p}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3c3 3 3 15 0 18" />
+      <path d="M12 3c-3 3-3 15 0 18" />
     </svg>
   );
 }
@@ -214,7 +225,8 @@ const MAP: Record<IconName, (p: SVGProps<SVGSVGElement>) => React.ReactElement> 
   profile: Profile,
   tasks: Tasks,
   purchase: Purchase,
-  permissions: Permissions,
+  settings: Settings,
+  website: Website,
   recruiting: Recruiting,
   finances: Finances,
 };

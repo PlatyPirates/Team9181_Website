@@ -36,8 +36,8 @@ export default function PortalBackButton() {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   if (NO_BACK.has(pathname) || !pathname.startsWith("/portal/")) return null;
   const href = parentOf(pathname);
-  // On wider screens Tasks, Competition and Documentation have their tabs right under the header, with the apps panel beside them.
-  const phoneOnly = /^\/portal\/(tasks|scouting|documentation)(\/|$)/.test(pathname);
+  // On wider screens Tasks, Competition, Documentation and Settings have their tabs right under the header, with the apps panel beside them.
+  const phoneOnly = /^\/portal\/(tasks|scouting|documentation|settings)(\/|$)/.test(pathname);
   return (
     <div className={`mx-auto max-w-[1700px] px-4 pt-6 sm:px-6${phoneOnly ? " md:hidden" : ""}`}>
       <Link

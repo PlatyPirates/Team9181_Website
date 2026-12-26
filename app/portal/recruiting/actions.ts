@@ -1,8 +1,9 @@
 "use server";
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { requireLead, requireMember } from "@/lib/auth";
 import { ALERT_KINDS, KINDS, STATUSES, TEAM_EMAIL_KINDS, cleanGoogleUrl, type InquiryStatus } from "@/lib/recruiting";
+import { TOPIC_ERROR, TOPIC_RULE } from "@/lib/alerts";
 import { SOURCES_TAG } from "@/lib/recruiting-sources";
 import { sendTestPush } from "@/lib/recruiting-server";
 
@@ -61,35 +62,42 @@ export async function regenerateSecret() {
 
 export interface PrefsState { ok?: string; error?: string }
 
-export async function savePrefs(_prev: PrefsState, formData: FormData): Promise<PrefsState> {
+/** Phone alerts for every app: the ntfy topic, on or off, and a test. Set in one place, Settings (also shown on Profile). */
+export async function savePhone(_prev: PrefsState, formData: FormData): Promise<PrefsState> {
   const me = await requireMember("/portal/profile");
-  const kinds = ALERT_KINDS.filter((k) => formData.get(`kind_${k}`) === "on");
-  const ntfy_enabled = formData.get("ntfy_enabled") === "on";
+  const intent = formData.get("intent");
   const ntfy_topic = String(formData.get("ntfy_topic") ?? "").trim();
-  if (ntfy_topic && !/^[A-Za-z0-9_-]{6,64}$/.test(ntfy_topic))
-    return { error: "Topic name: 6–64 letters, numbers, dashes or underscores." };
-  if (ntfy_enabled && !ntfy_topic) return { error: "Add a topic name to turn on phone alerts." };
+  if (intent !== "off" && !TOPIC_RULE.test(ntfy_topic)) return { error: TOPIC_ERROR };
   const sb = await createClient();
-  // Only Leads pick Join Us / sign-up alert kinds; everyone else just sets email + phone
-  // (used for calendar alerts and reminders), so leave their kinds alone.
   const { error } = await sb.from("notification_prefs").upsert({
     user_id: me.id,
-    email_alerts: formData.get("email_alerts") === "on",
-    ntfy_enabled,
-    ntfy_topic: ntfy_topic || null,
-    ...(me.role === "lead" ? { kinds } : {}),
+    // Turning phone alerts off keeps the topic, so turning them back on needs no new setup.
+    ...(intent === "off" ? { ntfy_enabled: false } : { ntfy_enabled: true, ntfy_topic }),
     updated_at: new Date().toISOString(),
-  });
+  }, { onConflict: "user_id" });
   if (error) return { error: error.message };
-  if (formData.get("intent") === "test") {
-    if (!ntfy_topic) return { error: "Add a topic name first." };
-    const ok = await sendTestPush(ntfy_topic);
-    return ok ? { ok: "Saved, and a test alert was sent. Check your phone." } : { error: "Saved, but ntfy didn't accept the test alert." };
-  }
-  revalidatePath("/portal/profile");
-  return { ok: "Saved." };
+  refresh();
+  if (intent === "off") return { ok: "Phone alerts are off." };
+  if (intent !== "test") return { ok: "✓ Saved" };
+  const ok = await sendTestPush(ntfy_topic).catch(() => false);
+  return ok ? { ok: "Test alert sent. Check your phone." } : { error: "Saved, but ntfy didn't accept the test alert. Try again in a minute." };
 }
 
+/** Leads: Join Us forms and new portal accounts, which ones and how. */
+export async function saveJoinAlerts(_prev: PrefsState, formData: FormData): Promise<PrefsState> {
+  const me = await requireLead("/portal/profile");
+  const sb = await createClient();
+  const { error } = await sb.from("notification_prefs").upsert({
+    user_id: me.id,
+    kinds: ALERT_KINDS.filter((k) => formData.get(`kind_${k}`) === "on"),
+    join_email: formData.get("join_email") === "on",
+    join_push: formData.get("join_push") === "on",
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id" });
+  if (error) return { error: error.message };
+  refresh();
+  return { ok: "✓ Saved" };
+}
 
 /** Which alert emails go to the team inbox. Shared by all Leads. */
 export async function saveTeamEmailPrefs(_prev: PrefsState, formData: FormData): Promise<PrefsState> {
@@ -103,6 +111,6 @@ export async function saveTeamEmailPrefs(_prev: PrefsState, formData: FormData):
     .select("id");
   if (error) return { error: error.message };
   if (!data?.length) return { error: "Run migration 0020_team_alert_settings.sql in Supabase first." };
-  revalidatePath("/portal/profile");
-  return { ok: "Saved for the whole team." };
+  refresh();
+  return { ok: "✓ Saved for the whole team." };
 }

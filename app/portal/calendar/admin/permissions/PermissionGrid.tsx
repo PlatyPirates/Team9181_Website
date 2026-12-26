@@ -15,10 +15,14 @@ export interface GridMember {
 export default function PermissionGrid({
   members, catalog, myId,
 }: { members: GridMember[]; catalog: { key: string; label: string; description: string }[]; myId: string }) {
-  const [rows, setRows] = useState(() => new Map(members.map((m) => [m.id, new Set(m.perms)])));
+  const fresh = () => new Map(members.map((m) => [m.id, new Set(m.perms)]));
+  const [rows, setRows] = useState(fresh);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<{ id: string; text: string; bad?: boolean } | null>(null);
-  const [, startTransition] = useTransition();
+  const [pending, startTransition] = useTransition();
+  // Follow a change made in Settings, but not while a click here is still saving.
+  const [last, setLast] = useState(members);
+  if (!pending && members !== last) { setLast(members); setRows(fresh()); }
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -40,7 +44,7 @@ export default function PermissionGrid({
         setRows((r) => new Map(r).set(userId, back));
         setStatus({ id: userId, text: res.error, bad: true });
       } else {
-        setStatus({ id: userId, text: "Saved" });
+        setStatus({ id: userId, text: "✓ Saved" });
       }
     });
   };

@@ -25,7 +25,8 @@ export const useInv = () => {
   return v;
 };
 
-export function InvProvider({ children }: { children: ReactNode }) {
+/** `bare` leaves out the phone bar: the Settings app shows Inventory's settings under its own. */
+export function InvProvider({ bare, children }: { bare?: boolean; children: ReactNode }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [perms, setPerms] = useState<Set<InvPerm>>(new Set());
   const [counts, setCounts] = useState({ requests: 0, low: 0 });
@@ -50,6 +51,7 @@ export function InvProvider({ children }: { children: ReactNode }) {
     catalog, perms, can: (p) => perms.has(p), counts, ready, error, reloadCatalog, refreshCounts,
   }), [catalog, perms, counts, ready, error, reloadCatalog, refreshCounts]);
 
+  if (bare) return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
   return (
     <Ctx.Provider value={value}>
       <div className="pb-24 md:pb-0">{children}</div>

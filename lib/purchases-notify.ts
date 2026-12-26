@@ -3,6 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
 import { money, ref } from "@/lib/purchases";
 import { cycleLabel } from "@/lib/subscriptions";
+import { topicFor } from "@/lib/alerts";
 
 // Purchases alerts by email (Resend) and phone push (ntfy), using the same
 // notification_prefs row as Join Us and calendar alerts. Members switch them off with
@@ -18,7 +19,7 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
   const admin = createAdminClient();
   const [{ data: people }, { data: prefs }] = await Promise.all([
     admin.from("profiles").select("id, email, status").in("id", ids),
-    admin.from("notification_prefs").select("user_id, pur_email, pur_push, ntfy_enabled, ntfy_topic").in("user_id", ids),
+    admin.from("notification_prefs").select("*").in("user_id", ids),
   ]);
   const byId = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
   const link = `${siteUrl()}${alert.path}`;
@@ -30,7 +31,8 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
     if (p.status !== "active") continue;
     const pr = byId.get(p.id as string);
     const wantsEmail = opts.email !== false && (pr ? pr.pur_email !== false : true);
-    const wantsPush = opts.push !== false && pr?.pur_push !== false && pr?.ntfy_enabled && pr?.ntfy_topic;
+    const topic = topicFor(pr, "purchases");
+    const wantsPush = opts.push !== false && pr?.pur_push !== false && topic;
     if (wantsEmail && resendKey && p.email) {
       jobs.push(fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -50,7 +52,7 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
       jobs.push(fetch(ntfyServer, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: pr!.ntfy_topic, title: alert.title, message: alert.message, click: link, tags: ["shopping_cart"] }),
+        body: JSON.stringify({ topic, title: alert.title, message: alert.message, click: link, tags: ["shopping_cart"] }),
       }).then((r) => { if (!r.ok) console.error("[purchases] ntfy failed", r.status); }));
     }
   }

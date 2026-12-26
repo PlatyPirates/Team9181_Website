@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
+import { topicFor } from "@/lib/alerts";
 
 // Inventory low-stock alerts. Postgres queues a part when it drops to Low / Below / Out
 // (inv_alerts); the background job (on the Lead's cron schedule) sends what's queued as ONE digest per person, by email
@@ -32,7 +33,7 @@ export async function runInventoryAlerts(): Promise<number | "skipped"> {
   const ids = [...byPerson.keys()];
   const [{ data: people }, { data: prefs }] = await Promise.all([
     admin.from("profiles").select("id, email, status").in("id", ids),
-    admin.from("notification_prefs").select("user_id, inv_email, inv_push, ntfy_enabled, ntfy_topic").in("user_id", ids),
+    admin.from("notification_prefs").select("*").in("user_id", ids),
   ]);
   const prefOf = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
   const resendKey = process.env.RESEND_API_KEY;
@@ -65,12 +66,13 @@ export async function runInventoryAlerts(): Promise<number | "skipped"> {
         }),
       }).then(async (r) => { if (!r.ok) console.error("[inventory] Resend failed", r.status, await r.text()); }));
     }
-    if (pr?.inv_push !== false && pr?.ntfy_enabled && pr?.ntfy_topic) {
+    const topic = topicFor(pr, "inventory");
+    if (pr?.inv_push !== false && topic) {
       sent++;
       jobs.push(fetch(ntfyServer, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: pr.ntfy_topic, title, message: list.slice(0, 8).map(line).join("\n") + (list.length > 8 ? `\n+${list.length - 8} more` : ""), click: link, tags: ["package"] }),
+        body: JSON.stringify({ topic, title, message: list.slice(0, 8).map(line).join("\n") + (list.length > 8 ? `\n+${list.length - 8} more` : ""), click: link, tags: ["package"] }),
       }).then((r) => { if (!r.ok) console.error("[inventory] ntfy failed", r.status); }));
     }
   }

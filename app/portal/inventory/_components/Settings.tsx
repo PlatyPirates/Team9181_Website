@@ -3,24 +3,28 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LOC_COLORS, SHAPES, defaultIpnCode, sizeClash, sizeKeys, partHref, shortDate, treeOrder, type Category, type Location, type Shape, type SpecField } from "@/lib/inventory";
 import { dropCatalog, errMsg, rpc, sb } from "@/lib/inventory-client";
+import AllSettingsLink from "@/components/portal/AllSettingsLink";
 import { InvPage, useInv } from "./shell";
 import { Confirm, Empty, ErrorLine, Loading, Sheet, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
 
-/** Admin settings. Each section shows only for people with that permission; RLS enforces the same rules. */
 export default function Settings() {
-  const { can, ready } = useInv();
-  if (!ready) return <InvPage eyebrow="Admin" title="Settings"><Loading /></InvPage>;
+  return <InvPage eyebrow="Admin" title="Settings" actions={<AllSettingsLink app="inventory" />}><SettingsSections /></InvPage>;
+}
+
+/** Admin settings, also shown in the Settings app. Each section shows only for people with that permission; RLS enforces the same rules. */
+export function SettingsSections() {
+  const { can, ready, error } = useInv();
+  if (!ready) return <Loading />;
+  if (error) return <ErrorLine>{error}</ErrorLine>;
   const any = can("settings") || can("manage_categories") || can("manage_locations") || can("delete_parts");
+  if (!any) return <Empty>You don&apos;t have any Inventory settings to change.</Empty>;
   return (
-    <InvPage eyebrow="Admin" title="Settings">
-      {!any && <Empty>You don&apos;t have any Inventory settings to change.</Empty>}
-      <div className="grid max-w-4xl gap-6">
-        {can("settings") && <General />}
-        {can("manage_categories") && <Categories />}
-        {can("manage_locations") && <Locations />}
-        {can("delete_parts") && <Archived />}
-      </div>
-    </InvPage>
+    <div className="grid max-w-4xl grid-cols-1 gap-6">
+      {can("settings") && <General />}
+      {can("manage_categories") && <Categories />}
+      {can("manage_locations") && <Locations />}
+      {can("delete_parts") && <Archived />}
+    </div>
   );
 }
 
@@ -53,7 +57,7 @@ function General() {
   };
   return (
     <section className={`${card} p-4`}>
-      <h2 className="font-display text-xl font-bold">General</h2>
+      <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">General</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {num("buffer_pct", "Low-stock buffer (%)", "Flag a part as Low when it's within this much above its minimum.")}
         {num("buffer_min", "Buffer at least (units)", "So a minimum of 2 still gets a warning before it hits 2.")}
@@ -80,7 +84,7 @@ function Categories() {
   return (
     <section className={`${card} p-4`}>
       <div className="flex items-baseline justify-between">
-        <h2 className="font-display text-xl font-bold">Categories</h2>
+        <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">Categories</h2>
         <button type="button" className={btnSmall} onClick={() => setEdit({ name: "", parent_id: null, fields: [], default_shape: "none", sort: 0 })}>+ Category</button>
       </div>
       <p className={`text-sm ${muted}`}>Each category has its own spec columns, used for the table, filters and the part form.
@@ -279,7 +283,7 @@ function Locations() {
   return (
     <section id="locations" className={`${card} p-4`}>
       <div className="flex items-baseline justify-between">
-        <h2 className="font-display text-xl font-bold">Locations</h2>
+        <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">Locations</h2>
         <button type="button" className={btnSmall} onClick={() => setEdit({ code: "", name: "", parent_id: null, color: null, sort: 0 })}>+ Location</button>
       </div>
       <p className={`text-sm ${muted}`}>A color set on a cabinet carries down to its shelves and bins unless they have their own.</p>
@@ -361,7 +365,7 @@ function Archived() {
   useEffect(() => { load(); }, []);
   return (
     <section className={`${card} p-4`}>
-      <h2 className="font-display text-xl font-bold">Archived parts</h2>
+      <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">Archived parts</h2>
       <ErrorLine>{err}</ErrorLine>
       {!rows ? <Loading rows={2} /> : rows.length === 0 ? <p className={`text-sm ${muted}`}>None.</p> : (
         <ul className="mt-2 divide-y divide-[color:var(--p-border)] text-sm">

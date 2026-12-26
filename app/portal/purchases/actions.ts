@@ -544,11 +544,8 @@ export async function savePayoutPrefs(_: ActionState, fd: FormData): Promise<Act
 export async function saveAlertPrefs(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, sb } = await need();
-    const topic = str(fd, "ntfy_topic", 120).replace(/[^\w-]/g, "");
-    const push = fd.get("pur_push") === "on";
     const { error } = await sb.from("notification_prefs").upsert({
-      user_id: me.id, pur_email: fd.get("pur_email") === "on", pur_push: push,
-      ...(push && topic ? { ntfy_enabled: true, ntfy_topic: topic } : {}),
+      user_id: me.id, pur_email: fd.get("pur_email") === "on", pur_push: fd.get("pur_push") === "on",
       updated_at: new Date().toISOString(),
     });
     if (error) return err(error);

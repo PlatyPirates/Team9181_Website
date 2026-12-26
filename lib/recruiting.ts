@@ -54,7 +54,7 @@ export const STATUS_LABEL: Record<InquiryStatus, string> = {
   archived: "Archived",
 };
 
-/** What a member can choose to be alerted about on Profile → Alerts: Join Us forms, plus new portal accounts. */
+/** What a member can choose to be alerted about on Settings → My Notifications: Join Us forms, plus new portal accounts. */
 export const ALERT_KINDS = [...KINDS, "signups"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_LABEL: Record<AlertKind, string> = { ...KIND_LABEL, signups: "New portal accounts" };

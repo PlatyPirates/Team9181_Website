@@ -4,6 +4,7 @@ import { siteUrl } from "@/lib/calendar/notify";
 import { shortDate } from "@/lib/funding";
 import { money2 as money } from "@/lib/finance";
 import { cycleUnit } from "@/lib/subscriptions";
+import { topicFor } from "@/lib/alerts";
 
 // Subscriptions & Renewals reminders. Once a day (8 AM Chicago, on the Lead's background
 // schedule) fin_sub_alert_batch() rolls auto-renewing subscriptions past their date forward,
@@ -45,7 +46,7 @@ export async function runSubscriptionAlerts(): Promise<number | "skipped"> {
   const ids = [...byPerson.keys()];
   const [{ data: people }, { data: prefs }] = await Promise.all([
     admin.from("profiles").select("id, email, status").in("id", ids),
-    admin.from("notification_prefs").select("user_id, sub_email, sub_push, ntfy_enabled, ntfy_topic").in("user_id", ids),
+    admin.from("notification_prefs").select("*").in("user_id", ids),
   ]);
   const prefOf = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
   const resendKey = process.env.RESEND_API_KEY;
@@ -81,13 +82,14 @@ export async function runSubscriptionAlerts(): Promise<number | "skipped"> {
         }),
       }).then(async (r) => { if (!r.ok) console.error("[subscriptions] Resend failed", r.status, await r.text()); }));
     }
-    if (pr?.sub_push !== false && pr?.ntfy_enabled && pr?.ntfy_topic) {
+    const topic = topicFor(pr, "finances");
+    if (pr?.sub_push !== false && topic) {
       sent++;
       jobs.push(fetch(ntfyServer, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          topic: pr.ntfy_topic, title,
+          topic, title,
           message: list.slice(0, 8).map(line).join("\n") + (list.length > 8 ? `\n+${list.length - 8} more` : ""),
           click: link, tags: ["repeat"], priority: urgent ? 4 : 3,
         }),

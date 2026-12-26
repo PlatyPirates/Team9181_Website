@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { ALERT_KINDS } from "@/lib/tasks";
 import { errMsg, sb } from "@/lib/tasks-client";
@@ -29,7 +30,7 @@ export function Alerts() {
       {p && (
         <div className="mt-3 grid gap-2 text-[13px]">
           <label className="flex items-center gap-2"><input type="checkbox" checked={p.tsk_email} onChange={(e) => save({ ...p, tsk_email: e.target.checked })} /> Email</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={p.tsk_push} onChange={(e) => save({ ...p, tsk_push: e.target.checked })} /> Phone push (set up under Profile → Join Us alerts)</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={p.tsk_push} onChange={(e) => save({ ...p, tsk_push: e.target.checked })} /> Phone push (<Link href="/portal/settings#phone" className="underline">set up in Settings</Link>)</label>
           <p className={`mt-2 ${lbl}`}>Tell me when</p>
           {ALERT_KINDS.map((k) => (
             <label key={k.key} className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={!p.tsk_muted.includes(k.key)}

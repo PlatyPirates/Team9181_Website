@@ -3,6 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
 import { remove } from "@/lib/files";
 import { taskHref } from "@/lib/tasks";
+import { topicFor } from "@/lib/alerts";
 
 // Tasks alerts. Postgres queues them (tsk_alerts) already limited to who should hear and what they
 // haven't muted; this sends what's queued by email (Resend) and phone push (ntfy). It runs right
@@ -44,7 +45,7 @@ export async function sendTaskAlerts(): Promise<number> {
   const ids = [...byPerson.keys()];
   const [{ data: people }, { data: prefs }] = await Promise.all([
     admin.from("profiles").select("id, email, status").in("id", ids),
-    admin.from("notification_prefs").select("user_id, tsk_email, tsk_push, ntfy_enabled, ntfy_topic").in("user_id", ids),
+    admin.from("notification_prefs").select("*").in("user_id", ids),
   ]);
   const prefOf = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
   const resendKey = process.env.RESEND_API_KEY;
@@ -74,13 +75,14 @@ export async function sendTaskAlerts(): Promise<number> {
         }),
       }).then(async (r) => { if (!r.ok) console.error("[tasks] Resend failed", r.status, await r.text()); }));
     }
-    if (pr?.tsk_push !== false && pr?.ntfy_enabled && pr?.ntfy_topic) {
+    const topic = topicFor(pr, "tasks");
+    if (pr?.tsk_push !== false && topic) {
       sent++;
       jobs.push(fetch(ntfyServer, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          topic: pr.ntfy_topic, title, click: link, tags: ["ballot_box_with_check"],
+          topic, title, click: link, tags: ["ballot_box_with_check"],
           message: list.length === 1 ? list[0]!.message || "Open the task" : list.slice(0, 8).map((r) => r.title).join("\n") + (list.length > 8 ? `\n+${list.length - 8} more` : ""),
         }),
       }).then((r) => { if (!r.ok) console.error("[tasks] ntfy failed", r.status); }));

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { savePin, setAlerts, setHidden, type ActionState } from "../actions";
@@ -48,7 +49,7 @@ export function PrefsCard({ canHide, hidden, email, push }: { canHide: boolean; 
           <input type="checkbox" className={box} checked={e} onChange={(x) => { setE(x.target.checked); run(() => setAlerts(x.target.checked, p)); }} /> Email
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" className={box} checked={p} onChange={(x) => { setP(x.target.checked); run(() => setAlerts(e, x.target.checked)); }} /> Phone push (if set up in Profile)
+          <input type="checkbox" className={box} checked={p} onChange={(x) => { setP(x.target.checked); run(() => setAlerts(e, x.target.checked)); }} /> Phone push (<Link href="/portal/settings#phone" className="underline">set up in Settings</Link>)
         </label>
       </div>
       {msg && <p className={`mt-2 text-xs ${muted}`}>{msg}</p>}

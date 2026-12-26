@@ -1,9 +1,10 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { topicFor } from "@/lib/alerts";
 
 // Calendar alerts by email (Resend) and phone push (ntfy), reusing the same
 // settings members already have under Profile → alerts. Members can switch
-// calendar alerts off with notification_prefs.cal_alerts. Never throws.
+// calendar alerts off with notification_prefs.cal_alert_email and cal_alert_push. Never throws.
 
 export function siteUrl() {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://www.team9181.org").replace(/\/$/, "");
@@ -74,19 +75,20 @@ export async function notifyMembers(userIds: string[], alert: CalendarAlert) {
     const admin = createAdminClient();
     const [{ data: people }, { data: prefs }] = await Promise.all([
       admin.from("profiles").select("id, email, status").in("id", ids),
-      admin.from("notification_prefs").select("user_id, email_alerts, ntfy_enabled, ntfy_topic, cal_alerts").in("user_id", ids),
+      admin.from("notification_prefs").select("*").in("user_id", ids),
     ]);
     const prefBy = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
     const jobs: Promise<unknown>[] = [];
     for (const p of people ?? []) {
       if (p.status !== "active") continue;
       const pref = prefBy.get(p.id as string);
-      if (pref && pref.cal_alerts === false) continue;
-      const wantsEmail = pref ? Boolean(pref.email_alerts) : true;
-      if (wantsEmail && p.email) {
-        jobs.push(sendCalendarEmail(p.email as string, alert, "Turn calendar alerts off under Team Calendar → Settings."));
+      // Before 0085_settings.sql these two columns don't exist: use the old shared switches.
+      const old = pref?.cal_alerts !== false;
+      if ((pref?.cal_alert_email ?? (old && pref?.email_alerts !== false)) && p.email) {
+        jobs.push(sendCalendarEmail(p.email as string, alert, "Turn calendar alerts off under Settings → My Notifications."));
       }
-      if (pref?.ntfy_enabled && pref.ntfy_topic) jobs.push(sendCalendarPush(pref.ntfy_topic as string, alert));
+      const topic = topicFor(pref, "calendar");
+      if ((pref?.cal_alert_push ?? old) && topic) jobs.push(sendCalendarPush(topic, alert));
     }
     await Promise.allSettled(jobs);
   } catch (e) {

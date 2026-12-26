@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { FolderPicker } from "@/app/portal/events/_components/FolderPicker";
+import AllSettingsLink from "@/components/portal/AllSettingsLink";
 import { rpc } from "@/lib/inventory-client";
 import { setCopiesFolder } from "../actions";
 import { Badge, Empty, dot } from "./bits";
@@ -9,10 +10,11 @@ import { Page, useDocs, useSave } from "./shell";
 import { btnCta, btnGhost, btnSmall, card, errorBox, inputCls, lbl, muted, okText, sectionTitle } from "./ui";
 
 export function Settings() {
-  return <Page title="Settings" need="folders"><Inner /></Page>;
+  return <Page title="Settings" need="folders" actions={<AllSettingsLink app="documentation" />}><SettingsSections /></Page>;
 }
 
-function Inner() {
+/** The settings alone, also shown in the Settings app. */
+export function SettingsSections() {
   const { data, err, reload } = useAdmin();
   if (!data) return err ? <p role="alert" className={errorBox}>{err}</p> : <p className={muted}>Loading…</p>;
   return <div className="max-w-3xl space-y-5"><Copies d={data} reload={reload} /><Months d={data} /><Deleted d={data} reload={reload} /></div>;

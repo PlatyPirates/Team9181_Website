@@ -3,6 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
 import { atLabel, whenLabel } from "@/lib/events";
 import { syncDueDocs } from "@/lib/events-prep";
+import { topicFor } from "@/lib/alerts";
 
 // Team Events alerts by email (Resend) and phone push (ntfy), from the same
 // notification_prefs row as the other apps. Members switch them off with
@@ -19,7 +20,7 @@ export async function notifyEvt(userIds: (string | null | undefined)[], alert: E
     const admin = createAdminClient();
     const [{ data: people }, { data: prefs }] = await Promise.all([
       admin.from("profiles").select("id, email, status").in("id", ids),
-      admin.from("notification_prefs").select("user_id, evt_email, evt_push, ntfy_enabled, ntfy_topic").in("user_id", ids),
+      admin.from("notification_prefs").select("*").in("user_id", ids),
     ]);
     const byId = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
     const link = `${siteUrl()}${alert.path}`;
@@ -45,11 +46,12 @@ export async function notifyEvt(userIds: (string | null | undefined)[], alert: E
           }),
         }).then(async (r) => { if (!r.ok) console.error("[events] Resend failed", r.status, await r.text()); }));
       }
-      if (pr?.evt_push !== false && pr?.ntfy_enabled && pr?.ntfy_topic) {
+      const topic = topicFor(pr, "events");
+      if (pr?.evt_push !== false && topic) {
         jobs.push(fetch(ntfyServer, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ topic: pr.ntfy_topic, title: alert.title, message: alert.message, click: link, tags: ["tada"] }),
+          body: JSON.stringify({ topic, title: alert.title, message: alert.message, click: link, tags: ["tada"] }),
         }).then((r) => { if (!r.ok) console.error("[events] ntfy failed", r.status); }));
       }
     }

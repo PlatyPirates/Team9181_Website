@@ -411,13 +411,12 @@ export async function decideRequest(formData: FormData): Promise<void> {
 // My settings: hidden groups, time zone, alerts, personal feed
 // ---------------------------------------------------------------------------
 
-export async function savePrefs(patch: { hiddenGroups?: string[]; showLocalTz?: boolean; calAlerts?: boolean; calSize?: string }): Promise<ActionResult> {
+export async function savePrefs(patch: { hiddenGroups?: string[]; showLocalTz?: boolean; calSize?: string }): Promise<ActionResult> {
   const me = await requireMember("/portal/calendar");
   const sb = await createClient();
   const row: Record<string, unknown> = { user_id: me.id, updated_at: new Date().toISOString() };
   if (patch.hiddenGroups) row.cal_hidden_groups = patch.hiddenGroups.slice(0, 50);
   if (typeof patch.showLocalTz === "boolean") row.cal_show_local_tz = patch.showLocalTz;
-  if (typeof patch.calAlerts === "boolean") row.cal_alerts = patch.calAlerts;
   if (patch.calSize === "compact" || patch.calSize === "default" || patch.calSize === "large") row.cal_size = patch.calSize;
   const { error } = await sb.from("notification_prefs").upsert(row, { onConflict: "user_id" });
   if (error) return { error: error.message };
@@ -426,7 +425,18 @@ export async function savePrefs(patch: { hiddenGroups?: string[]; showLocalTz?: 
 }
 
 export async function saveAlertsForm(formData: FormData): Promise<void> {
-  await savePrefs({ calAlerts: formData.get("cal_alerts") === "on" });
+  const me = await requireMember("/portal/calendar/settings");
+  const sb = await createClient();
+  const { error } = await sb.from("notification_prefs").upsert(
+    {
+      user_id: me.id,
+      cal_alert_email: formData.get("cal_alert_email") === "on",
+      cal_alert_push: formData.get("cal_alert_push") === "on",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" },
+  );
+  if (error) throw new Error(error.message);
   revalidatePath("/portal/calendar/settings");
 }
 

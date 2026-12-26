@@ -10,7 +10,8 @@ const pill =
   "flex cursor-pointer items-center gap-1.5 rounded-full border border-[color:var(--p-border)] px-3 py-1 text-sm has-[:checked]:border-[color:var(--p-accent)] has-[:checked]:bg-[color:var(--p-hint-bg)]";
 const label = "mb-1 block font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]";
 
-export default function GrantForm({ people }: { people: { id: string; label: string }[] }) {
+/** `only`: just the one person given, without the picker (Settings, Permissions by person). */
+export default function GrantForm({ people, only }: { people: { id: string; label: string }[]; only?: boolean }) {
   const [state, action, pending] = useKeptActionState<GrantState, FormData>(createGrant, {});
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -19,6 +20,7 @@ export default function GrantForm({ people }: { people: { id: string; label: str
   return (
     <form ref={ref} onSubmit={action} className="portal-surface space-y-4 rounded border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {only ? <input type="hidden" name="grantee" value={people[0]?.id} /> : (
         <label className="block">
           <span className={label}>Who</span>
           <select name="grantee" required defaultValue="" className={`${selectCls} w-full`}>
@@ -28,6 +30,7 @@ export default function GrantForm({ people }: { people: { id: string; label: str
             ))}
           </select>
         </label>
+        )}
         <label className="block">
           <span className={label}>Until (optional)</span>
           <input type="date" name="expires_on" className={`${selectCls} w-full`} />

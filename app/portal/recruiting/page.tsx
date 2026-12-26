@@ -40,7 +40,7 @@ export default async function RecruitingPage({ searchParams }: { searchParams: P
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/portal/profile#alerts" className={btnSmall}>My alerts</Link>
+          <Link href="/portal/settings#join" className={btnSmall}>My alerts</Link>
           <Link href="/portal/recruiting/settings" className={btnSmall}>Settings</Link>
         </div>
       </div>

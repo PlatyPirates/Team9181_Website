@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { pendingRequests, peopleNames, requireFin } from "@/lib/finance-server";
 import { money2, shortDate, todayCT } from "@/lib/finance";
 import { ref } from "@/lib/purchases";
+import PhoneNote from "@/components/portal/PhoneNote";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import {
   DUE_STYLE, KIND_LABEL, cycleLabel, cycleUnit, dueState, inDays, perMonth, perYear, type Subscription,
@@ -11,7 +12,7 @@ import {
 import { saveSubAlerts } from "./actions";
 import { loadSubs, subsNeedingAttention } from "./_data";
 import {
-  Empty, Field, FinNav, PageHead, StatusPill, Tile, btnCta, faint, inputCls, linkCls, muted, panel, sectionTitle,
+  Empty, FinNav, PageHead, StatusPill, Tile, btnCta, faint, linkCls, muted, panel, sectionTitle,
 } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Subscriptions & Renewals · Finances" };
@@ -177,11 +178,9 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
             <input type="checkbox" name="sub_email" defaultChecked={prefs?.sub_email !== false} /> Email me
           </label>
           <label className="flex items-center gap-2 text-sm text-[color:var(--p-text)]">
-            <input type="checkbox" name="sub_push" defaultChecked={prefs ? prefs.sub_push !== false && !!prefs.ntfy_enabled : false} /> Push to my phone (ntfy app)
+            <input type="checkbox" name="sub_push" defaultChecked={prefs?.sub_push !== false} /> Push to my phone
           </label>
-          <Field label="ntfy topic" hint="Install the free ntfy app and subscribe to this topic. Shared with your other alerts.">
-            <input name="ntfy_topic" defaultValue={(prefs?.ntfy_topic as string) ?? `platypirates-${ctx.me.id.slice(0, 8)}`} maxLength={120} className={inputCls} />
-          </Field>
+          <PhoneNote ready={!!(prefs?.ntfy_enabled && prefs?.ntfy_topic)} />
         </ActionForm>
       </section>
       {manage && <p className={`mt-6 text-xs ${faint}`}>Tip: to renew through the normal approval flow, open a subscription and use <b>Request the renewal in Purchases</b>.</p>}

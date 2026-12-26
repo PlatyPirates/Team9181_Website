@@ -4,9 +4,12 @@ import { getAuthUser, requireMember, type Member } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import { loadProfile } from "@/lib/profile-server";
 import ProfileView from "@/components/profile/ProfileView";
-import AlertsForm, { type Prefs } from "./AlertsForm";
+import Link from "next/link";
+import PhoneSetup from "@/components/portal/PhoneSetup";
+import { suggestTopic, teamInboxAddress } from "@/lib/alerts-server";
+import AlertsForm from "./AlertsForm";
 import TeamInboxForm from "./TeamInboxForm";
-import { TEAM_EMAIL_KINDS } from "@/lib/recruiting";
+import { ALERT_KINDS, TEAM_EMAIL_KINDS } from "@/lib/recruiting";
 import UsernameApprovals from "@/components/profile/UsernameApprovals";
 import InterestFormPrompt from "@/components/profile/InterestFormPrompt";
 
@@ -44,9 +47,8 @@ export default async function Page({
         <section id="alerts" className="mt-10 scroll-mt-24">
           <h2 className="mb-2 font-display text-2xl font-extrabold text-[color:var(--p-text)]">Notifications</h2>
           <p className="mb-4 max-w-2xl text-[color:var(--p-text-muted)]">
-            {me.role === "lead"
-              ? "Choose how you hear about Join Us submissions, new portal accounts, calendar requests and reminders. Join Us submissions always show up in the Recruiting app, whether or not you turn these on."
-              : "Choose how the portal reaches you: by email, on your phone, or both. Calendar alerts and event reminders use these settings. Pick which calendar alerts and reminders you get on the Team Calendar's Settings page."}
+            Which alerts you get, by email and on your phone, is in{" "}
+            <Link href="/portal/settings" className="text-[color:var(--p-accent)] underline">Settings</Link>, for every app in one list. Phone alerts are set up once, here or there.
           </p>
           <Suspense fallback={<p className="text-[color:var(--p-text-muted)]">Loading…</p>}>
             <Alerts me={me} />
@@ -104,32 +106,22 @@ async function MyProfile({
 
 async function Alerts({ me }: { me: Member }) {
   const sb = await createClient();
-  const { data } = await sb
-    .from("notification_prefs")
-    .select("email_alerts, ntfy_enabled, ntfy_topic, kinds")
-    .eq("user_id", me.id)
-    .maybeSingle();
-  const prefs: Prefs = (data as Prefs | null) ?? {
-    email_alerts: true,
-    ntfy_enabled: false,
-    ntfy_topic: null,
-    kinds: ["student", "mentor", "sponsor", "signups"],
-  };
-  const suggestedTopic = `platypirates-${me.username.replace(/[^a-z0-9_-]/gi, "")}-${crypto.randomUUID().slice(0, 8)}`;
-  const { data: team } = me.role === "lead"
-    ? await sb.from("team_alert_settings").select("email_kinds").maybeSingle()
-    : { data: null };
-  const teamAddress = (process.env.RECRUITING_ALERT_EMAIL || "").split(",").map((e) => e.trim()).filter(Boolean).join(", ");
+  const lead = me.role === "lead";
+  const [{ data: prefs }, { data: team }] = await Promise.all([
+    sb.from("notification_prefs").select("*").eq("user_id", me.id).maybeSingle(),
+    lead ? sb.from("team_alert_settings").select("email_kinds").maybeSingle() : Promise.resolve({ data: null }),
+  ]);
   return (
-    <div className="space-y-6">
-      <AlertsForm prefs={prefs} suggestedTopic={suggestedTopic} showKinds={me.role === "lead"} />
-      {me.role === "lead" ? (
-        <TeamInboxForm
-          kinds={(team?.email_kinds as string[] | undefined) ?? [...TEAM_EMAIL_KINDS]}
-          address={teamAddress}
-          ready={!!team}
-        />
-      ) : null}
+    <div className="max-w-2xl space-y-6">
+      <div className="portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-6 text-[color:var(--p-text)]">
+        <PhoneSetup on={!!prefs?.ntfy_enabled} topic={(prefs?.ntfy_topic as string | null) ?? null} suggested={suggestTopic(me.username)} />
+      </div>
+      {lead && (
+        <>
+          <AlertsForm prefs={{ email: prefs?.join_email !== false, push: prefs?.join_push !== false, kinds: (prefs?.kinds as string[] | undefined) ?? [...ALERT_KINDS] }} />
+          <TeamInboxForm kinds={(team?.email_kinds as string[] | undefined) ?? [...TEAM_EMAIL_KINDS]} address={teamInboxAddress()} ready={!!team} />
+        </>
+      )}
     </div>
   );
 }

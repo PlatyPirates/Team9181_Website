@@ -5,6 +5,7 @@ import { expandRows, loadVisibleRows } from "./server";
 import { sendCalendarEmail, sendCalendarPush } from "./notify";
 import { formatRange } from "./time";
 import { CAL_TZ } from "./types";
+import { topicFor } from "@/lib/alerts";
 
 // Fallback reminders by email / ntfy for members who don't use Google sync.
 // The cron runs every N minutes (Team Calendar > Settings > Background
@@ -13,12 +14,6 @@ import { CAL_TZ } from "./types";
 // arrive up to one interval early but never late (except overnight, when the
 // cron is paused: those go out on the first morning run).
 // calendar_reminders_sent makes each one go out once.
-
-export const REMINDER_CHOICES = [
-  { minutes: 15, label: "15 minutes before" },
-  { minutes: 60, label: "1 hour before" },
-  { minutes: 1440, label: "1 day before" },
-] as const;
 
 const DEFAULT_TICK_MIN = 30;
 /** All-day events are reminded as if they start at 7 AM Central. */
@@ -36,7 +31,7 @@ export async function sendDueReminders(budgetMs = 25_000, tickMinutes = DEFAULT_
   let sent = 0;
   const { data: prefs } = await admin
     .from("notification_prefs")
-    .select("user_id, cal_reminder_minutes, cal_reminder_email, cal_reminder_ntfy, ntfy_enabled, ntfy_topic")
+    .select("*")
     .eq("cal_reminders", true);
   if (!prefs?.length) return { sent };
   const ids = prefs.map((p) => p.user_id as string);
@@ -51,7 +46,7 @@ export async function sendDueReminders(budgetMs = 25_000, tickMinutes = DEFAULT_
     if (!person || person.status !== "active") return;
     const lead = Number(pref.cal_reminder_minutes) * 60000 || 3600000;
     const email = pref.cal_reminder_email ? (person.email as string | null) : null;
-    const topic = pref.cal_reminder_ntfy && pref.ntfy_enabled ? (pref.ntfy_topic as string | null) : null;
+    const topic = pref.cal_reminder_ntfy ? topicFor(pref, "reminders") : null;
     if (!email && !topic) return;
     try {
       // Look a day further back than "now" so all-day events (reminded at

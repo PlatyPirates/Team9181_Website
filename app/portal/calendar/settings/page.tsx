@@ -3,24 +3,21 @@ import { requireMember } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { getCalendarContext } from "@/lib/calendar/server";
-import { decrypt } from "@/lib/calendar/crypto";
 import CalendarNav from "../CalendarNav";
 import CopyField from "./CopyField";
 import {
-  disconnectGoogle, resetFeedToken, saveAlertsForm, saveMyEventStyleForm, saveRemindersForm, saveTeamEventStyleForm, syncGoogleNow,
+  disconnectGoogle, resetFeedToken, saveAlertsForm, saveRemindersForm, syncGoogleNow,
 } from "../actions";
-import { EVENT_STYLES } from "@/lib/calendar/types";
+import { MyEventStyle, TeamEventStyle } from "./EventStyle";
+import AllSettingsLink from "@/components/portal/AllSettingsLink";
+import { feedUrlFor, siteUrl } from "@/lib/calendar/feed-url";
 import { btnCta, btnGhost, card, errorBox, eyebrow, h1, hintBox, inputBase, labelCls, muted } from "../styles";
 import { googleSetupMissing } from "@/lib/calendar/google";
-import { REMINDER_CHOICES } from "@/lib/calendar/reminders";
+import { REMINDER_CHOICES } from "@/lib/calendar/reminder-choices";
 import { DateTime } from "luxon";
 import { CAL_TZ } from "@/lib/calendar/types";
 
 export const metadata: Metadata = { title: "Calendar settings" };
-
-function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://www.team9181.org").replace(/\/$/, "");
-}
 
 const GOOGLE_NOTICE: Record<string, { ok: boolean; text: string }> = {
   connected: { ok: true, text: "Google Calendar connected. Your events are being copied to the \u201cPlatyPirates\u201d calendar now; a big calendar can take a few minutes." },
@@ -47,10 +44,12 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
   const sb = await createClient();
   const { data: prefs } = await sb
     .from("notification_prefs")
-    .select("cal_alerts, email_alerts, ntfy_enabled, ntfy_topic, cal_reminders, cal_reminder_minutes, cal_reminder_email, cal_reminder_ntfy")
+    .select("*")
     .eq("user_id", member.id)
     .maybeSingle();
   const phoneReady = !!(prefs?.ntfy_enabled && prefs?.ntfy_topic);
+  const alertEmail = prefs?.cal_alert_email !== false;
+  const alertPush = prefs?.cal_alert_push !== false;
   const notice = GOOGLE_NOTICE[(await searchParams).google ?? ""];
   const googleMissing = googleSetupMissing();
   let google: GoogleLink | null = null;
@@ -66,22 +65,14 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
   }
   const canManage = ctx.perms.includes("manage_permissions");
 
-  let feedUrl: string | null = null;
-  try {
-    const admin = createAdminClient();
-    const { data: tok } = await admin.from("calendar_feed_tokens").select("token_enc").eq("user_id", member.id).maybeSingle();
-    const token = tok ? decrypt(tok.token_enc as string) : null;
-    if (token) feedUrl = `${siteUrl()}/api/calendar/ics/${token}.ics`;
-  } catch {
-    feedUrl = null;
-  }
+  const feedUrl = await feedUrlFor(member.id);
   const publicUrl = `${siteUrl()}/api/calendar/public.ics`;
   const webcal = (u: string) => u.replace(/^https?:/, "webcal:");
 
   return (
     <main className="mx-auto max-w-[1200px] px-6 py-10">
       <span className={eyebrow}>CALENDAR</span>
-      <h1 className={h1}>Subscribe &amp; settings</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className={h1}>Subscribe &amp; settings</h1><AllSettingsLink app="calendar" /></div>
       <CalendarNav active="settings" perms={ctx.perms} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -120,9 +111,9 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
         <section id="notifications" className={`${card} p-5`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Reminders and alerts</h2>
           <p className={`mt-1 text-sm ${muted}`}>
-            Email and phone push use the settings on your{" "}
-            <a href="/portal/profile#alerts" className="text-[color:var(--p-accent)] underline">Profile</a>. Right now: email{" "}
-            {prefs?.email_alerts === false ? "off" : "on"}, phone {phoneReady ? "on" : "not set up"}.
+            Every app&apos;s alerts are together in{" "}
+            <a href="/portal/settings" className="text-[color:var(--p-accent)] underline">Settings</a>. Phone alerts are{" "}
+            {phoneReady ? "set up" : "not set up yet"}.
           </p>
 
           <details id="reminders" className="group mt-4 scroll-mt-24 rounded-lg border border-[color:var(--p-border)]">
@@ -175,7 +166,7 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
               {!phoneReady ? (
                 <p className={`text-xs ${muted}`}>
                   Phone push is off until you{" "}
-                  <a href="/portal/profile#alerts" className="text-[color:var(--p-accent)] underline">set up phone notifications on your Profile</a>.
+                  <a href="/portal/settings#phone" className="text-[color:var(--p-accent)] underline">set up phone alerts in Settings</a>.
                 </p>
               ) : null}
               <p className={`text-xs ${muted}`}>All-day events are reminded as if they start at 7 AM. Reminders can arrive up to 10 minutes early.</p>
@@ -189,15 +180,20 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
               <span>
                 <span className="font-display text-lg font-extrabold text-[color:var(--p-text)]">Alerts</span>
-                <span className={`ml-2 text-xs ${muted}`}>{prefs?.cal_alerts === false ? "Off" : "On"}</span>
+                <span className={`ml-2 text-xs ${muted}`}>{alertEmail || (alertPush && phoneReady) ? "On" : "Off"}</span>
               </span>
               <span aria-hidden="true" className="text-[color:var(--p-accent)] transition-transform group-open:rotate-180">▾</span>
             </summary>
             <form action={saveAlertsForm} className="grid gap-3 border-t border-[color:var(--p-border)] px-4 py-4 text-sm">
               <p className={muted}>When a request needs your approval, or your request was approved or not.</p>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="cal_alerts" defaultChecked={prefs?.cal_alerts !== false} /> Send me calendar alerts
+                <input type="checkbox" name="cal_alert_email" defaultChecked={alertEmail} /> Email
               </label>
+              <label className={`flex items-center gap-2 ${phoneReady ? "" : "opacity-50"}`}>
+                <input type="checkbox" name="cal_alert_push" defaultChecked={phoneReady && alertPush} disabled={!phoneReady} /> Phone push
+              </label>
+              {/* Keep the choice while phone push isn't set up yet. */}
+              {!phoneReady && alertPush && <input type="hidden" name="cal_alert_push" value="on" />}
               <div>
                 <button className={btnGhost}>Save</button>
               </div>
@@ -208,39 +204,8 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
         <section id="look" className={`${card} p-5 lg:col-span-2`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Calendar look</h2>
           <div className="mt-4 grid gap-6 md:grid-cols-2">
-            <form action={saveMyEventStyleForm} className="grid gap-3 text-sm">
-              <span className={labelCls}>My event style</span>
-              <label className="flex items-center gap-2">
-                <input type="radio" name="style" value="" defaultChecked={ctx.myEventStyle === null} />
-                Team default ({EVENT_STYLES.find((x) => x.value === ctx.teamEventStyle)?.label})
-              </label>
-              {EVENT_STYLES.map((st) => (
-                <label key={st.value} className="flex items-center gap-2">
-                  <input type="radio" name="style" value={st.value} defaultChecked={ctx.myEventStyle === st.value} />
-                  <StyleSample style={st.value} /> {st.label}
-                  <span className={`text-xs ${muted}`}>{st.hint}</span>
-                </label>
-              ))}
-              <div>
-                <button className={btnGhost}>Save my style</button>
-              </div>
-            </form>
-            {member.role === "lead" && (
-              <form action={saveTeamEventStyleForm} className="grid gap-3 text-sm">
-                <span className={labelCls}>Team default (coaches and team admins)</span>
-                <p className={muted}>Used on the public calendar page and for every member who hasn&apos;t picked their own.</p>
-                {EVENT_STYLES.map((st) => (
-                  <label key={st.value} className="flex items-center gap-2">
-                    <input type="radio" name="style" value={st.value} defaultChecked={ctx.teamEventStyle === st.value} />
-                    <StyleSample style={st.value} /> {st.label}
-                  </label>
-                ))}
-                <div>
-                  <button className={btnGhost}>Save team default</button>
-                </div>
-                <p className={`text-xs ${muted}`}>The public page switches within the Public calendar refresh time (Admin → Site &amp; server usage).</p>
-              </form>
-            )}
+            <MyEventStyle mine={ctx.myEventStyle} team={ctx.teamEventStyle} />
+            {member.role === "lead" && <TeamEventStyle team={ctx.teamEventStyle} />}
           </div>
         </section>
 
@@ -313,23 +278,5 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
         </section>
       </div>
     </main>
-  );
-}
-
-/** A tiny example event in each style. */
-function StyleSample({ style }: { style: "tint" | "solid" }) {
-  const c = "#0f766e";
-  return (
-    <span
-      aria-hidden
-      className="inline-block w-24 truncate rounded-md px-1.5 py-0.5 text-[0.7rem] font-semibold"
-      style={
-        style === "solid"
-          ? { background: c, color: "#fff" }
-          : { background: `color-mix(in srgb, ${c} 16%, var(--p-surface, #fffdf8))`, borderLeft: `4px solid ${c}`, color: "var(--p-text)" }
-      }
-    >
-      Build night
-    </span>
   );
 }

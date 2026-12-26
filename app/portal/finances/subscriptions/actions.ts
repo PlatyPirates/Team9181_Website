@@ -202,11 +202,8 @@ export async function deleteSubscription(id: string): Promise<ActionState> {
 export async function saveSubAlerts(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, sb } = await need();
-    const topic = str(fd, "ntfy_topic", 120).replace(/[^\w-]/g, "");
-    const push = fd.get("sub_push") === "on";
     const { error } = await sb.from("notification_prefs").upsert({
-      user_id: me.id, sub_email: fd.get("sub_email") === "on", sub_push: push,
-      ...(push && topic ? { ntfy_enabled: true, ntfy_topic: topic } : {}),
+      user_id: me.id, sub_email: fd.get("sub_email") === "on", sub_push: fd.get("sub_push") === "on",
       updated_at: new Date().toISOString(),
     });
     if (error) return err(error);

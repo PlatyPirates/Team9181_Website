@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { siteUrl } from "@/lib/calendar/notify";
+import { topicFor } from "@/lib/alerts";
 
 // Training alerts by email (Resend) and phone push (ntfy), using the same
 // notification_prefs row as the other apps. Members switch them off with
@@ -16,7 +17,7 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
   const admin = createAdminClient();
   const [{ data: people }, { data: prefs }] = await Promise.all([
     admin.from("profiles").select("id, email, status").in("id", ids),
-    admin.from("notification_prefs").select("user_id, trn_email, trn_push, ntfy_enabled, ntfy_topic").in("user_id", ids),
+    admin.from("notification_prefs").select("*").in("user_id", ids),
   ]);
   const byId = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
   const link = `${siteUrl()}${alert.path}`;
@@ -28,7 +29,8 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
     if (p.status !== "active") continue;
     const pr = byId.get(p.id as string);
     const wantsEmail = opts.email !== false && (pr ? pr.trn_email !== false : true);
-    const wantsPush = opts.push !== false && pr?.trn_push !== false && pr?.ntfy_enabled && pr?.ntfy_topic;
+    const topic = topicFor(pr, "training");
+    const wantsPush = opts.push !== false && pr?.trn_push !== false && topic;
     if (wantsEmail && resendKey && p.email) {
       jobs.push(fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -48,7 +50,7 @@ async function deliver(userIds: string[], alert: Alert, opts: { email?: boolean;
       jobs.push(fetch(ntfyServer, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: pr!.ntfy_topic, title: alert.title, message: alert.message, click: link, tags: ["mortar_board"] }),
+        body: JSON.stringify({ topic, title: alert.title, message: alert.message, click: link, tags: ["mortar_board"] }),
       }).then((r) => { if (!r.ok) console.error("[training] ntfy failed", r.status); }));
     }
   }

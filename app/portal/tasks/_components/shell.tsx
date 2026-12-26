@@ -61,7 +61,8 @@ export const useTasks = () => {
 
 const loadBoot = () => rpc<Boot | null>("tsk_boot");
 
-export function TasksProvider({ uid, children }: { uid: string; children: ReactNode }) {
+/** `bare` leaves out the phone bar: the Settings app shows Tasks' settings under its own. */
+export function TasksProvider({ uid, bare, children }: { uid: string; bare?: boolean; children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   useTaskPing(refresh);
@@ -107,6 +108,9 @@ export function TasksProvider({ uid, children }: { uid: string; children: ReactN
     };
   }, [uid, boot, version, refresh, run, text, off, folds]);
 
+  if (!value && bare) {
+    return error || fresh ? <ErrorBox>{error ?? "Tasks isn't turned on for your account. Ask a Lead."}</ErrorBox> : <Loading />;
+  }
   if (!value) {
     return (
       <main className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 md:py-10">
@@ -117,6 +121,7 @@ export function TasksProvider({ uid, children }: { uid: string; children: ReactN
       </main>
     );
   }
+  if (bare) return <Ctx.Provider value={value}>{children}<Toaster /></Ctx.Provider>;
   return (
     <Ctx.Provider value={value}>
       <LinkProvider>

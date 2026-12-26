@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { KIND_SINGULAR, type InquiryKind, type SourceMode } from "@/lib/recruiting";
+import { topicFor } from "@/lib/alerts";
 
 export interface NewInquiry {
   kind: InquiryKind;
@@ -61,8 +62,8 @@ function siteUrl() {
 interface Recipient {
   email: string;
   full_name: string;
-  email_alerts: boolean;
-  ntfy_enabled: boolean;
+  wants_email: boolean;
+  wants_push: boolean;
   ntfy_topic: string | null;
   kinds: string[];
 }
@@ -77,7 +78,7 @@ async function recipientsFor(kind: InquiryKind | "signups"): Promise<Recipient[]
   if (!leads?.length) return [];
   const { data: prefs } = await admin
     .from("notification_prefs")
-    .select("user_id, email_alerts, ntfy_enabled, ntfy_topic, kinds")
+    .select("*")
     .in("user_id", leads.map((l) => l.id));
   const byId = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
   return leads
@@ -87,9 +88,9 @@ async function recipientsFor(kind: InquiryKind | "signups"): Promise<Recipient[]
         email: l.email as string,
         full_name: l.full_name as string,
         // Leads who never opened their alert settings still get email.
-        email_alerts: p ? Boolean(p.email_alerts) : true,
-        ntfy_enabled: p ? Boolean(p.ntfy_enabled) : false,
-        ntfy_topic: (p?.ntfy_topic as string | null) ?? null,
+        wants_email: (p?.join_email ?? p?.email_alerts) !== false, // email_alerts: before 0085_settings.sql
+        wants_push: p?.join_push !== false && !!p?.ntfy_enabled,
+        ntfy_topic: topicFor(p, "join"),
         kinds: (p?.kinds as string[] | undefined) ?? ["student", "mentor", "sponsor", "signups"],
       };
     })
@@ -98,7 +99,7 @@ async function recipientsFor(kind: InquiryKind | "signups"): Promise<Recipient[]
 
 /**
  * The team inbox address(es) from the environment, unless a Lead turned this kind of
- * alert off for the team inbox (Profile → Alerts → Team inbox).
+ * alert off for the team inbox (Settings → My Notifications → Team inbox).
  */
 async function teamEmails(kind: string): Promise<string[]> {
   const list = (process.env.SIGNUP_ALERT_EMAIL && kind !== "student" && kind !== "mentor" && kind !== "sponsor" && kind !== "other"
@@ -142,7 +143,7 @@ export async function notifyNewInquiry(id: string, inq: NewInquiry) {
     // whole send if any recipient isn't the account owner, so keep them apart.
     const team = await teamEmails(inq.kind);
     const emailTo = [
-      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+      ...new Set([...team, ...recipients.filter((r) => r.wants_email && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
     const resendKey = process.env.RESEND_API_KEY;
     if (resendKey && emailTo.length) {
@@ -176,7 +177,7 @@ export async function notifyNewInquiry(id: string, inq: NewInquiry) {
     }
 
     const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
-    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    const topics = [...new Set(recipients.filter((r) => r.wants_push && r.ntfy_topic).map((r) => r.ntfy_topic!))];
     for (const topic of topics) {
       jobs.push(
         fetch(ntfyServer, {
@@ -225,7 +226,7 @@ export async function notifyNewSignup(s: NewSignup) {
 
     const team = await teamEmails("signups");
     const emailTo = [
-      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+      ...new Set([...team, ...recipients.filter((r) => r.wants_email && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
     const resendKey = process.env.RESEND_API_KEY;
     if (resendKey && emailTo.length) {
@@ -258,7 +259,7 @@ export async function notifyNewSignup(s: NewSignup) {
     }
 
     const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
-    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    const topics = [...new Set(recipients.filter((r) => r.wants_push && r.ntfy_topic).map((r) => r.ntfy_topic!))];
     const message = `${s.full_name || s.username} signed up as a ${joining} (${s.email}). Tap to review.`;
     for (const topic of topics) {
       jobs.push(
@@ -319,7 +320,7 @@ export async function notifyAccountCreated(x: {
     // Team + Leads
     const team = await teamEmails("signups");
     const emailTo = [
-      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+      ...new Set([...team, ...recipients.filter((r) => r.wants_email && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
     if (resendKey && emailTo.length) {
       const rows = lines
@@ -350,7 +351,7 @@ export async function notifyAccountCreated(x: {
 
     // Phone push
     const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
-    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    const topics = [...new Set(recipients.filter((r) => r.wants_push && r.ntfy_topic).map((r) => r.ntfy_topic!))];
     const message = `${x.created_by} created an account for ${x.full_name || x.username} (${x.role}, ${x.email}).`;
     for (const topic of topics) {
       jobs.push(
@@ -383,7 +384,7 @@ export async function notifyAccountLocked(x: { username: string; full_name: stri
 
     const team = await teamEmails("lockouts");
     const emailTo = [
-      ...new Set([...team, ...recipients.filter((r) => r.email_alerts && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
+      ...new Set([...team, ...recipients.filter((r) => r.wants_email && r.email).map((r) => r.email)].map((e) => e.toLowerCase())),
     ];
     const resendKey = process.env.RESEND_API_KEY;
     if (resendKey && emailTo.length) {
@@ -412,7 +413,7 @@ export async function notifyAccountLocked(x: { username: string; full_name: stri
     }
 
     const ntfyServer = (process.env.NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
-    const topics = [...new Set(recipients.filter((r) => r.ntfy_enabled && r.ntfy_topic).map((r) => r.ntfy_topic!))];
+    const topics = [...new Set(recipients.filter((r) => r.wants_push && r.ntfy_topic).map((r) => r.ntfy_topic!))];
     for (const topic of topics) {
       jobs.push(
         fetch(ntfyServer, {
@@ -440,8 +441,8 @@ export async function sendTestPush(topic: string) {
     body: JSON.stringify({
       topic,
       title: "Platy Pirates test alert",
-      message: "Phone alerts are working. New Join Us submissions will show up here.",
-      click: `${siteUrl()}/portal/recruiting`,
+      message: "Phone alerts are working. The apps you picked in Settings will show up here.",
+      click: `${siteUrl()}/portal/settings`,
       tags: ["pirate_flag"],
     }),
   });

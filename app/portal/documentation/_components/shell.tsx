@@ -12,7 +12,8 @@ interface Shared { boot: Boot; can: (p: DocPerm) => boolean; reload: () => Promi
 const Ctx = createContext<Shared | null>(null);
 export const useDocs = () => { const v = useContext(Ctx); if (!v) throw new Error("useDocs outside DocsProvider"); return v; };
 
-export function DocsProvider({ children }: { children: ReactNode }) {
+/** `bare`: inside the Settings app, which has its own heading. */
+export function DocsProvider({ bare, children }: { bare?: boolean; children: ReactNode }) {
   const [boot, setBoot] = useState<Boot | null | undefined>(undefined);
   const [err, setErr] = useState<string | null>(null);
   const reload = useCallback(async () => {
@@ -26,10 +27,12 @@ export function DocsProvider({ children }: { children: ReactNode }) {
     return { boot, can: (p) => boot.perms.includes(p), reload, topic: (id) => by.get(id), tops: boot.topics.filter((t) => !t.parent), under: (id) => boot.topics.filter((t) => t.parent === id), topicPath };
   }, [boot, reload]);
   if (!value) {
+    const note = err ? <p role="alert" className={errorBox}>{err}</p> : <p className={muted}>{boot === null ? "Documentation isn't turned on for your account. Ask a Lead." : "Loading…"}</p>;
+    if (bare) return note;
     return (
       <main className="px-4 py-5 md:px-7 md:py-[22px]">
         <h1 className={h1Cls}>Documentation</h1>
-        {err ? <p role="alert" className={errorBox}>{err}</p> : <p className={muted}>{boot === null ? "Documentation isn't turned on for your account. Ask a Lead." : "Loading…"}</p>}
+        {note}
       </main>
     );
   }

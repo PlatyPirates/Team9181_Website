@@ -4,9 +4,11 @@ import { createClient } from "@/utils/supabase/server";
 import { canApproveAny, loadRequests, myGifts, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
 import { OPEN_STATUSES, money, showGiftCard, todayCT, workOrder } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
-import { saveAlertPrefs, savePayoutPrefs } from "./actions";
+import PhoneNote from "@/components/portal/PhoneNote";
+import { saveAlertPrefs } from "./actions";
+import PayoutForm from "./_components/PayoutForm";
 import GiftCard from "./_components/GiftCard";
-import { Empty, Field, PageHead, PurNav, RequestCard, btnCta, faint, inputCls, muted, panel, sectionTitle } from "./_components/ui";
+import { Empty, PageHead, PurNav, RequestCard, btnCta, faint, muted, panel, sectionTitle } from "./_components/ui";
 import { Tile } from "@/app/portal/finances/_components/ui";
 
 export const metadata: Metadata = { title: "Purchases" };
@@ -88,16 +90,7 @@ export default async function PurchasesHome() {
         <div className={panel}>
           <h2 className={sectionTitle}>How to pay you back</h2>
           <p className={`mt-1 text-sm ${muted}`}>Only you and whoever pays people back can see this.</p>
-          <ActionForm action={savePayoutPrefs} className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field label="Method">
-              <select name="method" defaultValue={(payout?.method as string) ?? "zelle"} className={inputCls}>
-                <option value="zelle">Zelle</option><option value="venmo">Venmo</option><option value="check">Check</option>
-              </select>
-            </Field>
-            <Field label="Zelle phone/email, Venmo @, or mailing name">
-              <input name="handle" defaultValue={(payout?.handle as string) ?? ""} maxLength={200} className={inputCls} />
-            </Field>
-          </ActionForm>
+          <PayoutForm method={payout?.method as string | undefined} handle={payout?.handle as string | undefined} />
         </div>
         <div className={panel}>
           <h2 className={sectionTitle}>My alerts</h2>
@@ -107,11 +100,9 @@ export default async function PurchasesHome() {
               <input type="checkbox" name="pur_email" defaultChecked={prefs?.pur_email !== false} /> Email me
             </label>
             <label className="flex items-center gap-2 text-sm text-[color:var(--p-text)]">
-              <input type="checkbox" name="pur_push" defaultChecked={prefs ? prefs.pur_push !== false && !!prefs.ntfy_enabled : false} /> Push to my phone (ntfy app)
+              <input type="checkbox" name="pur_push" defaultChecked={prefs?.pur_push !== false} /> Push to my phone
             </label>
-            <Field label="ntfy topic" hint={<>Install the free ntfy app and subscribe to this topic. {prefs?.ntfy_topic ? "Shared with your other alerts." : ""}</>}>
-              <input name="ntfy_topic" defaultValue={(prefs?.ntfy_topic as string) ?? `platypirates-${(names[ctx.me.id] ?? "me").toLowerCase().replace(/[^a-z0-9]+/g, "")}-${ctx.me.id.slice(0, 6)}`} maxLength={120} className={inputCls} />
-            </Field>
+            <PhoneNote ready={!!(prefs?.ntfy_enabled && prefs?.ntfy_topic)} />
           </ActionForm>
         </div>
       </section>

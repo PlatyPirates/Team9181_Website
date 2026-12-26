@@ -7,6 +7,8 @@ import { findSeason, isMonthDay } from "@/lib/portal-seasons";
 import { SEASONS_TAG } from "@/lib/portal-seasons-server";
 
 const PATH = "/portal/admin/seasons";
+// The same form is in the Settings app, which gets its answer back there.
+const backTo = (fd: FormData) => (fd.get("back") === "settings" ? "/portal/settings/apps?app=website&" : `${PATH}?`);
 
 const md = (fd: FormData, prefix: string) => {
   const m = String(fd.get(`${prefix}_month`) ?? "").padStart(2, "0");
@@ -17,12 +19,13 @@ const md = (fd: FormData, prefix: string) => {
 /** Save one season's switch and date window (portal_seasons, migration 0051). */
 export async function saveSeasonForm(formData: FormData): Promise<void> {
   const lead = await requireLead(PATH);
+  const back = backTo(formData);
   const season = findSeason(String(formData.get("key") ?? ""));
-  if (!season) redirect(`${PATH}?error=${encodeURIComponent("Unknown season.")}`);
+  if (!season) redirect(`${back}error=${encodeURIComponent("Unknown season.")}`);
   const start = md(formData, "start");
   const end = md(formData, "end");
   if (!isMonthDay(start) || !isMonthDay(end)) {
-    redirect(`${PATH}?key=${season.key}&error=${encodeURIComponent("Pick a real start and end date.")}`);
+    redirect(`${back}key=${season.key}&error=${encodeURIComponent("Pick a real start and end date.")}`);
   }
   const sb = await createClient();
   const { error } = await sb.from("portal_seasons").upsert({
@@ -38,5 +41,5 @@ export async function saveSeasonForm(formData: FormData): Promise<void> {
   updateTag(SEASONS_TAG);
   revalidatePath("/portal", "layout");
   revalidatePath("/", "layout"); // the public website shows it too when switched on there
-  redirect(`${PATH}?key=${season.key}&${error ? `error=${encodeURIComponent(error.message)}` : "done=saved"}`);
+  redirect(`${back}key=${season.key}&${error ? `error=${encodeURIComponent(error.message)}` : "done=saved"}`);
 }

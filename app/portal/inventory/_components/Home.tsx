@@ -272,7 +272,7 @@ function MyAlerts() {
   return (
     <details className={`${card} mt-8 p-4`}>
       <summary className="cursor-pointer font-display text-lg font-bold">My alerts</summary>
-      <p className={`mt-1 text-sm ${muted}`}>Low-stock alerts for parts you starred (and, for approvers, your subteam&apos;s parts). Phone pushes use the ntfy topic from your Profile.</p>
+      <p className={`mt-1 text-sm ${muted}`}>Low-stock alerts for parts you starred (and, for approvers, your subteam&apos;s parts). Phone pushes use the topic you set up in <Link href="/portal/settings#phone" className="underline">Settings</Link>.</p>
       <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={prefs.inv_email} onChange={(e) => set("inv_email", e.target.checked)} /> Email me</label>
       <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={prefs.inv_push} onChange={(e) => set("inv_push", e.target.checked)} /> Push to my phone</label>
     </details>

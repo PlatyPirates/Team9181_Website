@@ -19,7 +19,7 @@ export default function AlertsToggle({ email: e0, push: p0, pushReady }: { email
       <label className="flex items-center gap-2"><input type="checkbox" checked={email} onChange={(ev) => save(ev.target.checked, push)} /> Email</label>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={push && pushReady} disabled={!pushReady} onChange={(ev) => save(email, ev.target.checked)} /> Phone push
-        {!pushReady && <span className="text-xs text-[color:var(--p-text-muted)]">(set up phone alerts in <Link href="/portal/profile" className="underline">Profile → Notifications</Link> first)</span>}
+        {!pushReady && <span className="text-xs text-[color:var(--p-text-muted)]">(set up phone alerts in <Link href="/portal/settings#phone" className="underline">Settings</Link> first)</span>}
       </label>
       {msg && <span className="text-xs text-[color:var(--p-text-muted)]" role="status">{msg}</span>}
     </div>
