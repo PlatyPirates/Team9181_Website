@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { money, shortDate } from "@/lib/inventory";
+import { money, shortDate, type CutList, type Shape } from "@/lib/inventory";
 import { errMsg, rpc } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import { Empty, ErrorLine, Loading, Sheet, btnCta, card, inputCls, monoLabel, muted } from "./ui";
@@ -9,7 +9,8 @@ import { Empty, ErrorLine, Loading, Sheet, btnCta, card, inputCls, monoLabel, mu
 export interface Build {
   id: string; name: string; subteam: string | null; due_on: string | null; status: "open" | "done"; notes: string | null;
   parts: number; cost: number;
-  items: { id: string; code: string; name: string; size_line: string | null; qty: number; used_qty: number; price: number | null; on_hand: number; short: number; note: string | null }[] | null;
+  items: ({ id: string; part_id: string; code: string; name: string; size_line: string | null; qty: number; used_qty: number; price: number | null;
+    on_hand: number; short: number; note: string | null; track_pieces: boolean; shape: Shape; unit: string; size: Record<string, string | number> } & CutList)[] | null;
 }
 
 export default function Builds() {

@@ -42,20 +42,23 @@ function CutPicture({ pw, pl, o, on }: { pw: number; pl: number; o: ReturnType<t
   );
 }
 
-export function CutSheet({ v, onClose, onDone }: { v: PartView; onClose: () => void; onDone: (r: MoveReply) => void }) {
+/** initial: start from a build's cut list (the build page's Cut button). */
+export function CutSheet({ v, initial, onClose, onDone }: {
+  v: PartView; initial?: { len?: number | null; width?: number | null; build?: string }; onClose: () => void; onDone: (r: MoveReply) => void;
+}) {
   const { catalog } = useInv();
   const sheet = v.part.shape === "sheet";
   const kerf = Number(catalog?.settings.kerf ?? 0.125);
   const scrapLen = Number(catalog?.settings.scrap_len ?? 6);
   const scrapSide = Number(catalog?.settings.scrap_side ?? 6);
-  const [w, setW] = useState("");
-  const [l, setL] = useState("");
+  const [w, setW] = useState(initial?.width ? String(Number(initial.width)) : "");
+  const [l, setL] = useState(initial?.len ? String(Number(initial.len)) : "");
   const [found, setFound] = useState<{ key: string; rows: Fit[] } | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [opt, setOpt] = useState(0);
   const [keepLeft, setKeepLeft] = useState(true);
   const [other, setOther] = useState("");
-  const [build, setBuild] = useState("");
+  const [build, setBuild] = useState(initial?.build ?? "");
   const [builds, setBuilds] = useState<{ id: string; name: string; status: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -82,6 +85,8 @@ export function CutSheet({ v, onClose, onDone }: { v: PartView; onClose: () => v
   }, [want, cw, cl, sheet, v.part.id]);
 
   const piece = fits?.find((f) => f.id === pick) ?? null;
+  // Open cut lists for this part: tap one to fill in the size and the build.
+  const todo = v.allocations.filter((a) => a.cut_count && a.cut_done < a.cut_count);
   const opts = useMemo(() => (sheet && piece && cw && cl ? options(Number(piece.width), Number(piece.len), cw, cl, kerf, scrapSide) : []), [sheet, piece, cw, cl, kerf, scrapSide]);
   const long = !sheet && piece && cl ? longCut(Number(piece.len), cl, kerf, scrapLen) : null;
 
@@ -106,7 +111,9 @@ export function CutSheet({ v, onClose, onDone }: { v: PartView; onClose: () => v
       const r = await rpc<MoveReply>("inv_cut", { p_piece: piece.id, p_cut_len: cl, p_cut_width: sheet ? cw : null, p_keep: keep(), p_build: build || null });
       onDone(r);
       setDone(r.codes ?? []);
-      toast({ text: `Cut from ${piece.code}.` });
+      const k = r.counted;
+      toast({ text: k?.cut_count ? `Cut from ${piece.code}. ${k.build}: ${k.cut_done} of ${k.cut_count} cut.`
+        : k?.used ? `Cut from ${piece.code}. Counted against ${k.build}.` : `Cut from ${piece.code}.` });
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
 
@@ -125,6 +132,23 @@ export function CutSheet({ v, onClose, onDone }: { v: PartView; onClose: () => v
   return (
     <Sheet title={`Cut · ${v.part.name}`} onClose={onClose}>
       <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        {todo.length > 0 && (
+          <div className="grid gap-1">
+            <span className={monoLabel}>Cut lists</span>
+            <div className="flex flex-wrap gap-2">
+              {todo.map((a) => {
+                const on = build === a.build_id && cl === Number(a.cut_len) && (!sheet || cw === Number(a.cut_width));
+                return (
+                  <button key={a.id} type="button" aria-pressed={on}
+                    onClick={() => { setBuild(a.build_id); setL(String(Number(a.cut_len))); if (sheet) setW(String(Number(a.cut_width))); }}
+                    className={`rounded-lg border px-2 py-1 text-left text-xs ${on ? "border-[color:var(--p-cta-bg)] ring-2 ring-[color:var(--p-cta-bg)]" : "border-[color:var(--p-border)]"}`}>
+                    <b className="block">{a.build}</b>{a.cut_width ? `${frac(a.cut_width)} × ` : ""}{frac(a.cut_len)} in. · {a.cut_count! - a.cut_done} left
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           {sheet && <label className="grid gap-1"><span className={monoLabel}>Width (in.)</span>
             <input value={w} onChange={(e) => setW(e.target.value)} inputMode="decimal" placeholder="22" className={inputCls} required /></label>}

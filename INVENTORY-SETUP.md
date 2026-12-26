@@ -100,3 +100,22 @@ on every phone. A part code, IPN, linked code, piece or bin opens it; an unknown
 **New part** fills in the name, description, IPN number and tags from the category, size and specs, following the
 pattern of the newest parts in that category (generic rules when it has none). Typing in a field keeps what you
 typed; "Use suggestion" puts the suggestion back. Edit and Duplicate don't suggest.
+
+## v1.3: cut lists for builds, and adding parts from a build (2026-12-23)
+1. Run `supabase/migrations/0066_inventory_cut_allocations.sql` in the Supabase SQL editor (after 0042). Safe to run
+   again. Until it runs, "Pieces to cut" and the build page fail with a missing column / function error.
+2. Run `supabase/migrations/0067_inventory_edit_allocation.sql` (after 0066). Safe to run again.
+
+**Cut stock** (sheets, extrusion, tube) can be reserved as a list of pieces: Allocate → **Pieces to cut** →
+"4 × 22 in.". It reserves what that takes from full lengths, with the saw kerf (Settings): two 22 in. pieces fit in
+a 48 in. length, so 4 pieces reserve 2 lengths and 3 reserve 1.5. **Full lengths** still reserves a plain number.
+A **Cut** for a build counts against it: one piece off a matching cut list (same size; sheets either way round), or
+the stock used off a plain allocation. No more releasing by hand after cutting. The Cut sheet shows open cut lists;
+tap one to fill in the size and build.
+
+**Build page**: **+ Add part** searches the catalog and reserves the picked part for that build. Cut-stock rows
+have a **✂ Cut** button that opens the cut with the size and build filled in.
+
+**Changing a reservation**: **Edit** on a build line (build page, or "Allocated to builds" on the part page) sets
+the amount, or a cut list's number of pieces. It can't go below what's already used or cut. Reserving the same part
+for the same build again adds to the open line (same piece size for cut lists) instead of making a second line.

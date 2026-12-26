@@ -52,7 +52,9 @@ export function InvProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={value}>
-      <div className="pb-24 md:pb-0">{children}</div>
+      {/* Nothing may widen the page past the screen: on a phone that pushes the fixed bottom bar partly off screen.
+          Wide things (tables, label sheets) scroll inside their own box. */}
+      <div className="min-w-0 overflow-x-clip pb-24 md:pb-0 print:overflow-visible">{children}</div>
       <BottomNav />
     </Ctx.Provider>
   );
@@ -150,7 +152,7 @@ function BottomNav() {
     ...(can("settings") ? [{ key: "settings" as InvTab, href: "/portal/inventory/admin/settings", label: "Settings" }] : []),
   ];
   return (
-    <nav aria-label="Inventory" className={`portal-surface fixed inset-x-0 bottom-0 z-40 grid ${admin.length ? "grid-cols-6" : "grid-cols-5"} border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] pb-[env(safe-area-inset-bottom)] md:hidden`}>
+    <nav aria-label="Inventory" className={`portal-surface fixed inset-x-0 bottom-0 z-40 grid w-full max-w-[100vw] ${admin.length ? "grid-cols-6" : "grid-cols-5"} border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] pb-[env(safe-area-inset-bottom)] md:hidden`}>
       {PHONE_TABS.map((t) => (
         <Link key={t.key} href={t.href} aria-current={t.key === active ? "page" : undefined}
           className="flex min-w-0 flex-col items-center gap-0.5 py-2 text-[color:var(--p-accent)] no-underline">
@@ -188,16 +190,31 @@ function AdminButton({ items, active }: { items: { key: InvTab; href: string; la
   );
 }
 
-/** Page header (eyebrow, title, subtitle, actions) + tab bar, like the other portal apps. */
+const crumbLink = "text-inherit no-underline hover:underline focus-visible:underline";
+
+/** One step of the header path; with href it links to that level. */
+export type Crumb = { label: string; href?: string };
+
+/** Page header (eyebrow, title, subtitle, actions) + tab bar, like the other portal apps.
+ *  eyebrow is plain text, or a path of crumbs (category or location levels) that link to each level. INV goes home. */
 export function InvPage({ eyebrow, title, sub, actions, children, wide }: {
-  eyebrow: string; title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean;
+  eyebrow: string | Crumb[]; title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean;
 }) {
   const { error, ready, can } = useInv();
   return (
-    <main className={`mx-auto ${wide ? "max-w-[1400px]" : "max-w-[1200px]"} px-4 py-6 sm:px-6 md:py-10`}>
+    <main className={`mx-auto w-full min-w-0 ${wide ? "max-w-[1400px]" : "max-w-[1200px]"} px-4 py-6 sm:px-6 md:py-10`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-[1_1_18rem]">
-          <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">INV · {eyebrow}</span>
+          <nav aria-label="Path" className="flex flex-wrap items-baseline font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
+            <Link href="/portal/inventory" className={crumbLink}>INV</Link>
+            <span aria-hidden className="mx-1.5">·</span>
+            {typeof eyebrow === "string" ? <span>{eyebrow}</span> : eyebrow.map((c, i) => (
+              <Fragment key={i}>
+                {i > 0 && <span aria-hidden className="mx-1.5">›</span>}
+                {c.href ? <Link href={c.href} className={crumbLink}>{c.label}</Link> : <span>{c.label}</span>}
+              </Fragment>
+            ))}
+          </nav>
           <h1 className="mt-1 break-words font-display text-3xl font-extrabold text-[color:var(--p-text)] md:text-4xl">{title}</h1>
           {sub && <div className="mt-1 max-w-2xl text-[color:var(--p-text-muted)]">{sub}</div>}
         </div>

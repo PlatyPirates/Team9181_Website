@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { locHex, qty, type LocColor, type MoveReply, type PartRow } from "@/lib/inventory";
+import { locHex, locHref, qty, type LocColor, type MoveReply, type PartRow } from "@/lib/inventory";
 import { errMsg, rpc } from "@/lib/inventory-client";
 import { InvPage, useInv } from "./shell";
 import { Empty, ErrorLine, LocChip, Loading, PartLine, QuickPlusMinus, Toaster, btnGhost, card, muted } from "./ui";
@@ -16,7 +16,7 @@ interface LocView {
 /** What a bin label opens: everything in this spot, with quick +/- for a fast count. */
 export default function LocationPage() {
   const { code } = useParams<{ code: string }>();
-  const { ready } = useInv();
+  const { ready, catalog } = useInv();
   const [v, setV] = useState<LocView | null | undefined>(undefined);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -30,8 +30,13 @@ export default function LocationPage() {
   const patch = (id: string, r: MoveReply) => setV((x) => x && {
     ...x, parts: x.parts.map((p) => (p.id === id ? { ...p, ...r, here: r.stock.find((s) => s.location_id === l.id)?.qty ?? p.here } : p)),
   });
+  // Path from the top room down to here; each level above opens that location.
+  const byId = new Map((catalog?.locations ?? []).map((x) => [x.id, x]));
+  const up: { label: string; href?: string }[] = [];
+  for (let x = byId.get(l.id); x && up.length < 10; x = x.parent_id ? byId.get(x.parent_id) : undefined)
+    up.unshift({ label: x.name, href: x.id === l.id ? undefined : locHref(x.code) });
   return (
-    <InvPage eyebrow={l.path} title={<span className="flex items-center gap-3"><span className="size-5 rounded" style={{ background: locHex(l.eff_color) }} aria-hidden />{l.code} · {l.name}</span>}
+    <InvPage eyebrow={up.length ? up : l.path} title={<span className="flex items-center gap-3"><span className="size-5 rounded" style={{ background: locHex(l.eff_color) }} aria-hidden />{l.code} · {l.name}</span>}
       sub={l.notes ?? undefined}
       actions={<>
         <Link href={`/portal/inventory/labels?l=${encodeURIComponent(l.code)}`} className={btnGhost}>Print label</Link>
