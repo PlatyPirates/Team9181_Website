@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type TouchEvent } from "react";
 import { pingOfficial } from "@/lib/official-ping";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
-import { ColorPill, MatchDayView, Sides, Steps, useLive } from "@/components/scouting/MatchDay";
-import { DEMO_PIT, DEMO_STEPS, STALE, batteryFacts, callFor, clock, colorOf, dayRows, demoDay, isRed, station, until, type Pit, type Row } from "@/lib/match-day";
+import { ColorPill, EventClock, MatchDayView, Sides, Steps, useLive } from "@/components/scouting/MatchDay";
+import { DEMO_PIT, DEMO_STEPS, STALE, batteryFacts, callFor, clock, colorOf, dayRows, demoDay, isRed, station, until, when, type Clock, type Pit, type Row } from "@/lib/match-day";
 import type { Live } from "@/lib/nexus";
 import { BatteryList, DOT, MatchBattery, cta, ghost, matchLabel, type Saves } from "./Batteries";
 import { StreamPage } from "./Stream";
@@ -93,6 +93,7 @@ function Real({ token, setToken, onTheme }: { token: string | null; setToken: (t
   }, [starts, ends]);
   const saves = useMemo<Saves>(() => ({
     stream: async (url) => { await rpc("sct_pit_stream", { p_token: token, p_event: event, p_url: url }); await load(); },
+    clock: async (match, at) => { await rpc("sct_pit_clock", { p_token: token, p_event: event, p_match: match, p_at: at && new Date(at).toISOString() }); await load(); },
     use: async (match, u) => { await rpc("sct_pit_use", { p_token: token, p_event: event, p_match: match, p_battery: u?.battery ?? null, p_before: u?.before ?? null, p_after: u?.after ?? null, p_trouble: u?.trouble ?? [], p_note: u?.note ?? null }); await load(); },
     battery: async (b) => { await rpc("sct_pit_battery", { p_token: token, p_id: b.id, p_label: b.label, p_status: b.status, p_note: b.note, p_remove: !!b.remove }); await load(); },
   }), [token, event, load]);
@@ -106,9 +107,11 @@ function Demo({ onTheme }: { onTheme: () => void }) {
   const [step, setStep] = useState(0), [panelView, setPanelView] = useState(false);
   const [own, setOwn] = useState(DEMO_PIT);
   const [stream, setStream] = useState<string | null>(null);
-  const { day, live } = demoDay(step, now);
+  const [set, setSet] = useState<Clock | null>(null);
+  const { day, live } = demoDay(step, now, set);
   const saves: Saves = {
     stream: async (url) => setStream(url),
+    clock: async (k, at) => setSet(k && at ? { k, at, by: "Demo" } : null),
     use: async (match, u) => setOwn((o) => ({ ...o, uses: [...(u ? [{ event: "demo", eventName: day.name, match, by: "Demo", at: new Date().toISOString(), ...u }] : []), ...o.uses.filter((x) => x.match !== match)] })),
     battery: async ({ remove, ...b }) => setOwn((o) => ({ ...o, batteries: remove ? o.batteries.filter((x) => x.id !== b.id) : b.id ? o.batteries.map((x) => (x.id === b.id ? { ...b, id: x.id } : x)) : [...o.batteries, { ...b, id: `n${o.batteries.length}${b.label}` }] })),
   };
@@ -121,7 +124,7 @@ function Demo({ onTheme }: { onTheme: () => void }) {
       <button type="button" className="rounded-lg border border-[color:var(--p-border-strong)] px-3 py-1.5 font-semibold" onClick={() => setPanelView(!panelView)}>{panelView ? "Show the pit screen" : "Show the portal's panel"}</button>
     </div>
   );
-  if (panelView) return <>{bar}<main className="mx-auto max-w-[900px] p-4 sm:p-6"><MatchDayView day={day} live={live} now={now} /></main></>;
+  if (panelView) return <>{bar}<main className="mx-auto max-w-[900px] p-4 sm:p-6"><MatchDayView day={day} live={live} now={now} onClock={saves.clock} /></main></>;
   return <Screen pit={{ who: "Demo", day: { ...day, stream }, ...own }} live={live} now={now} saves={saves} warn={null} onTheme={onTheme} top={bar} />;
 }
 
@@ -146,7 +149,7 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
   const [follow, setFollow] = useState(() => read(STAY) !== "1");
   // When our match goes on the field it turns to the stream, and back once that match is over. Turning the page by hand
   // still works in between.
-  const playing = follow && day?.stream && auto?.state === "field" ? auto.key ?? auto.name : null;
+  const playing = follow && day?.stream && auto?.state === "field" && !auto.est ? auto.key ?? auto.name : null;
   const [was, setWas] = useState<string | null>(null);
   if (playing !== was) { setWas(playing); if (follow) setPage(playing ? "stream" : "pit"); }
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -174,7 +177,7 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
       <li key={`${r.name}${i}`}>
         <button type="button" aria-pressed={r === main} onClick={() => setPinned(r === auto ? null : r.key)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-[0.6em] border-t border-[color:var(--p-border)] py-[0.5em] text-left">
           <span className="flex items-center gap-[0.5em]"><b className="text-[1.15em]">{r.name}</b><ColorPill r={r} /></span>
-          <span className="text-right font-bold tabular-nums">{r.queue ? clock(r.queue) : r.start ? clock(r.start) : r.planned}</span>
+          <span className="text-right font-bold tabular-nums">{r.queue ? when(r.queue, now, r.est) : r.start ? clock(r.start) : r.planned}</span>
           <span className={`text-[0.85em] ${muted}`}>against {(isRed(r) ? r.blue : r.red).join(", ")}</span>
           <span className={`text-right text-[0.85em] ${muted}`}>{t ? `${r.queue ? "queue " : ""}in ${t}` : ""}</span>
           <span className="col-span-2 text-[0.85em]">🔋 {label(r) ? <b>{label(r)}</b> : <span className={muted}>No battery picked</span>}</span>
@@ -243,6 +246,7 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
             </section>
           )}
           {live?.news.map((n) => <p key={`${n.at}${n.text}`} className={`${panel} m-0`}>📣 {n.text}{n.at ? <span className={muted}> · {clock(n.at)}</span> : null}</p>)}
+          {day && !live?.ours.length && left.length > 0 && <div className={`${panel} text-[0.9em]`}><EventClock day={day} now={now} save={saves.clock} /></div>}
           <section aria-label="Next matches" className={panel}>
             <h2 className="mb-[0.3em] mt-0 font-display text-[1.2em] font-bold !text-[color:var(--p-text)]">Next matches</h2>
             {left.length > 1 ? <ul className="m-0 list-none p-0">{left.slice(1, 5).map(round)}</ul> : <p className={`m-0 ${muted}`}>{left.length ? "This is our last scheduled match." : "Nothing scheduled."}</p>}
@@ -254,7 +258,7 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
               {pit.batteries.map((b) => { const x = batteryFacts(b, pit.uses, rows, day?.id, now); return <li key={b.id} className={`flex items-center gap-[0.4em] rounded-full border border-[color:var(--p-border-strong)] px-[0.7em] py-[0.15em] text-[0.9em] ${b.status === "out" ? "line-through opacity-60" : ""}`}><span aria-hidden className="size-[0.6em] rounded-full" style={{ background: DOT[b.status] }} /><b>{b.label}</b>{x.ahead[0]?.key ? <span className={muted}>{matchLabel(x.ahead[0].key).replace("Match ", "M")}</span> : null}{x.trouble ? <span title="Had problems">⚠</span> : null}</li>; })}
             </ul>
           </section>
-          <p className={`m-0 text-[0.75em] ${muted}`}>{live ? <>{now - live.asOf > STALE ? "⚠ These times may be old. " : ""}Live from <a href="https://frc.nexus" target="_blank" rel="noreferrer" className="underline">Nexus</a>, updated {clock(live.asOf)}.</> : "Planned times from the schedule. Queue times show up when the event uses Nexus."}</p>
+          <p className={`m-0 text-[0.75em] ${muted}`}>{live ? <>{now - live.asOf > STALE ? "⚠ These times may be old. " : ""}Live from <a href="https://frc.nexus" target="_blank" rel="noreferrer" className="underline">Nexus</a>, updated {clock(live.asOf)}.</> : "Live times from Nexus take over when the event uses it."}</p>
         </aside>
       </div>}
       {open === "list" && <BatteryList pit={pit} rows={rows} now={now} saves={saves} onClose={() => setOpen(null)} />}

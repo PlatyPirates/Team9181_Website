@@ -1,17 +1,20 @@
 "use client";
 // Our own matches: what's next, which color we are, and when to queue. Shown on Scouting > Overview and on the
 // competition's Team Events page; the pit screen (/pit) uses the same parts. Sizes are in em, so a TV can scale them.
-// Times are live from Nexus when the event uses it, otherwise the planned ones.
+// Times are live from Nexus when the event uses it, otherwise estimates from the schedule.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Live } from "@/lib/nexus";
-import { rpc } from "@/lib/inventory-client";
-import { BLUE_BG, RED_BG, STALE, callFor, clock, colorOf, dayRows, isRed, station, type Day, type Row } from "@/lib/match-day";
-import { OUR_TEAM } from "@/lib/scouting";
+import { errMsg, rpc, sb } from "@/lib/inventory-client";
+import { BLUE_BG, RED_BG, STALE, callFor, clock, colorOf, dayRows, expected, inMinutes, isRed, station, when, type Day, type Row } from "@/lib/match-day";
+import { OUR_TEAM, matchName } from "@/lib/scouting";
 
 const muted = "text-[color:var(--p-text-muted)]";
 
-/** The time now, and Nexus's answer for the current event. Asks every 45 seconds while the page is in view. */
+/**
+ * The time now, and Nexus's answer for the current event. Asks every 45 seconds while the page is in view, and right away
+ * when Nexus told us about a change.
+ */
 export function useLive(day: Day | null, off = false): { live: Live | null; now: number } {
   const [live, setLive] = useState<Live | null>(null);
   const [now, setNow] = useState(0);
@@ -25,17 +28,21 @@ export function useLive(day: Day | null, off = false): { live: Live | null; now:
   useEffect(() => {
     if (!id) return;
     let on = true;
+    // The shared copy can be a minute behind what Nexus just sent, so an older answer never replaces a newer one.
+    const take = (r: Live | null) => setLive((p) => (p?.event === id && (r ? r.event === id && p.asOf > r.asOf : Date.now() - p.asOf < 120_000) ? p : r?.event === id ? r : null));
     const look = async () => {
       if (document.visibilityState !== "visible") return;
       setNow(Date.now());
       // Sends no cookies, so the shared copy can answer. With no connection, the last answer stays.
       const r = await fetch("/api/scouting/live", { credentials: "omit" }).then((x) => (x.ok ? (x.json() as Promise<Live | null>) : undefined)).catch(() => undefined);
-      if (on && r !== undefined) setLive(r && r.event === id ? r : null);
+      if (on && r !== undefined) take(r);
     };
     look();
     const t = setInterval(look, 45_000);
+    const told = () => { rpc<Live | null>("sct_live_now", {}).then((r) => { if (on && r) { setNow(Date.now()); take(r); } }).catch(() => {}); };
+    const client = sb(), ch = client.channel("scouting-live").on("broadcast", { event: "live" }, told).subscribe();
     document.addEventListener("visibilitychange", look);
-    return () => { on = false; clearInterval(t); document.removeEventListener("visibilitychange", look); };
+    return () => { on = false; clearInterval(t); document.removeEventListener("visibilitychange", look); client.removeChannel(ch); };
   }, [id]);
   return { live: live && live.event === id ? live : null, now };
 }
@@ -44,18 +51,18 @@ export function ColorPill({ r }: { r: Row }) {
   return <span className="inline-block whitespace-nowrap rounded-full px-[0.7em] py-[0.15em] text-[0.8em] font-bold text-white" style={{ background: colorOf(r) }}>{isRed(r) ? "Red" : "Blue"}</span>;
 }
 
-/** Pit → queue → on deck → field, with Nexus's times. */
+/** Pit → queue → on deck → field, with Nexus's times or our estimates. */
 export function Steps({ r }: { r: Row }) {
   if (!r.queue) return null;
   const at = { done: 4, field: 3, deck: 2, queue: 1, soon: 0, later: 0 }[r.state];
   const steps: [string, number | null][] = [["In the pit", null], ["Queue", r.queue], ["On deck", r.deck], ["On the field", r.field]];
   return (
     <ol aria-label="Where we should be" className="m-0 grid list-none grid-cols-4 gap-[0.4em] p-0 text-center leading-tight">
-      {steps.map(([t, when], i) => (
+      {steps.map(([t, time], i) => (
         <li key={t} aria-current={i === at ? "step" : undefined} className={i > at ? muted : ""}>
           <span aria-hidden className="mb-[0.4em] block h-[0.4em] rounded-full" style={{ background: i <= at ? colorOf(r) : "var(--p-border)" }} />
           <span className={`block text-[0.85em] ${i === at ? "font-bold" : ""}`}>{t}</span>
-          {when !== null && <span className="block tabular-nums">{i <= at ? "✓" : clock(when)}</span>}
+          {time !== null && <span className="block tabular-nums">{i <= at ? "✓" : `${r.est ? "~" : ""}${clock(time)}`}</span>}
         </li>
       ))}
     </ol>
@@ -83,25 +90,71 @@ export function Sides({ r, names }: { r: Row; names: Record<string, string> }) {
   );
 }
 
+/**
+ * Shown when Nexus isn't there: where the times come from, and a way to say when a match really started, which moves the
+ * matches after it.
+ */
+export function EventClock({ day, now, save }: { day: Day; now: number; save: (match: string | null, at: number | null) => Promise<void> }) {
+  const all = expected(day), c = day.clock && all.get(day.clock.k) ? day.clock : null, today = new Date(now).toDateString();
+  const list = [...all].filter(([, x]) => new Date(x.planned).toDateString() === today);
+  const [open, setOpen] = useState(false), [f, setF] = useState({ k: "", at: "" }), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const hhmm = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  // Most likely the match on the field: the last one that should have started.
+  const start = () => { const k = list.filter(([, x]) => x.start <= now).at(-1)?.[0] ?? list[0]?.[0] ?? ""; setF({ k, at: hhmm(now) }); setErr(null); setOpen(true); };
+  const go = async (k: string | null, at: number | null) => { setBusy(true); setErr(null); try { await save(k, at); setOpen(false); } catch (e) { setErr(errMsg(e)); } setBusy(false); };
+  const used = c && new Date(c.at).toDateString() === today ? c : null, late = used ? inMinutes(used.at, all.get(used.k)!.planned) : 0;
+  const btn = "min-h-[2.6em] rounded-lg border border-[color:var(--p-border-strong)] px-[0.9em] font-semibold disabled:opacity-60", box = "mt-1 block min-h-[2.6em] w-full rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-input-bg)] px-2 text-[color:var(--p-text)]";
+  if (!all.size) return <p className={`mb-0 ${muted}`}>No planned times yet. They come with the schedule.</p>;
+  return (
+    <section aria-label="Estimated times">
+      <p className="mb-0"><b>{used ? (Math.abs(late) < 1 ? "Running on time" : `Running ${Math.abs(late)} min ${late > 0 ? "late" : "early"}`) : "Estimated times"}</b> <span className={muted}>{used ? `${matchName(used.k)} started at ${clock(used.at)}${used.by ? `, from ${used.by}` : ""}.` : "from the schedule."} We queue about 15 minutes before a match and go on deck about 7 before.</span></p>
+      {open ? (
+        <form className="mt-[0.7em] grid gap-[0.7em]" onSubmit={(e) => {
+          e.preventDefault();
+          const [h, m] = f.at.split(":").map(Number), d = new Date(now); d.setHours(h ?? 0, m ?? 0, 0, 0);
+          if (d.getTime() > now + 5 * 60_000) return setErr("That time hasn't come yet. Enter when the match started.");
+          go(f.k, d.getTime());
+        }}>
+          <div className="grid grid-cols-1 gap-[0.7em] min-[380px]:grid-cols-2">
+            <label className="min-w-0 font-semibold">Match<select required className={box} value={f.k} onChange={(e) => setF({ ...f, k: e.target.value })}>{list.map(([k, x]) => <option key={k} value={k}>{matchName(k)} (planned {clock(x.planned)})</option>)}</select></label>
+            <label className="min-w-0 font-semibold">Started at<input required type="time" className={box} value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} /></label>
+          </div>
+          <div className="flex flex-wrap gap-[0.6em]"><button className={`${btn} !border-transparent bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]`} disabled={busy}>{busy ? "Saving…" : "Shift the times"}</button><button type="button" className={btn} onClick={() => setOpen(false)}>Cancel</button></div>
+        </form>
+      ) : list.length > 0 && (
+        <div className="mt-[0.6em] flex flex-wrap gap-[0.6em]"><button type="button" className={btn} onClick={start}>{used ? "Update" : "Running early or late?"}</button>{used && <button type="button" className={btn} disabled={busy} onClick={() => go(null, null)}>Back to the schedule</button>}</div>
+      )}
+      {err && <p role="alert" className="mb-0 mt-2 text-[color:var(--p-error-text)]">{err}</p>}
+    </section>
+  );
+}
+
 export function MatchDay({ portal, className = "" }: { portal?: string; className?: string }) {
   const [day, setDay] = useState<Day | null>(null);
   const { live, now } = useLive(day);
+  const load = useCallback(() => rpc<Day | null>("sct_match_day", { p_portal: portal ?? null }), [portal]);
   useEffect(() => {
     let on = true;
     // Not set up yet, or no permission: the page is fine without the panel.
-    rpc<Day | null>("sct_match_day", { p_portal: portal ?? null }).then((x) => { if (on) setDay(x); }).catch(() => {});
-    return () => { on = false; };
-  }, [portal]);
-  return day && now ? <MatchDayView day={day} live={live} now={now} className={className} /> : null;
+    const look = () => { load().then((x) => { if (on) setDay(x); }).catch(() => {}); };
+    look();
+    // Someone in the pit may move the times.
+    const again = setInterval(() => { if (document.visibilityState === "visible") look(); }, 120_000);
+    return () => { on = false; clearInterval(again); };
+  }, [load]);
+  // Members without the Competition app see this on the Team Events page, so only show the button to those who may use it.
+  const [may, setMay] = useState(false);
+  useEffect(() => { rpc<boolean>("sct_can", { want: "open_app" }).then((x) => setMay(x === true)).catch(() => {}); }, []);
+  return day && now ? <MatchDayView day={day} live={live} now={now} className={className} onClock={may && day.active ? async (k, at) => { await rpc("sct_pit_clock", { p_token: null, p_event: day.id, p_match: k, p_at: at && new Date(at).toISOString() }); setDay(await load()); } : undefined} /> : null;
 }
 
-export function MatchDayView({ day, live, now, className = "" }: { day: Day; live: Live | null; now: number; className?: string }) {
+export function MatchDayView({ day, live, now, className = "", onClock }: { day: Day; live: Live | null; now: number; className?: string; onClock?: (match: string | null, at: number | null) => Promise<void> }) {
   const all = dayRows(day, live, now);
   if (!all.length) return null;
   const [next, ...after] = all.filter((r) => r.state !== "done");
   const isLive = !!live?.ours.length;
   const call = next && callFor(next, now);
-  const time = (r: Row) => (r.state === "done" ? "Played" : r.queue ? `Queue ${clock(r.queue)}` : r.start ? clock(r.start) : r.planned ?? "");
+  const time = (r: Row) => (r.state === "done" ? "Played" : r.queue && r.start && new Date(r.start).toDateString() === new Date(now).toDateString() ? `Queue ${r.est ? "~" : ""}${clock(r.queue)}` : r.est && r.planned ? r.planned : r.queue ? `Queue ${when(r.queue, now)}` : r.start ? clock(r.start) : r.planned ?? "");
   const against = (r: Row) => (isRed(r) ? r.blue : r.red).join(", ");
   const line = (r: Row, i: number) => (
     <li key={`${r.name}${i}`} className={`grid grid-cols-[5.5rem_3.5rem_1fr] items-center gap-x-3 border-t border-[color:var(--p-border)] py-2 sm:grid-cols-[6rem_4rem_9rem_1fr] ${r.state === "done" ? "opacity-65" : ""}`}>
@@ -132,9 +185,10 @@ export function MatchDayView({ day, live, now, className = "" }: { day: Day; liv
           <summary className="cursor-pointer font-semibold">All our matches ({all.length})</summary>
           <ul className="mb-0 mt-2 list-none p-0">{all.map(line)}</ul>
         </details>
+        {!isLive && onClock && next && <div className="rounded-lg border border-[color:var(--p-border)] p-3 text-sm"><EventClock day={day} now={now} save={onClock} /></div>}
         <div className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-xs ${muted}`}>
           <span>{isLive ? <>{[live!.onField && `On the field: ${live!.onField}`, live!.queuing && `Queuing: ${live!.queuing}`].filter(Boolean).join(" · ")}<br />{now - live!.asOf > STALE ? "⚠ These times may be old. " : ""}Live from <a href="https://frc.nexus" target="_blank" rel="noreferrer" className="underline">Nexus</a>, updated {clock(live!.asOf)}.</>
-            : "Planned times. Queue times show up here when the event uses Nexus."}</span>
+            : onClock ? "Live times from Nexus take over when the event uses it." : "Estimated from the schedule. Live times show up here when the event uses Nexus."}</span>
           {day.active && <Link href="/pit" className="text-sm font-semibold underline">Open the pit screen</Link>}
         </div>
       </div>

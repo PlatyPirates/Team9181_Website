@@ -14,7 +14,7 @@ const teamNo = (v: unknown) => Number(String(v ?? "").replace(/^frc/, "").match(
 export type TeamRow = [team: number, name: string | null, place: string | null, photo: string | null, logo: string | null];
 export type MatchRow = [key: string, teams: number[], time: string | null, score: Scores | null, parts: { red: Obj; blue: Obj } | null];
 export interface Claim { id: string; code: string; year: number; tags: Record<string, string>; teams: Record<string, OfficialTeam>; names: number; matches: { k: string; t: string | null; s: boolean }[] }
-export interface Found { teams: TeamRow[]; matches: MatchRow[]; stats: Record<string, OfficialTeam>; tags: Record<string, string>; source: string | null; error: string | null }
+export interface Found { teams: TeamRow[]; matches: MatchRow[]; stats: Record<string, OfficialTeam>; tags: Record<string, string>; /** The match that started last, and when. */ clock?: { k: string; at: number } | null; source: string | null; error: string | null }
 
 const TIMEOUT = 9000;
 /** A finals match n is kept as playoff 13 + n (see lib/scouting.ts). */
@@ -72,15 +72,19 @@ async function blueAlliance(c: Claim, key: string): Promise<Omit<Found, "source"
     put(teamNo(r.team_key), { rank: num(r.rank) ?? undefined, rp: cut(num(sorts[at])), record: num(w.wins) === null ? undefined : [num(w.wins) ?? 0, num(w.losses) ?? 0, num(w.ties) ?? 0] });
   }
   for (const [k, v] of Object.entries(obj(obj(oprs).oprs))) put(teamNo(k), { opr: cut(num(v)) });
-  return { teams: [...rows.values()], matches: tbaMatches(matches, zone), stats, tags };
+  return { teams: [...rows.values()], matches: tbaMatches(matches, zone), stats, tags, clock: lastStart(matches) };
+}
+
+const matchOf = (m: Obj) => { const level = text(m.comp_level), n = num(m.match_number) ?? 0; return level === "qm" ? `q${n}` : level === "sf" ? `e${num(m.set_number) ?? 0}` : level === "f" ? `e${BRACKET + n}` : null; };
+export function lastStart(raw: unknown): { k: string; at: number } | null {
+  return list(raw).reduce<{ k: string; at: number } | null>((best, m) => { const k = matchOf(m), at = (num(m.actual_time) ?? 0) * 1000; return k && at > (best?.at ?? 0) ? { k, at } : best; }, null);
 }
 
 export function tbaMatches(raw: unknown, zone: string): MatchRow[] {
   const out = new Map<string, MatchRow>();
   // In the bracket every match is its own "set", and the match number only counts replays of a tie: the last one is kept.
   for (const m of list(raw).sort((a, b) => (num(a.match_number) ?? 0) - (num(b.match_number) ?? 0))) {
-    const level = text(m.comp_level), n = num(m.match_number) ?? 0, set = num(m.set_number) ?? 0;
-    const key = level === "qm" ? `q${n}` : level === "sf" ? `e${set}` : level === "f" ? `e${BRACKET + n}` : null;
+    const key = matchOf(m);
     const red = obj(obj(m.alliances).red), blue = obj(obj(m.alliances).blue);
     const six = [red, blue].flatMap((a) => (Array.isArray(a.team_keys) ? a.team_keys.slice(0, 3) : []).map(teamNo));
     if (!key || six.length !== 6 || six.some((t) => !t)) continue;
@@ -136,6 +140,34 @@ async function statbotics(c: Claim): Promise<Record<string, Partial<OfficialTeam
   }));
 }
 
+// ---------------------------------------------------------------- one event, by its code
+export interface EventInfo { code: string; name: string; starts: string | null; ends: string | null }
+/** The event's name and dates. "2026TXCLE" asks for that season; without a year it's the newest season that has the code. */
+export async function lookUp(typed: string, env: { tba?: string; first?: string }, now = new Date()): Promise<EventInfo | null> {
+  const [, y, code] = typed.trim().toUpperCase().match(/^(\d{4})?([A-Z][A-Z0-9]{1,11})$/) ?? [];
+  if (!code) return null;
+  if (!env.tba && !env.first) throw new Error("There's no key for The Blue Alliance yet (TBA_AUTH_KEY).");
+  // From September on, people mean the season that starts in January.
+  const this_ = now.getFullYear() + (now.getMonth() >= 8 ? 1 : 0), date = (v: unknown) => text(v)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
+  let down = false;
+  for (const year of y ? [Number(y)] : [this_, this_ - 1]) {
+    if (env.tba) {
+      const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${year}${code.toLowerCase()}`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT), headers: { "X-TBA-Auth-Key": env.tba } }).catch(() => null);
+      if (r?.status === 401) throw new Error("The Blue Alliance didn't accept the key. Check TBA_AUTH_KEY.");
+      const e = r?.ok ? obj(await r.json().catch(() => null)) : {}, name = text(e.short_name) ?? text(e.name);
+      if (name) return { code, name, starts: date(e.start_date), ends: date(e.end_date) };
+      if (!r || (!r.ok && r.status !== 404)) down = true;
+    }
+    if (env.first) {
+      const r = await fetch(`https://frc-api.firstinspires.org/v3.0/${year}/events?eventCode=${encodeURIComponent(code)}`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT), headers: { Authorization: `Basic ${Buffer.from(env.first).toString("base64")}`, Accept: "application/json" } }).catch(() => null);
+      const e = r?.ok ? list(obj(await r.json().catch(() => null)).Events)[0] : undefined, name = text(e?.name);
+      if (e && name) return { code, name, starts: date(e.dateStart), ends: date(e.dateEnd) };
+    }
+  }
+  if (down) throw new Error("The Blue Alliance didn't answer. Try again in a minute.");
+  return null;
+}
+
 // ---------------------------------------------------------------- all of it
 /** A match that should have finished by now, going by the schedule, and has no score. */
 const overdue = (c: Claim, got: MatchRow[], now: number) => {
@@ -162,7 +194,7 @@ export async function findOfficial(c: Claim, env: { tba?: string; first?: string
       // The Blue Alliance's row wins where it has a score; FIRST fills in the rest.
       const mine = new Map(found.matches.map((m) => [m[0], m]));
       const matches = [...mine.values(), ...b.matches.filter((m) => !mine.has(m[0]))].map((m) => (m[3] ? m : b.matches.find((x) => x[0] === m[0] && x[3]) ?? m));
-      found = { teams: found.teams.length ? found.teams : b.teams, matches, stats: main.d ? found.stats : b.stats, tags: found.tags, source: main.d ? "The Blue Alliance and FIRST" : "FIRST", error: null };
+      found = { teams: found.teams.length ? found.teams : b.teams, matches, stats: main.d ? found.stats : b.stats, tags: found.tags, clock: found.clock, source: main.d ? "The Blue Alliance and FIRST" : "FIRST", error: null };
     } catch (e) { if (!main.d) found.error = `${main.error} ${why(e)}`; }
   }
   const stats = { ...found.stats };

@@ -3,20 +3,51 @@ import type { Live, LiveState } from "./nexus";
 import { videoEmbed } from "./training";
 import { OUR_TEAM, matchName, plannedTime, type Match } from "./scouting";
 
-export interface Day { id: string; name: string; starts: string | null; ends: string | null; active: boolean; stream?: string | null; matches: Match[]; teams: Record<string, string> }
-export interface Row { key: string | null; name: string; red: number[]; blue: number[]; state: LiveState; planned: string | null; queue: number | null; deck: number | null; field: number | null; start: number | null }
+export interface Clock { k: string; at: number; by: string | null }
+export interface Day { id: string; name: string; starts: string | null; ends: string | null; active: boolean; stream?: string | null; /** Every match with a planned time, in order. */ times?: [key: string, label: string][]; /** When a match really started, the latest one we know. */ clock?: Clock | null; matches: Match[]; teams: Record<string, string> }
+export interface Row { key: string | null; name: string; red: number[]; blue: number[]; state: LiveState; planned: string | null; queue: number | null; deck: number | null; field: number | null; start: number | null; /** Worked out from the schedule, not from Nexus. */ est?: boolean }
 
-/** Live matches when Nexus has them, otherwise the saved schedule. */
+// Nexus's own guide: the first call is about 15 minutes before a match, the last one about 7.
+const M = 60_000, QUEUE = 15 * M, DECK = 7 * M, FIELD = 2 * M;
+/** A longer wait than this between two matches is a break, and a break makes up for some of a delay. */
+const BREAK = 25 * M;
+const dayOf = (t: number) => new Date(t).toDateString();
+
+/** When every match should start: as planned, moved by how late or early the latest known match started. */
+export function expected(day: Pick<Day, "starts" | "times" | "clock">): Map<string, { start: number; planned: number; over: boolean }> {
+  const all = (day.times ?? []).flatMap(([k, label]) => { const t = plannedTime(label, day.starts); return t ? [{ k, t }] : []; }).sort((a, b) => a.t - b.t);
+  const c = day.clock, at = c ? all.findIndex((x) => x.k === c.k) : -1;
+  // A clock from another day says nothing about this one.
+  const real = c && at >= 0 && dayOf(c.at) === dayOf(all[at]!.t);
+  let late = 0;
+  return new Map(all.map(({ k, t }, i) => {
+    if (real && i === at) late = c.at - t;
+    else if (real && i > at) {
+      const gap = t - all[i - 1]!.t;
+      if (dayOf(t) !== dayOf(all[i - 1]!.t)) late = 0;
+      // Matches don't start early after a break, and a break takes up to half its length off a delay.
+      else if (gap > BREAK) late = Math.max(0, late - gap / 2);
+    }
+    return [k, { start: t + late, planned: t, over: !!real && i < at }];
+  }));
+}
+
+/** Live matches when Nexus has them, otherwise estimates from the saved schedule. */
 export function dayRows(day: Day, live: Live | null, now: number): Row[] {
   if (live?.ours.length) return live.ours.map((m) => ({ ...m, planned: null }));
+  const when = expected({ ...day, times: day.times ?? day.matches.flatMap(([k, , label]) => (label ? [[k, label] as [string, string]] : [])) });
   return day.matches.map(([k, t, label]) => {
-    const start = plannedTime(label, day.starts);
+    const x = when.get(k), start = x?.start ?? null, till = start === null ? Infinity : start - now;
     // A planned match counts as played 10 minutes after its time: events run late more often than early.
-    return { key: k, name: matchName(k), red: t.slice(0, 3), blue: t.slice(3), state: start && start + 600_000 < now ? "done" : "later", planned: label, queue: null, deck: null, field: null, start };
+    return { key: k, name: matchName(k), red: t.slice(0, 3), blue: t.slice(3), planned: label, start, est: true,
+      state: x?.over || till < -10 * M ? "done" : till <= FIELD ? "field" : till <= DECK ? "deck" : till <= QUEUE ? "queue" : "later",
+      queue: start && start - QUEUE, deck: start && start - DECK, field: start && start - FIELD };
   });
 }
 
 export const clock = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+/** A time as the screens show it: estimates get a ~, and another day gets its name. */
+export const when = (t: number, now: number, est?: boolean) => `${est ? "~" : ""}${dayOf(t) === dayOf(now) ? "" : `${new Date(t).toLocaleDateString("en-US", { weekday: "short" })} `}${clock(t)}`;
 export const inMinutes = (t: number, now: number) => Math.round((t - now) / 60_000);
 /** "12 min", "1 h 5 min", or null when it's past or more than a day away. */
 export function until(t: number | null, now: number): string | null {
@@ -41,9 +72,17 @@ export function streamEmbed(url: string): string | null {
 
 /** What to do about a match right now, in a few words. */
 export function callFor(r: Row, now: number): { title: string; big: string; small: string | null } {
+  if (r.est && r.start && r.queue && r.state !== "done") {
+    const match = `match about ${when(r.start, now)}`;
+    if (r.state === "field") return { title: "By our estimate", big: "Playing", small: match };
+    if (r.state === "deck") return { title: "By our estimate", big: "On deck", small: `Robot should be at the field · ${match}` };
+    if (r.state === "queue") return { title: "By our estimate", big: "Go to the queue", small: match };
+    const left = until(r.queue, now);
+    return left ? { title: "Estimated time until we queue", big: left, small: `queue about ${when(r.queue, now)} · ${match}` } : { title: "Planned match time", big: when(r.start, now), small: null };
+  }
   switch (r.state) {
     case "field": return { title: "On the field now", big: "Playing", small: r.start && r.start > now ? `starts about ${clock(r.start)}` : null };
-    case "deck": return { title: "On deck now", big: "On deck", small: r.field ? `field about ${clock(r.field)}` : null };
+    case "deck": return { title: "On deck now", big: "On deck", small: `Robot should be at the field${r.field ? ` · on the field about ${clock(r.field)}` : ""}` };
     case "queue": return { title: "Queuing now", big: "Go to the queue", small: r.deck ? `on deck about ${clock(r.deck)}` : null };
     case "done": return { title: "Played", big: "Done", small: r.start ? `about ${clock(r.start)}` : r.planned };
     default: {
@@ -77,17 +116,20 @@ export function batteryFacts(b: Battery, uses: BatteryUse[], rows: Row[], event:
 export const DEMO_STEPS = ["Waiting", "Queuing soon", "Queuing", "On deck", "On the field", "Between matches", "No Nexus", "All played"] as const;
 const NAMES: Record<string, string> = { 9181: "Platy Pirates", 1001: "Example Robotics", 1002: "Gear Heads", 1003: "The Sprockets", 1004: "Bolt Brigade", 1005: "Circuit Breakers", 1006: "Torque Team", 1007: "Wire Wizards", 1008: "Axle Aces", 1009: "Pixel Pushers", 1010: "Rivet Riders" };
 /** A made-up day around `now`, to see each state of the screens without an event. */
-export function demoDay(step: number, now: number): { day: Day; live: Live | null } {
-  const M = 60_000, kind = DEMO_STEPS[step] ?? "Waiting";
+export function demoDay(step: number, now: number, set: Clock | null = null): { day: Day; live: Live | null } {
+  const kind = DEMO_STEPS[step] ?? "Waiting";
   const teams = [[1001, 1002, 9181, 1003, 1004, 1005], [1006, 1007, 1008, 9181, 1009, 1001], [9181, 1010, 1003, 1002, 1006, 1004], [1005, 1008, 1001, 1010, 9181, 1007], [1002, 9181, 1009, 1006, 1003, 1008]];
   const nums = [6, 14, 21, 29, 37];
   // Minutes until match 14 queues; the others are spaced around it.
   const lead = { Waiting: 38, "Queuing soon": 7, Queuing: -1, "On deck": -11, "On the field": -17, "Between matches": 26, "No Nexus": 26, "All played": -400 }[kind];
   const at = kind === "Between matches" ? 2 : 1;
   const times = nums.map((_, i) => now + (lead + (i - at) * 62) * M);
+  // Planned times stay put while someone looks at them, 8 minutes apart.
+  const base = Math.floor(now / (30 * M)) * 30 * M + 65 * M;
+  const label = (n: number) => { const d = new Date(base + (n - 14) * 8 * M); return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getMonth() + 1}/${d.getDate()} - ${clock(d.getTime())}`; };
   const day: Day = {
     id: "demo", name: "Demo event", starts: `${new Date(now).getFullYear()}-01-01`, ends: null, active: true, teams: NAMES,
-    matches: nums.map((n, i) => { const d = new Date(times[i]! + 20 * M); return [`q${n}`, teams[i]!, `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getMonth() + 1}/${d.getDate()} - ${clock(d.getTime())}`]; }),
+    matches: nums.map((n, i) => [`q${n}`, teams[i]!, label(n)]), times: Array.from({ length: 40 }, (_, i) => [`q${i + 1}`, label(i + 1)]), clock: set,
   };
   if (kind === "No Nexus") return { day, live: null };
   const now_: LiveState = kind === "Queuing" ? "queue" : kind === "On deck" ? "deck" : kind === "On the field" ? "field" : kind === "Queuing soon" ? "soon" : "later";

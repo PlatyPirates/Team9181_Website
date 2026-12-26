@@ -63,6 +63,14 @@ function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null
   const [add, setAdd] = useState(true);
   const fresh = !ev;
   useEffect(() => { if (fresh) rpc<boolean>("evt_can", { want: "create" }).then((x) => setMayAdd(x === true)).catch(() => {}); }, [fresh]);
+  // The code is enough for the name and the dates.
+  const [look, setLook] = useState<{ busy?: boolean; said?: string }>({});
+  const find = async () => {
+    setLook({ busy: true });
+    const r = await fetch("/api/scouting/official", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: f.code }) }).then((x) => x.json() as Promise<{ info?: { code: string; name: string; starts: string | null; ends: string | null } | null; error?: string }>).catch(() => ({ error: "Couldn't reach the server. Try again.", info: undefined }));
+    if (r.info) { const i = r.info; setF((x) => ({ ...x, code: i.code, name: i.name, starts: i.starts ?? x.starts, ends: i.ends ?? x.ends })); }
+    setLook({ said: r.error ?? (r.info ? `✓ Found the ${r.info.starts?.slice(0, 4) ?? ""} event. For another year, put it in front, like 2026TXCLE.` : "No event has that code. Check it on FIRST's event site.") });
+  };
   const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <form className={`${card} grid gap-3 p-4 sm:grid-cols-2`} onSubmit={async (e) => {
@@ -78,7 +86,8 @@ function EventForm({ ev, onSaved }: { ev?: EventRow; onSaved: (id: string | null
       onSaved(id, note);
     }}>
       <label className="sm:col-span-2">Name<input required maxLength={100} className={inputCls} value={f.name} onChange={put("name")} placeholder="Space City @ Friendswood #1" /></label>
-      <label>Event code<input maxLength={12} className={inputCls} value={f.code} onChange={put("code")} placeholder="TXSPA" /></label>
+      <div><label>Event code<input maxLength={12} className={inputCls} value={f.code} onChange={put("code")} placeholder="TXSPA" /></label>
+        <span className="mt-1.5 flex flex-wrap items-center gap-2"><button type="button" className={btnSmall} disabled={look.busy || f.code.trim().length < 3 || /^demo/i.test(f.code.trim())} onClick={find}>{look.busy ? "Looking…" : "Fill in the name and dates"}</button>{look.said && <span role="status" className={`text-sm font-normal ${muted}`}>{look.said}</span>}</span></div>
       <label>Season pack<select className={inputCls} value={f.pack} onChange={put("pack")}><option value="">None yet</option>{boot.packs.map((p) => <option key={p.id} value={p.id}>{p.name}{p.version ? "" : " (not published)"}</option>)}</select></label>
       <label>First day<input type="date" className={inputCls} value={f.starts} onChange={put("starts")} /></label>
       <label>Last day<input type="date" className={inputCls} value={f.ends} onChange={put("ends")} /></label>

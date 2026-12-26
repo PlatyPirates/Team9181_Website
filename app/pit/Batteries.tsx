@@ -8,6 +8,8 @@ import { STATUS, TROUBLE, batteryFacts, clock, type Battery, type BatteryStatus,
 export interface Saves {
   use: (match: string, u: Pick<BatteryUse, "battery" | "before" | "after" | "trouble" | "note"> | null) => Promise<void>;
   stream: (url: string | null) => Promise<void>;
+  /** When a match started, or null to go back to the schedule. */
+  clock: (match: string | null, at: number | null) => Promise<void>;
   battery: (b: { id: string | null; label: string; status: BatteryStatus; note: string; remove?: boolean }) => Promise<void>;
 }
 export const DOT: Record<BatteryStatus, string> = { ok: "#22a06b", watch: "#d99a1c", out: "#d64545" };

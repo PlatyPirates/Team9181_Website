@@ -29,6 +29,10 @@ Then run `supabase/migrations/0082_scouting_pit_setup.sql` (the Pit screen page 
 
 Then run `supabase/migrations/0083_scouting_strategy.sql` (official scores, shifts, dashboard, match plans and the picklist), the same way.
 
+Then run `supabase/migrations/0094_scouting_clock.sql` (estimated queue times), the same way.
+
+Then run `supabase/migrations/0095_scouting_live.sql` (instant Nexus updates), the same way.
+
 There are no new packages or scheduled jobs. These environment variables are optional: `TBA_AUTH_KEY` (teams, schedule and scores), `FRC_API_USERNAME` and `FRC_API_TOKEN` (the backup for it), and `NEXUS_API_KEY` (live queue times).
 
 ### Teams, schedule and scores from The Blue Alliance (recommended)
@@ -37,7 +41,7 @@ There are no new packages or scheduled jobs. These environment variables are opt
 2. Add it as `TBA_AUTH_KEY` wherever the site runs. Never put the key in the code.
    - **Vercel:** Settings → Environment Variables, for Production and Preview, then redeploy.
    - **NAS (Docker):** a line `TBA_AUTH_KEY=your-key` in `app.env`, then `docker compose up -d`.
-3. In Competition → Admin → Events, give the event its code (such as `TXSPA`), its season and its days, then press **Get it now**.
+3. In Competition → Admin → Events, enter the event's code (such as `TXSPA`, or `2026TXCLE` for a certain year) and press **Fill in the name and dates**. Pick the season pack, save, then press **Get it now**.
 
 On event days it checks for new scores every few minutes, as long as someone has a Competition page, the pit screen or the scouting app open online.
 Pasting a schedule still works, and typing scores in under **Collect** covers events that nobody publishes.
@@ -57,8 +61,19 @@ The Match day panel shows our next match, our color and our partners from the sc
    - **NAS (Docker):** add a line `NEXUS_API_KEY=your-key` to `app.env`, next to `docker-compose.yml`, then run `docker compose up -d` there. It's read when the container starts, so the image doesn't need rebuilding.
 3. In Competition → Admin → Events, give the current event its event code and its first and last day. Live times run from the day before to the day after.
 
+**Instant updates.** Without this, a change shows within about a minute and a half. With it, screens change within seconds and we ask Nexus less often.
+
+1. At https://frc.nexus/api, add a webhook for team 9181 (or for one event) with the address `https://www.team9181.org/api/scouting/live`.
+2. Copy the token Nexus shows you and add it as `NEXUS_WEBHOOK_TOKEN`, in the same place as `NEXUS_API_KEY`, then redeploy or restart. If you have two webhooks with different tokens, put a comma between them.
+
+One webhook is enough. Vercel and the NAS share the database, so whichever copy of the site Nexus calls, the screens on both hear about it. That copy needs a public `https` address.
+
 To try it without a real event, use your demo code from the Nexus page (it starts with "demo") as the event code.
 Live times only show when the event itself uses Nexus.
+
+Without Nexus, the times are estimates (marked with ~): queue 15 minutes before the match and on deck 7 minutes before, worked out from the planned times.
+When the event runs early or late, press **Running early or late?** on the pit screen or on Match day, pick a match and enter when it started. The matches after it move by the same amount. A break takes up to half its length off a delay, and each day starts on time again.
+With a Blue Alliance key, the start of the latest match also comes in by itself when The Blue Alliance has it. The newest start time wins.
 
 ## 2. Before an event (a Lead, in the portal)
 
@@ -102,7 +117,7 @@ A big-type screen for the pit: our match, bumper color, queue times, the next ma
 4. Press **+ Add** under Batteries and add each battery by the number written on it.
 5. For the event's live stream, open **Live stream** and paste the YouTube link of the video. Swipe or use the arrow keys to change pages.
 
-With Nexus, the screen turns to the stream when our match goes on the field, and back when it's over. Press **Auto-switch** to turn that off, for example if the event is delayed and its times are behind. Each screen remembers its own choice.
+With Nexus, the screen turns to the stream when our match goes on the field, and back when it's over. Press **Auto-switch** to turn that off, for example if the event is delayed and its times are behind. Each screen remembers its own choice. Estimated times never turn the page.
 
 It needs a connection for live times and for saving batteries. Without one it keeps showing the last details it had.
 `/pit?demo=1` shows made-up matches, with no sign-in. Nothing you change there is kept.
