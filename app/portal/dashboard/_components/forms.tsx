@@ -1,0 +1,166 @@
+"use client";
+// The settings of a widget or a block. Each kind asks for a few things in plain words.
+import { useEffect, useState } from "react";
+import { rpc } from "@/lib/dashboard-client";
+import { ACTIONS, CHARTS, LISTS, NUMS, RANGES, safeHref, uid, whenText, type ActionKey, type BlockType, type Button, type Cfg, type EventsData, type Item } from "@/lib/dashboard";
+import { btnSmall, inputCls, muted } from "@/app/portal/inventory/_components/ui";
+import { lbl } from "@/components/portal/look";
+import { useDash } from "./ctx";
+import { upcoming } from "./views";
+
+export const field = `${inputCls} min-h-10 text-base md:text-sm`;
+export function F({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
+  return <label className="grid gap-1.5"><span className={lbl}>{label}</span>{children}{note && <span className={`text-xs ${muted}`}>{note}</span>}</label>;
+}
+export function Tick({ on, set, children, note }: { on: boolean; set: (v: boolean) => void; children: React.ReactNode; note?: string }) {
+  return <label className="flex cursor-pointer items-start gap-2.5 text-sm"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="mt-0.5 size-4.5 shrink-0 accent-[#6b1e2a]" /><span>{children}{note && <span className={`block text-xs ${muted}`}>{note}</span>}</span></label>;
+}
+
+/** Date and time in this device's own time zone, as the field wants it. */
+const local = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const fromLocal = (v: string) => (v ? new Date(v).toISOString() : undefined);
+
+/** Sources this person can use. On the team page only the ones that are the same for everyone. */
+function useChoices<T extends { need?: string; team?: boolean; label: string }>(all: Record<string, T>, now?: string) {
+  const { ok, team } = useDash();
+  return Object.entries(all).filter(([k, v]) => k === now || ((!v.need || ok.has(v.need)) && (!team || v.team)));
+}
+export function NumPick({ value, set, label = "What to count" }: { value?: string; set: (v: string) => void; label?: string }) {
+  const list = useChoices(NUMS, value);
+  return <F label={label}><select value={value ?? ""} onChange={(e) => set(e.target.value)} className={field}>{!value && <option value="">Pick one</option>}{list.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></F>;
+}
+
+function EventPick({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
+  const [list, setList] = useState<ReturnType<typeof upcoming> | null>(null);
+  useEffect(() => {
+    let live = true;
+    rpc<Record<string, EventsData>>("dash_data", { p_keys: ["events|240"] }).then((d) => { if (live) setList(d["events|240"] ? upcoming(d["events|240"], Date.now(), 240).slice(0, 200) : []); }).catch(() => { if (live) setList([]); });
+    return () => { live = false; };
+  }, []);
+  const val = cfg.event ? `${cfg.event}|${cfg.occ ?? ""}` : "";
+  return (
+    <F label="Calendar event" note="If the event moves, the countdown moves with it.">
+      <select value={val} onChange={(e) => { const [event, occ] = e.target.value.split("|"); set({ event, occ: occ || undefined, at: undefined }); }} className={field}>
+        <option value="" disabled>{list ? (list.length ? "Pick an event" : "Nothing on the calendar") : "Loading…"}</option>
+        {val && !list?.some((x) => `${x.id}|${x.occ}` === val) && <option value={val}>The event you picked</option>}
+        {list?.map((x) => <option key={`${x.id}|${x.occ}`} value={`${x.id}|${x.occ}`}>{x.title}, {whenText(x.start, x.allDay)}</option>)}
+      </select>
+    </F>
+  );
+}
+
+/** Where a countdown or timer rings besides this screen. */
+function Phones({ cfg, set, email }: { cfg: Cfg; set: (c: Partial<Cfg>) => void; email?: boolean }) {
+  const { team } = useDash();
+  const all = team ? "everyone's phones" : "my phone";
+  return (
+    <div className="grid gap-2">
+      <Tick on={email || team ? !!cfg.phone : cfg.phone !== false} set={(phone) => set({ phone })} note={team ? "Goes to members who left Team Dashboard alerts on in Settings." : "Uses your phone alerts from Settings, My Notifications."}>Buzz {all} when it ends</Tick>
+      {email && <Tick on={!!cfg.email} set={(v) => set({ email: v })} note="Can arrive up to half an hour later.">Send an email too</Tick>}
+    </div>
+  );
+}
+
+function Buttons({ cfg, set, timer }: { cfg: Cfg; set: (c: Partial<Cfg>) => void; timer: boolean }) {
+  const list = cfg.buttons ?? [], put = (i: number, b: Partial<Button>) => set({ buttons: list.map((x, n) => (n === i ? { ...x, ...b } : x)) });
+  const { team } = useDash();
+  return (
+    <fieldset className="grid gap-3"><legend className={`mb-1.5 ${lbl}`}>Buttons</legend>
+      {list.map((b, i) => (
+        <div key={i} className="grid gap-2 rounded-lg border border-[color:var(--p-border)] p-2.5">
+          <div className="flex gap-2"><input value={b.t} onChange={(e) => put(i, { t: e.target.value })} maxLength={40} aria-label={`Button ${i + 1} text`} placeholder="What it says" className={field} />
+            <button type="button" className={btnSmall} aria-label={`Remove ${b.t || "button"}`} onClick={() => set({ buttons: list.filter((_, n) => n !== i) })}>×</button></div>
+          <select value={b.do} onChange={(e) => put(i, { do: e.target.value as ActionKey })} aria-label={`What button ${i + 1} does`} className={field}>
+            {Object.entries(ACTIONS).filter(([k]) => k !== "timer" || timer || b.do === "timer").map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          {b.do === "link" && <><input value={b.href ?? ""} onChange={(e) => put(i, { href: e.target.value })} aria-label="Page or link" placeholder="/portal/calendar or https://…" className={field} inputMode="url" />
+            {!!b.href && !safeHref(b.href) && <span className="text-xs text-[color:var(--p-error-text)]">Use a page that starts with / or a link that starts with https://</span>}</>}
+        </div>
+      ))}
+      {list.length < 8 && <button type="button" className={`${btnSmall} w-fit`} onClick={() => set({ buttons: [...list, { t: "", do: "link", href: "" }] })}>+ Add a button</button>}
+      {team && <p className={`text-xs ${muted}`}>Whoever presses a button does it as themselves, with what they&apos;re allowed to do.</p>}
+    </fieldset>
+  );
+}
+function Items({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
+  const list = cfg.list ?? [];
+  const move = (i: number, d: number) => { const l = [...list]; [l[i], l[i + d]] = [l[i + d]!, l[i]!]; set({ list: l }); };
+  return (
+    <fieldset className="grid gap-2"><legend className={`mb-1.5 ${lbl}`}>Things to tick</legend>
+      {list.map((x, i) => (
+        <div key={x.id} className="flex items-center gap-1.5">
+          <input value={x.t} onChange={(e) => set({ list: list.map((y) => (y.id === x.id ? { ...y, t: e.target.value } : y)) })} maxLength={200} aria-label={`Item ${i + 1}`} className={field} />
+          <button type="button" className={btnSmall} disabled={!i} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
+          <button type="button" className={btnSmall} disabled={i === list.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
+          <button type="button" className={btnSmall} aria-label={`Remove ${x.t || "item"}`} onClick={() => set({ list: list.filter((y) => y.id !== x.id) })}>×</button>
+        </div>
+      ))}
+      {list.length < 60 && <button type="button" className={`${btnSmall} w-fit`} onClick={() => set({ list: [...list, { id: uid(), t: "" }] })}>+ Add an item</button>}
+    </fieldset>
+  );
+}
+
+function ChartForm({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
+  const list = useChoices(CHARTS, cfg.metric), { data } = useDash();
+  const m = CHARTS[cfg.metric ?? ""];
+  const [boards, setBoards] = useState<{ id: string; t: string }[] | null>((data.boards as { id: string; t: string }[]) ?? null);
+  useEffect(() => {
+    if (!m?.board || boards) return;
+    let live = true;
+    rpc<Record<string, { id: string; t: string }[] | null>>("dash_data", { p_keys: ["boards"] }).then((d) => { if (live) setBoards(d.boards ?? []); }).catch(() => {});
+    return () => { live = false; };
+  }, [m?.board, boards]);
+  return (
+    <>
+      <F label="What to show"><select value={cfg.metric ?? ""} onChange={(e) => set({ metric: e.target.value, form: undefined, board: undefined })} className={field}>
+        {!cfg.metric && <option value="">Pick one</option>}{list.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></F>
+      {m && !m.now && <F label="How far back"><select value={cfg.range ?? "8"} onChange={(e) => set({ range: e.target.value })} className={field}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></F>}
+      {m?.board && <F label="Which board"><select value={cfg.board ?? ""} onChange={(e) => set({ board: e.target.value || undefined })} className={field}><option value="">All of them</option>{boards?.map((b) => <option key={b.id} value={b.id}>{b.t}</option>)}{cfg.board && !boards?.some((b) => b.id === cfg.board) && <option value={cfg.board}>The board you picked</option>}</select></F>}
+      {m?.by === "time" && !m.money && <F label="Drawn as"><select value={cfg.form ?? m.form} onChange={(e) => set({ form: e.target.value as "bars" | "line" })} className={field}><option value="bars">Columns</option><option value="line">A line</option></select></F>}
+    </>
+  );
+}
+
+/** Everything one kind of widget or block can be set to. `timer`: a button may start a timer next to it. */
+export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | Item["type"]; cfg: Cfg; set: (c: Partial<Cfg>) => void; timer?: boolean }) {
+  const lists = useChoices(LISTS, cfg.src);
+  const [byEvent, setByEvent] = useState(!!cfg.event);
+  const { team } = useDash();
+  switch (type) {
+    case "num": return <NumPick value={cfg.src} set={(src) => set({ src })} />;
+    case "bar": return <><NumPick value={cfg.src} set={(src) => set({ src })} /><Goal cfg={cfg} set={set} /></>;
+    case "hours": return <Goal cfg={cfg} set={set} label="Hours goal for the season (optional)" />;
+    case "chart": return <ChartForm cfg={cfg} set={set} />;
+    case "list": return <><F label="List"><select value={cfg.src ?? ""} onChange={(e) => set({ src: e.target.value })} className={field}>{lists.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></F>
+      <F label="How many to show"><input type="number" min={1} max={20} value={cfg.count ?? 3} onChange={(e) => set({ count: Math.min(20, Math.max(1, Number(e.target.value) || 1)) })} className={field} /></F></>;
+    case "check": case "todo": return <Items cfg={cfg} set={set} />;
+    case "cd": case "count": return (
+      <>
+        <F label="Count down to"><select value={byEvent ? "event" : "date"} onChange={(e) => { const ev = e.target.value === "event"; setByEvent(ev); set(ev ? { at: undefined } : { event: undefined, occ: undefined }); }} className={field}><option value="date">A date and time</option><option value="event">A calendar event</option></select></F>
+        {byEvent ? <EventPick cfg={cfg} set={set} /> : <F label="Date and time"><input type="datetime-local" value={local(cfg.at)} onChange={(e) => set({ at: fromLocal(e.target.value) })} className={field} /></F>}
+        <Phones cfg={cfg} set={set} email />
+      </>
+    );
+    case "timer": return (
+      <>
+        <F label="Kind"><select value={cfg.mode ?? "down"} onChange={(e) => set({ mode: e.target.value as "down" | "up" })} className={field}><option value="down">Count down</option><option value="up">Stopwatch</option></select></F>
+        {cfg.mode !== "up" && <><F label="Minutes"><input type="number" min={1} max={4300} step="any" value={+((cfg.secs ?? 600) / 60).toFixed(2)} onChange={(e) => set({ secs: Math.min(258000, Math.max(5, Math.round((Number(e.target.value) || 1) * 60))) })} className={field} /></F>
+          <Phones cfg={cfg} set={set} /></>}
+        {team && <p className={`text-xs ${muted}`}>Everyone sees the same timer. People who can edit this page start and stop it.</p>}
+      </>
+    );
+    case "btns": return <Buttons cfg={cfg} set={set} timer={timer} />;
+    case "text": case "news": return (
+      <>
+        <F label={type === "news" ? "Announcement" : "Text"}><textarea value={cfg.text ?? ""} onChange={(e) => set({ text: e.target.value })} rows={4} maxLength={1000} className={field} /></F>
+        {type === "news" && <><F label="Take it down after (optional)"><input type="datetime-local" value={local(cfg.until)} onChange={(e) => set({ until: fromLocal(e.target.value) })} className={field} /></F>
+          <Tick on={!!cfg.urgent} set={(urgent) => set({ urgent })} note="Sent once when you publish, to members who left Team Dashboard alerts on.">Important: also send it to phones and email</Tick></>}
+      </>
+    );
+    case "note": return team ? <F label="Note"><textarea value={cfg.text ?? ""} onChange={(e) => set({ text: e.target.value })} rows={6} maxLength={4000} className={field} /></F> : null;
+    default: return null;
+  }
+}
+function Goal({ cfg, set, label = "Goal" }: { cfg: Cfg; set: (c: Partial<Cfg>) => void; label?: string }) {
+  return <F label={label}><input type="number" min={0} max={100000} value={cfg.goal ?? ""} onChange={(e) => set({ goal: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })} className={field} /></F>;
+}

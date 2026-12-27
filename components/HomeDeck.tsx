@@ -1,0 +1,172 @@
+"use client";
+// The portal home and My Dashboard, side by side: the dashboard sits to the left of the apps. Swipe on a touch screen, or click the
+// edge of the page. Going from the apps to the dashboard and back changes the address without asking the server for a page.
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+
+export type DeckPage = "apps" | "dash";
+const DASH = "/portal/dashboard", APPS = "/portal";
+
+const Loading = () => <p role="status" className="px-6 py-16 text-center text-sm text-[color:var(--p-text-muted)]">Opening your dashboard…</p>;
+const Dashboard = dynamic(() => import("@/app/portal/dashboard/_components/Dashboard"), { ssr: false, loading: Loading });
+
+// Swipes that start here belong to something else: Android's and iPhone's own "back" at the screen edge, fields, and anything that moves sideways itself.
+const EDGE_PX = 24;
+const NOT_MINE = "[data-noswipe],input,select,textarea,[role=slider],[contenteditable=true]";
+
+function movesSideways(from: Element | null, stop: Element): boolean {
+  for (let e = from; e && e !== stop; e = e.parentElement) {
+    if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return true;
+  }
+  return false;
+}
+
+/** `locked`: the required profile isn't filled in, so the dashboard waits like the apps do. `children` are the apps. The dashboard's own page has none, so going to the apps from there opens /portal. */
+export default function HomeDeck({ start, locked = false, children }: { start: DeckPage; locked?: boolean; children?: ReactNode }) {
+  const router = useRouter();
+  const path = usePathname().replace(/\/+$/, "");
+  const here: DeckPage = path === DASH ? "dash" : "apps";
+  const [page, setPage] = useState<DeckPage>(start);
+  const [seen, setSeen] = useState(start === "dash");
+  // While arranging widgets or with a window open, a sideways drag must not leave the page.
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null), dash = useRef<HTMLDivElement>(null), apps = useRef<HTMLDivElement>(null);
+  const moving = useRef(false);
+
+  // The browser's Back and Forward buttons, and links to either page.
+  const [lastHere, setLastHere] = useState(here);
+  if (here !== lastHere) {
+    setLastHere(here);
+    if (here !== page) { setPage(here); if (here === "dash") setSeen(true); }
+  }
+
+  const pane = (p: DeckPage) => (p === "dash" ? dash.current : apps.current);
+
+  /** Puts the page we're heading to beside this one, at the top of the screen. */
+  const lineUp = useCallback((to: DeckPage) => {
+    const el = pane(to), from = pane(to === "dash" ? "apps" : "dash"), b = box.current;
+    if (!el || !from || !b) return;
+    moving.current = true;
+    if (to === "dash") setSeen(true);
+    b.style.overflowX = "clip";
+    Object.assign(el.style, { position: "absolute", top: `${window.scrollY}px`, height: "auto", overflow: "visible", visibility: "visible", transition: "none" });
+    from.style.transition = "none";
+  }, []);
+  const place = useCallback((to: DeckPage, dx: number) => {
+    const el = pane(to), from = pane(to === "dash" ? "apps" : "dash"), w = box.current?.clientWidth ?? 0;
+    if (el) el.style.transform = `translate3d(${dx + (to === "dash" ? -w : w)}px,0,0)`;
+    if (from) from.style.transform = `translate3d(${dx}px,0,0)`;
+  }, []);
+  const finish = useCallback((to: DeckPage, go: boolean) => {
+    const w = box.current?.clientWidth ?? 0;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const done = () => {
+      for (const e of [dash.current, apps.current]) e?.removeAttribute("style");
+      if (box.current) box.current.style.overflowX = "";
+      moving.current = false;
+      if (!go) return;
+      // The new page has to be in place before going to its top.
+      flushSync(() => setPage(to));
+      window.scrollTo({ top: 0, behavior: "instant" });
+      if (to === "apps" && start === "dash") router.push(APPS);
+      else window.history.pushState(null, "", to === "dash" ? DASH : APPS);
+    };
+    if (still) { done(); return; }
+    for (const e of [dash.current, apps.current]) if (e) e.style.transition = "transform 260ms cubic-bezier(.22,.8,.3,1)";
+    place(to, go ? (to === "dash" ? w : -w) : 0);
+    setTimeout(done, 270);
+  }, [place, router, start]);
+
+  const turn = useCallback((to: DeckPage) => {
+    if (moving.current || to === page) return;
+    lineUp(to);
+    place(to, 0);
+    // Two frames, so the starting place is painted before it moves.
+    requestAnimationFrame(() => requestAnimationFrame(() => finish(to, true)));
+  }, [finish, lineUp, page, place]);
+
+  // ---------------------------------------------------------------- swiping
+  const swipe = useRef<{ id: number; x: number; y: number; on: boolean; to: DeckPage; dx: number; at: number; v: number } | null>(null);
+  const eatClick = useRef(0);
+  const down = (e: RPointerEvent) => {
+    const t = e.target as Element, b = box.current;
+    if (e.pointerType !== "touch" || !e.isPrimary || busy || moving.current || !b?.contains(t)) return;
+    if (e.clientX < EDGE_PX || e.clientX > window.innerWidth - EDGE_PX || t.closest(NOT_MINE) || movesSideways(t, b)) return;
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, to: page === "apps" ? "dash" : "apps", dx: 0, at: e.timeStamp, v: 0 };
+  };
+  const move = (e: RPointerEvent) => {
+    const s = swipe.current;
+    if (!s || e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y, dir = s.to === "dash" ? 1 : -1;
+    if (!s.on) {
+      if (Math.abs(dy) > 10 || Math.abs(dx) > 10) {
+        // Holding a snowball on the home page also moves a finger sideways.
+        if (dx * dir < 10 || Math.abs(dx) < Math.abs(dy) * 1.3 || box.current?.querySelector("[data-grab=held]")) { swipe.current = null; return; }
+        s.on = true;
+        lineUp(s.to);
+        try { box.current?.setPointerCapture(e.pointerId); } catch { /* the finger already lifted */ }
+      } else return;
+    }
+    const gap = Math.max(1, e.timeStamp - s.at), to = Math.max(0, dx * dir) * dir;
+    s.v = 0.6 * ((to - s.dx) / gap) * dir + 0.4 * s.v; s.dx = to; s.at = e.timeStamp;
+    place(s.to, to);
+  };
+  const up = (e: RPointerEvent) => {
+    const s = swipe.current;
+    if (!s || e.pointerId !== s.id) return;
+    swipe.current = null;
+    if (!s.on) return;
+    eatClick.current = Date.now() + 350;
+    const far = Math.abs(s.dx) / (box.current?.clientWidth || 1);
+    finish(s.to, e.type === "pointerup" && (far > 0.33 || (s.v > 0.35 && far > 0.05)));
+  };
+
+  // Lets a link elsewhere on the page (like "All apps") slide too, and fetches the dashboard's code before the first swipe.
+  useEffect(() => {
+    const t = setTimeout(() => { import("@/app/portal/dashboard/_components/Dashboard").catch(() => {}); }, 2500);
+    return () => clearTimeout(t);
+  }, []);
+
+  const hidden = "invisible absolute inset-x-0 top-0 h-0 overflow-clip";
+  return (
+    <>
+      <div ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onClickCapture={(e) => { if (Date.now() < eatClick.current) { e.preventDefault(); e.stopPropagation(); } }}
+        className="relative min-h-[calc(100dvh-61px)] touch-pan-y touch-pinch-zoom [overflow-anchor:none]">
+        <div ref={dash} inert={page !== "dash"} className={page === "dash" ? "" : hidden}>
+          {seen && locked ? <p className="mx-auto max-w-md px-6 py-16 text-center text-[color:var(--p-text)]"><b className="block font-display text-xl">Finish your profile first</b>Your dashboard opens once the required parts are filled in. <Link href="/portal/profile?setup=1">Go to Profile</Link></p>
+            : seen && <Dashboard shown={page === "dash"} onBusy={setBusy} />}
+        </div>
+        <div ref={apps} inert={page !== "apps"} className={page === "apps" ? "" : hidden}>
+          {children ?? <p className="px-6 py-16 text-center text-sm text-[color:var(--p-text-muted)]">Opening your apps…</p>}
+        </div>
+      </div>
+
+      {/* The edge of the page to click: left from the apps, right from the dashboard. */}
+      {!busy && <button type="button" onClick={() => turn(page === "apps" ? "dash" : "apps")}
+        className={`group fixed bottom-0 top-[61px] z-20 hidden w-6 cursor-pointer items-center md:flex xl:w-10 ${page === "apps" ? "left-0 justify-start" : "right-0 justify-end"}`}>
+        <span className={`flex h-44 w-6 flex-col items-center justify-center gap-2 border border-[color:var(--p-accent-strong)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)] shadow-[0_6px_18px_rgba(0,0,0,0.25)] transition-[width] group-hover:w-8 motion-reduce:transition-none ${page === "apps" ? "rounded-r-xl border-l-0" : "rounded-l-xl border-r-0"}`}>
+          <Arrow left={page === "apps"} />
+          <span className="font-mono text-[0.62rem] uppercase tracking-[0.14em] [writing-mode:vertical-rl]">{page === "apps" ? "My Dashboard" : "Apps"}</span>
+        </span>
+      </button>}
+      {!busy && (
+        <nav aria-label="Dashboard and apps" className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit gap-1 rounded-full border border-[color:var(--p-accent-strong)] bg-[color:var(--p-cta-bg)] p-1 shadow-[0_6px_18px_rgba(0,0,0,0.3)] md:hidden">
+          {([["dash", "Dashboard"], ["apps", "Apps"]] as const).map(([k, label]) => (
+            <button key={k} type="button" aria-current={page === k ? "page" : undefined} onClick={() => turn(k)}
+              className={`rounded-full px-4 py-2 font-mono text-[0.7rem] uppercase tracking-[0.1em] ${page === k ? "bg-[color:var(--p-cta-text)] font-bold text-[color:var(--p-cta-bg)]" : "text-[color:var(--p-cta-text)]"}`}>{label}</button>
+          ))}
+        </nav>
+      )}
+    </>
+  );
+}
+
+function Arrow({ left }: { left: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={`size-4 shrink-0 ${left ? "" : "rotate-180"}`} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+  );
+}

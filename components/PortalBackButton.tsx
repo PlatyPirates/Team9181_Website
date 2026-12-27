@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 // Pages with nothing to go back to.
-const NO_BACK = new Set(["/portal", "/portal/pending"]);
+const NO_BACK = new Set(["/portal", "/portal/pending", "/portal/dashboard"]);
 // Folders that have no page of their own; skip past them when going up.
 const NO_PAGE = new Set(["/portal/calendar/admin", "/portal/inventory/admin", "/portal/tasks/admin"]);
 // Same, for folders with a changing name (/portal/finances/ledger/expense has no page; its [id] child does).

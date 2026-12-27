@@ -1,0 +1,253 @@
+"use client";
+// The windows on a dashboard: the widget list, one widget's settings, the custom widget builder, versions, and the two quick forms.
+import { useEffect, useState } from "react";
+import { errMsg, rpc } from "@/lib/dashboard-client";
+import { change } from "@/lib/tasks-client";
+import {
+  BLOCKS, COLORS, CHARTS, MAX_BLOCKS, NUMS, WIDGETS, titleOf, uid,
+  type Block, type BlockType, type Cfg, type CustomDef, type Item, type NumAlert, type WidgetType,
+} from "@/lib/dashboard";
+import { Confirm, Sheet, btnGhost, btnSmall, errorBox, monoLabel, muted, toast } from "@/app/portal/inventory/_components/ui";
+import { box, solidBtn } from "@/components/portal/look";
+import { DashProvider, useDash } from "./ctx";
+import { F, field, KindForm, NumPick, Tick } from "./forms";
+import WidgetIcon from "./Icon";
+import WidgetBody from "./views";
+
+export interface Shared { id: string; name: string; def: CustomDef; by: string | null; mine: boolean }
+
+// ------------------------------------------------------------------ the list to pick from
+export function Library({ onPick, onBuild, onClose, canShare }: { onPick: (t: WidgetType, cfg: Cfg) => void; onBuild: () => void; onClose: () => void; canShare: boolean }) {
+  const { ok, team } = useDash();
+  const [q, setQ] = useState("");
+  const [shared, setShared] = useState<Shared[] | null>(null);
+  const [gone, setGone] = useState<Shared | null>(null);
+  useEffect(() => { let live = true; rpc<Shared[]>("dash_shared").then((d) => { if (live) setShared(d ?? []); }).catch(() => { if (live) setShared([]); }); return () => { live = false; }; }, []);
+  const find = q.trim().toLowerCase(), fits = (...t: string[]) => !find || t.some((x) => x.toLowerCase().includes(find));
+  const list = (Object.keys(WIDGETS) as WidgetType[]).filter((k) => {
+    const w = WIDGETS[k];
+    return w.group && (!w.only || (w.only === "team") === team) && (!w.need || ok.has(w.need)) && fits(w.name, w.about);
+  });
+  // Each graph is worth its own line: people look for "hours", not for "graph".
+  const graphs = Object.entries(CHARTS).filter(([, m]) => (!m.need || ok.has(m.need)) && (!team || m.team) && fits(m.label, "graph chart metrics"));
+  const others = (shared ?? []).filter((s) => fits(s.name));
+  const tile = "flex w-full items-start gap-3 rounded-xl border border-[color:var(--p-border)] p-2.5 text-left hover:border-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]";
+  const badge = (icon: Parameters<typeof WidgetIcon>[0]["name"], color: string) => <span className="grid size-9 shrink-0 place-items-center rounded-lg text-white" style={{ background: color }}><WidgetIcon name={icon} className="size-5" /></span>;
+  return (
+    <Sheet title="Add a widget" onClose={onClose}>
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search widgets" aria-label="Search widgets" className={field} />
+      <button type="button" onClick={onBuild} className={`${tile} mt-3 border-2! border-dashed! border-[color:var(--p-accent)]!`}>
+        {badge("star", "#6b1e2a")}<span><b className="block">Make your own</b><span className={`block text-sm leading-snug ${muted}`}>Pick blocks: numbers, graphs, lists, timers, buttons and alerts.</span></span>
+      </button>
+      {(["My work", "Team", "Basics"] as const).map((g) => {
+        const l = list.filter((k) => WIDGETS[k].group === g && k !== "chart");
+        return !!l.length && <section key={g} className="mt-4"><h3 className={monoLabel}>{g}</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {l.map((k) => <button key={k} type="button" className={tile} onClick={() => onPick(k, WIDGETS[k].cfg ?? {})}>{badge(WIDGETS[k].icon, WIDGETS[k].color)}<span className="min-w-0"><b className="block">{WIDGETS[k].name}</b><span className={`block text-xs leading-snug ${muted}`}>{WIDGETS[k].about}</span></span></button>)}
+        </div></section>;
+      })}
+      {!!graphs.length && <section className="mt-4"><h3 className={monoLabel}>Graphs</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {graphs.map(([k, m]) => <button key={k} type="button" className={`${tile} items-center`} onClick={() => onPick("chart", { metric: k, range: m.by === "time" || !m.now ? "8" : undefined })}>{badge("chart", "#1e40af")}<span className="min-w-0 text-sm font-bold">{m.label}</span></button>)}
+      </div></section>}
+      {!!others.length && <section className="mt-4"><h3 className={monoLabel}>Made by the team</h3><div className="mt-2 grid gap-2">
+        {others.map((s) => <div key={s.id} className="flex items-center gap-2"><button type="button" className={tile} onClick={() => onPick("custom", freshIds(s.def))}>{badge("star", s.def.color ?? "#6b1e2a")}<span className="min-w-0"><b className="block">{s.name}</b><span className={`block text-xs leading-snug ${muted}`}>By {s.by ?? "a past member"}</span></span></button>
+          {s.mine && <button type="button" className={btnSmall} onClick={() => setGone(s)}>Stop sharing</button>}</div>)}
+      </div></section>}
+      {!list.length && !graphs.length && !others.length && <p className={`mt-4 text-sm ${muted}`}>Nothing called that. Try another word, or make your own.</p>}
+      {canShare && !find && shared?.length === 0 && <p className={`mt-4 text-xs ${muted}`}>Widgets you make can be shared with the team from their settings.</p>}
+      {gone && <Confirm title={`Stop sharing ${gone.name}?`} confirmLabel="Stop sharing" onCancel={() => setGone(null)} onConfirm={async () => {
+        const s = gone; setGone(null);
+        try { await rpc("dash_unshare", { p_id: s.id }); setShared((l) => l?.filter((x) => x.id !== s.id) ?? null); } catch (e) { toast({ text: errMsg(e), bad: true }); }
+      }}>People who already added it keep theirs.</Confirm>}
+    </Sheet>
+  );
+}
+/** A copy with its own ids, so ticks and timers never mix with the original's. */
+export const freshIds = (d: CustomDef): Cfg => ({ name: d.name, color: d.color, alert: d.alert ?? null, blocks: d.blocks?.map((b) => ({ ...b, id: uid(), ...(b.list ? { list: b.list.map((x) => ({ ...x, id: uid() })) } : {}) })) });
+
+// ------------------------------------------------------------------ one widget's settings
+export function WidgetSettings({ item, isNew, onSave, onRemove, onClose }: { item: Item; isNew: boolean; onSave: (c: Cfg) => void; onRemove: () => void; onClose: () => void }) {
+  const [cfg, setCfg] = useState<Cfg>(item.cfg);
+  return (
+    <Sheet title={isNew ? `New: ${WIDGETS[item.type].name}` : `${WIDGETS[item.type].name} settings`} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); onSave(cfg); }} className="grid gap-4">
+        <KindForm type={item.type} cfg={cfg} set={(c) => setCfg((o) => ({ ...o, ...c }))} />
+        <F label="Name (optional)"><input value={cfg.title ?? ""} onChange={(e) => setCfg({ ...cfg, title: e.target.value })} maxLength={60} placeholder={titleOf({ type: item.type, cfg: { ...cfg, title: "" } })} className={field} /></F>
+        <div className="flex flex-wrap justify-between gap-2"><button type="button" className={btnGhost} onClick={onRemove}>{isNew ? "Don't add it" : "Remove widget"}</button><button type="submit" className={solidBtn}>{isNew ? "Add to page" : "Done"}</button></div>
+      </form>
+    </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------ make your own
+export function Builder({ start, isNew, canShare, onNeed, onSave, onRemove, onClose }: {
+  start: Cfg; isNew: boolean; canShare: boolean; onNeed: (c: Cfg) => void; onSave: (c: Cfg) => void; onRemove?: () => void; onClose: () => void;
+}) {
+  const dash = useDash(), { ok, team } = dash;
+  const [cfg, setCfg] = useState<Cfg>({ name: "", color: "#6b1e2a", blocks: [], ...start });
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(!start.blocks?.length);
+  const [quit, setQuit] = useState(false);
+  const [shared, setShared] = useState(false);
+  const blocks = cfg.blocks ?? [], alert = cfg.alert;
+  const setBlocks = (b: Block[]) => setCfg((c) => ({ ...c, blocks: b }));
+  const src = JSON.stringify([blocks.map((b) => [b.type, b.src, b.metric, b.range, b.board, b.event, b.occ]), alert?.src]);
+  // The preview shows real numbers, so ask for the ones a new block needs.
+  useEffect(() => { onNeed(cfg); }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const add = (type: BlockType) => {
+    const first = (all: Record<string, { need?: string; team?: boolean }>, want?: string) => {
+      const l = Object.entries(all).filter(([, v]) => (!v.need || ok.has(v.need)) && (!team || v.team)).map(([k]) => k);
+      return want && l.includes(want) ? want : l[0];
+    };
+    const s = BLOCKS[type].start, b: Block = { id: uid(), type, ...structuredClone(s) };
+    if (type === "num" || type === "bar") b.src = first(NUMS, s.src);
+    if (type === "chart") b.metric = first(CHARTS, s.metric);
+    if (type === "list" && ((team && s.src === "tasks") || !ok.has("tasks"))) b.src = "events";
+    setBlocks([...blocks, b]); setOpen(b.id); setAdding(false);
+  };
+  const move = (i: number, d: number) => { const l = [...blocks]; [l[i], l[i + d]] = [l[i + d]!, l[i]!]; setBlocks(l); };
+  const setAlert = (a: Partial<NumAlert>) => setCfg((c) => ({ ...c, alert: { src: "", op: "below", val: "", screen: true, phone: false, email: false, ...c.alert, ...a } }));
+  const clean = (): Cfg => ({ ...cfg, name: cfg.name?.trim() || "My widget", alert: alert && alert.src && /^-?\d{1,9}(\.\d{1,3})?$/.test(alert.val) ? alert : null });
+  const dirty = JSON.stringify(cfg) !== JSON.stringify({ name: "", color: "#6b1e2a", blocks: [], ...start });
+  const share = async () => {
+    try { await rpc("dash_share", { p_def: clean() }); setShared(true); toast({ text: "Shared. Everyone can add it from the widget list." }); } catch (e) { toast({ text: errMsg(e), bad: true }); }
+  };
+  const preview: Item = { id: "preview", type: "custom", d: { x: 0, y: 0, w: 4, h: 5 }, cfg };
+  return (
+    <Sheet title={isNew ? "Make your own widget" : "Edit your widget"} onClose={() => (dirty && !quit ? setQuit(true) : onClose())}>
+      <div className="grid gap-4">
+        <F label="Name"><input value={cfg.name ?? ""} onChange={(e) => setCfg({ ...cfg, name: e.target.value })} maxLength={60} placeholder="Match day" className={field} /></F>
+        <fieldset><legend className={monoLabel}>Color</legend><div className="mt-1.5 flex gap-2">
+          {COLORS.map(([n, c]) => <button key={c} type="button" aria-label={n} aria-pressed={cfg.color === c} onClick={() => setCfg({ ...cfg, color: c })} className={`size-8 rounded-full border-2 ${cfg.color === c ? "border-[color:var(--p-text)] outline-2 outline-offset-2 outline-[color:var(--p-text)]" : "border-transparent"}`} style={{ background: c }} />)}
+        </div></fieldset>
+
+        <section><h3 className={monoLabel}>Blocks</h3>
+          <div className="mt-1.5 grid gap-2">
+            {blocks.map((b, i) => (
+              <div key={b.id} className="rounded-xl border border-[color:var(--p-border-strong)]">
+                <div className="flex items-center gap-1.5 p-2">
+                  <button type="button" aria-expanded={open === b.id} onClick={() => setOpen(open === b.id ? null : b.id)} className="min-w-0 flex-1 text-left"><b>{BLOCKS[b.type].name}</b> <span className={`text-sm ${muted}`}>{open === b.id ? "" : "Change"}</span></button>
+                  <button type="button" className={btnSmall} disabled={!i} aria-label={`Move ${BLOCKS[b.type].name} up`} onClick={() => move(i, -1)}>↑</button>
+                  <button type="button" className={btnSmall} disabled={i === blocks.length - 1} aria-label={`Move ${BLOCKS[b.type].name} down`} onClick={() => move(i, 1)}>↓</button>
+                  <button type="button" className={btnSmall} aria-label={`Remove ${BLOCKS[b.type].name}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>×</button>
+                </div>
+                {open === b.id && <div className="grid gap-3 border-t border-[color:var(--p-border)] p-3">
+                  <KindForm type={b.type} cfg={b} timer={blocks.some((x) => x.type === "timer")} set={(c) => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, ...c } : x)))} />
+                  {b.type !== "text" && b.type !== "btns" && <F label="Label (optional)"><input value={b.label ?? ""} onChange={(e) => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, label: e.target.value } : x)))} maxLength={60} className={field} /></F>}
+                </div>}
+              </div>
+            ))}
+            {adding ? (
+              <div className="grid grid-cols-2 gap-2 rounded-xl border-2 border-dashed border-[color:var(--p-border-strong)] p-2 sm:grid-cols-3">
+                {(Object.keys(BLOCKS) as BlockType[]).map((k) => <button key={k} type="button" onClick={() => add(k)} className="rounded-lg border border-[color:var(--p-border)] p-2 text-left hover:bg-[color:var(--p-hint-bg)]"><b className="block text-sm">{BLOCKS[k].name}</b><span className={`block text-xs leading-snug ${muted}`}>{BLOCKS[k].about}</span></button>)}
+              </div>
+            ) : blocks.length < MAX_BLOCKS ? <button type="button" onClick={() => setAdding(true)} className={`${btnGhost} w-fit`}>+ Add a block</button> : <p className={`text-xs ${muted}`}>That&apos;s the most blocks one widget can hold.</p>}
+          </div>
+        </section>
+
+        <section className="grid gap-3"><h3 className={monoLabel}>Alert</h3>
+          <Tick on={!!alert} set={(v) => (v ? setAlert({}) : setCfg({ ...cfg, alert: null }))}>Tell {team ? "the team" : "me"} when a number passes a limit</Tick>
+          {alert && <div className="grid gap-3 rounded-xl border border-[color:var(--p-border-strong)] p-3">
+            <NumPick label="Number to watch" value={alert.src} set={(s) => setAlert({ src: s })} />
+            <div className="grid grid-cols-2 gap-2"><F label="When it's"><select value={alert.op} onChange={(e) => setAlert({ op: e.target.value as NumAlert["op"] })} className={field}><option value="below">Below</option><option value="above">Above</option></select></F>
+              <F label="Limit"><input type="number" step="any" value={alert.val} onChange={(e) => setAlert({ val: e.target.value })} className={field} /></F></div>
+            <Tick on={alert.screen} set={(v) => setAlert({ screen: v })}>Highlight this widget</Tick>
+            <Tick on={alert.phone} set={(v) => setAlert({ phone: v })} note="Checked about every half hour while background jobs run.">{team ? "Send to everyone's phones" : "Send to my phone"}</Tick>
+            <Tick on={alert.email} set={(v) => setAlert({ email: v })}>Send an email</Tick>
+            <p className={`text-xs ${muted}`}>Sent once when it passes the limit, and again only after it has gone back.</p>
+          </div>}
+        </section>
+
+        {!!blocks.length && <section><h3 className={monoLabel}>Preview</h3>
+          <div className={`${box} mt-1.5 max-h-72 overflow-hidden border-l-4 p-3 text-sm`} style={{ borderLeftColor: cfg.color }} inert>
+            <DashProvider value={{ ...dash, editing: true }}><WidgetBody item={preview} table={false} /></DashProvider></div></section>}
+
+        <div className="flex flex-wrap justify-end gap-2">
+          {onRemove && <button type="button" className={`${btnGhost} mr-auto`} onClick={onRemove}>Remove widget</button>}
+          {canShare && !!blocks.length && <button type="button" className={btnGhost} disabled={shared} onClick={share}>{shared ? "Shared" : "Share with the team"}</button>}
+          <button type="button" className={solidBtn} disabled={!blocks.length} onClick={() => onSave(clean())}>{isNew ? "Add to page" : "Done"}</button>
+        </div>
+      </div>
+      {quit && <Confirm title="Leave without saving?" confirmLabel="Leave" onConfirm={onClose} onCancel={() => setQuit(false)}>What you changed in this widget will be lost.</Confirm>}
+    </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------ team page versions
+export function Versions({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+  const [list, setList] = useState<{ v: number; at: string; by: string | null; n: number; now: boolean }[] | null>(null);
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(0);
+  useEffect(() => { let live = true; rpc<NonNullable<typeof list>>("dash_history").then((d) => { if (live) setList(d); }).catch((e) => { if (live) setErr(errMsg(e)); }); return () => { live = false; }; }, []);
+  return (
+    <Sheet title="Earlier versions" onClose={onClose}>
+      {err && <p className={errorBox}>{err}</p>}
+      {!list && !err && <p className={`text-sm ${muted}`}>Loading…</p>}
+      {list && !list.length && <p className={`text-sm ${muted}`}>Nothing published yet.</p>}
+      <ul className="divide-y divide-[color:var(--p-border)]">{list?.map((x) => (
+        <li key={x.v} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+          <span><b>{new Date(x.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</b><span className={`block text-xs ${muted}`}>{x.by ?? "A past member"} · {x.n} {x.n === 1 ? "widget" : "widgets"}</span></span>
+          {x.now ? <span className="font-semibold">On the page now</span> : <button type="button" disabled={!!busy} className={btnGhost} onClick={async () => {
+            setBusy(x.v); setErr("");
+            try { await rpc("dash_restore", { p_version: x.v }); onBack(); } catch (e) { setErr(errMsg(e)); setBusy(0); }
+          }}>{busy === x.v ? "Putting back…" : "Put back"}</button>}
+        </li>
+      ))}</ul>
+      <p className={`mt-3 text-xs ${muted}`}>The last 20 are kept. Putting one back makes it the newest version, so nothing is lost.</p>
+    </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------ what buttons open
+export function QuickTask({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [boards, setBoards] = useState<{ id: string; t: string }[] | null>(null);
+  const [title, setTitle] = useState(""), [board, setBoard] = useState(""), [due, setDue] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    rpc<{ boards?: { id: string; t: string }[] | null }>("dash_data", { p_keys: ["boards"] }).then((d) => { if (live) { setBoards(d.boards ?? []); setBoard(d.boards?.[0]?.id ?? ""); } }).catch((e) => { if (live) { setBoards([]); setErr(errMsg(e)); } });
+    return () => { live = false; };
+  }, []);
+  return (
+    <Sheet title="New task" onClose={onClose}>
+      {boards && !boards.length ? <p className="text-sm">{err || "You can't add tasks. Ask a mentor or Lead."}</p> : (
+        <form className="grid gap-4" onSubmit={async (e) => {
+          e.preventDefault(); setBusy(true); setErr("");
+          try {
+            const r = await change<{ n: number; idea: boolean }>("tsk_create", { p: { board, title: title.trim(), due } });
+            toast({ text: r.idea ? `Suggested TSK-${r.n}. Someone who runs the board will look at it.` : `Added TSK-${r.n}.` });
+            onDone(); onClose();
+          } catch (x) { setErr(errMsg(x)); setBusy(false); }
+        }}>
+          <F label="What needs doing"><input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} className={field} /></F>
+          <F label="Board"><select value={board} onChange={(e) => setBoard(e.target.value)} className={field}>{boards?.map((b) => <option key={b.id} value={b.id}>{b.t}</option>)}</select></F>
+          <F label="Due (optional)"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={field} /></F>
+          {err && <p className={errorBox}>{err}</p>}
+          <button type="submit" disabled={busy || !board || !title.trim()} className={solidBtn}>{busy ? "Adding…" : "Add task"}</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+export function AskHelp({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [list, setList] = useState<{ id: string; n: number; t: string }[] | null>(null);
+  const [id, setId] = useState(""), [note, setNote] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    rpc<{ tasks?: { id: string; n: number; t: string }[] | null }>("dash_data", { p_keys: ["tasks"] }).then((d) => { if (live) { setList(d.tasks ?? []); setId(d.tasks?.[0]?.id ?? ""); } }).catch((e) => { if (live) { setList([]); setErr(errMsg(e)); } });
+    return () => { live = false; };
+  }, []);
+  return (
+    <Sheet title="Ask for help" onClose={onClose}>
+      {list && !list.length ? <p className="text-sm">{err || "Help is asked for on a task, and you're not on any open ones. Pick one up in Tasks first, or ask a mentor in person."}</p> : (
+        <form className="grid gap-4" onSubmit={async (e) => {
+          e.preventDefault(); setBusy(true); setErr("");
+          try { await change("tsk_help", { p_task: id, p_note: note }); toast({ text: "Asked for help. The people who run that board have been told." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
+        }}>
+          <F label="Which task"><select value={id} onChange={(e) => setId(e.target.value)} className={field}>{list?.map((t) => <option key={t.id} value={t.id}>{t.t}</option>)}</select></F>
+          <F label="What are you stuck on?"><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} className={field} /></F>
+          {err && <p className={errorBox}>{err}</p>}
+          <button type="submit" disabled={busy || !id} className={solidBtn}>{busy ? "Asking…" : "Ask for help"}</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}

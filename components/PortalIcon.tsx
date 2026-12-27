@@ -1,7 +1,7 @@
 import type React from "react";
 import type { SVGProps } from "react";
 
-export type IconName = "calendar" | "sponsors" | "inventory" | "attendance" | "outreach" | "roster" | "admin" | "scouting" | "documentation" | "training" | "profile" | "tasks" | "purchase" | "settings" | "website" | "recruiting" | "finances";
+export type IconName = "calendar" | "sponsors" | "inventory" | "attendance" | "outreach" | "roster" | "admin" | "scouting" | "documentation" | "training" | "profile" | "tasks" | "purchase" | "settings" | "website" | "recruiting" | "finances" | "dashboard";
 
 const base = {
   viewBox: "0 0 24 24",
@@ -211,8 +211,21 @@ function Finances(p: SVGProps<SVGSVGElement>) {
   );
 }
 
+function Dashboard(p: SVGProps<SVGSVGElement>) {
+  // Tiles of different sizes
+  return (
+    <svg {...base} {...p}>
+      <rect x="3.5" y="3.5" width="7.5" height="10" rx="1.5" />
+      <rect x="14" y="3.5" width="6.5" height="5.5" rx="1.5" />
+      <rect x="14" y="12" width="6.5" height="8.5" rx="1.5" />
+      <rect x="3.5" y="16.5" width="7.5" height="4" rx="1.5" />
+    </svg>
+  );
+}
+
 const MAP: Record<IconName, (p: SVGProps<SVGSVGElement>) => React.ReactElement> = {
   calendar: Calendar,
+  dashboard: Dashboard,
   sponsors: Sponsors,
   inventory: Inventory,
   attendance: Attendance,

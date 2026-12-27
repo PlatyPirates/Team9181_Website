@@ -5,6 +5,8 @@ import { setPortalSeason, setPortalTheme } from "@/lib/portal-theme-actions";
 import type { PortalTheme } from "@/lib/portal-theme";
 import { saveMyEventStyleForm } from "@/app/portal/calendar/actions";
 import { setHidden } from "@/app/portal/attendance/actions";
+import { errMsg, rpc } from "@/lib/dashboard-client";
+import { SIZES, type Prefs, type Size } from "@/lib/dashboard";
 import { Line, Mark, Switch, useSaved } from "./bits";
 
 export function ThemeLine({ theme }: { theme: PortalTheme }) {
@@ -45,5 +47,23 @@ export function BoardLine({ hidden }: { hidden: boolean }) {
     <Line label="Leave me off the leaderboard" hint={<Mark msg={s.msg} />}>
       <Switch on={s.value} onChange={s.put} label="Leave me off the leaderboard" />
     </Line>
+  );
+}
+
+/** The same choices as the dashboard's own buttons, saved straight to Supabase like they are. */
+export function DashboardLines({ prefs }: { prefs: Prefs }) {
+  const s = useSaved(prefs, async (p) => {
+    try { await rpc("dash_prefs_save", { p }); return {}; } catch (e) { return { error: errMsg(e) }; }
+  });
+  const sizes = (Object.keys(SIZES) as Size[]).map((k) => ({ key: k, label: SIZES[k].name }));
+  return (
+    <>
+      <Line label="Open first" hint={<>What you see after signing in. <Mark msg={s.msg} /></>}>
+        <Seg label="Open first" active={s.value.open_first} onPick={(k) => s.put({ ...s.value, open_first: k as Prefs["open_first"] })} items={[{ key: "apps", label: "Apps" }, { key: "dash", label: "My Dashboard" }]} />
+      </Line>
+      <Line label="Grid size on phones"><Seg label="Grid size on phones" active={s.value.size_phone} onPick={(k) => s.put({ ...s.value, size_phone: k as Size })} items={sizes} /></Line>
+      <Line label="Grid size on computers"><Seg label="Grid size on computers" active={s.value.size_wide} onPick={(k) => s.put({ ...s.value, size_wide: k as Size })} items={sizes} /></Line>
+      <Line label="Timer sound" hint="Rings on a screen that has the dashboard open"><Switch on={s.value.sound} onChange={(sound) => s.put({ ...s.value, sound })} label="Timer sound" /></Line>
+    </>
   );
 }

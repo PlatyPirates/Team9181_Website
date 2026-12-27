@@ -5,6 +5,7 @@ import { myMissingFields } from "@/lib/profile-server";
 import { appsFor } from "@/lib/app-access";
 import PortalTile from "@/components/PortalTile";
 import SnowPlay from "@/components/SnowPlay";
+import HomeDeck from "@/components/HomeDeck";
 import AttTileCheckIn from "@/components/AttTileCheckIn";
 import { clock, type MeetingWindow } from "@/lib/attendance";
 import { createClient } from "@/utils/supabase/server";
@@ -201,7 +202,8 @@ export default async function PortalDashboard() {
   badges.profile = r?.missing.length ?? 0;
   badges.tasks = tasks?.badge ?? 0;
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
+    <HomeDeck start="apps" locked={locked}>
+    <main className="mx-auto max-w-[1200px] px-4 pb-24 pt-8 sm:px-6 sm:pt-10 md:pb-10">
       <div className="mb-10">
         <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
           {roleLabel(m)}
@@ -238,6 +240,7 @@ export default async function PortalDashboard() {
         ))}
       </SnowPlay>
     </main>
+    </HomeDeck>
   );
 }
 

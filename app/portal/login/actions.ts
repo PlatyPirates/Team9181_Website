@@ -80,5 +80,10 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     return { notice: profile.status };
   }
 
+  // Members who chose it land on their dashboard. Any other link they were heading to still wins.
+  if (next === "/portal") {
+    const { data: dash } = await sb.from("dash_prefs").select("open_first").eq("user_id", data.user.id).maybeSingle();
+    if (dash?.open_first === "dash") redirect("/portal/dashboard");
+  }
   redirect(next.startsWith("/portal") || next === "/scout" || next.startsWith("/scout?") || next === "/pit" ? next : "/portal");
 }

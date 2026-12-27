@@ -18,7 +18,8 @@ import { box } from "@/components/portal/look-classes";
 import SettingsShell, { AppChip } from "../_components/shell";
 import NeedsMigration from "../_components/NeedsMigration";
 import { Line } from "../_components/bits";
-import { BoardLine, EventStyleLine, SeasonLine, ThemeLine } from "../_components/Mine";
+import { PREFS } from "@/lib/dashboard";
+import { BoardLine, DashboardLines, EventStyleLine, SeasonLine, ThemeLine } from "../_components/Mine";
 
 export const metadata: Metadata = { title: "My settings · Settings" };
 
@@ -43,11 +44,12 @@ export default async function MyPage() {
   const sb = await createClient();
   const kiosk = has(access, "attendance", "use");
   const buys = access.open.includes("purchases");
-  const [cal, feed, theme, season, choice, { data: att }, { data: payout }, google] = await Promise.all([
+  const [cal, feed, theme, season, choice, { data: att }, { data: payout }, google, { data: dash }] = await Promise.all([
     getCalendarContext(me), feedUrlFor(me.id), getPortalTheme(), getAvailableSeason(), getSeasonChoice(),
     kiosk ? sb.rpc("att_my_prefs") : Promise.resolve({ data: null }),
     buys ? sb.from("pur_payout_prefs").select("method, handle").eq("user_id", me.id).maybeSingle() : Promise.resolve({ data: null }),
     googleLink(me.id),
+    sb.from("dash_prefs").select("size_phone, size_wide, open_first, sound").eq("user_id", me.id).maybeSingle(),
   ]);
   const a = (att ?? {}) as { hide_from_board?: boolean; has_pin?: boolean };
 
@@ -59,6 +61,7 @@ export default async function MyPage() {
           <ThemeLine theme={theme} />
           {season && <SeasonLine season={{ key: season.key, label: season.label, icon: season.icon, on: choice === season.key }} />}
         </Card>
+        <Card id="dashboard" app="dashboard" title="My Dashboard" open="/portal/dashboard"><DashboardLines prefs={{ ...PREFS, ...dash }} /></Card>
         <Card id="calendar" app="calendar" open="/portal/calendar">
           <EventStyleLine mine={cal.myEventStyle} team={cal.teamEventStyle} />
           <Line stack label="My calendar link" hint="Shows team events in Google, Apple or Outlook. Keep it private.">

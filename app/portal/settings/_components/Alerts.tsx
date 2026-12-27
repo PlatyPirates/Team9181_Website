@@ -4,7 +4,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { REMINDER_CHOICES } from "@/lib/calendar/reminder-choices";
 import type { AlertColumn, TopicKey } from "@/lib/alerts";
 import { appInfo } from "@/lib/settings";
-import { saveAlert, saveJoinKinds, saveParentCopies, saveReminders, saveTaskKinds, saveTopic } from "../actions";
+import { saveAlert, saveDashTeam, saveJoinKinds, saveParentCopies, saveReminders, saveTaskKinds, saveTopic } from "../actions";
 import { AppChip } from "./shell";
 import { Mark, Switch, useSaved } from "./bits";
 
@@ -111,7 +111,7 @@ export function ReminderRow({ value, phone }: { value: Channels & { minutes: num
   );
 }
 
-const SAVE = { tasks: saveTaskKinds, training: saveParentCopies, join: saveJoinKinds };
+const SAVE = { tasks: saveTaskKinds, training: saveParentCopies, join: saveJoinKinds, dashboard: saveDashTeam };
 
 /** An app where you can also pick which kinds of alert you want. The kinds open under it. */
 export function KindsRow({ id, app, what, email, push, value, phone, kinds, on, save }: {

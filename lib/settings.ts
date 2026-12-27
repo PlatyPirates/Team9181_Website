@@ -3,7 +3,7 @@
 import { PORTAL_APPS } from "@/lib/portal-apps";
 import type { IconName } from "@/components/PortalIcon";
 
-export const PERM_APPS = ["calendar", "sponsors", "inventory", "attendance", "events", "scouting", "documentation", "training", "tasks", "purchases", "finances"] as const;
+export const PERM_APPS = ["calendar", "sponsors", "inventory", "attendance", "events", "scouting", "documentation", "training", "tasks", "purchases", "finances", "dashboard"] as const;
 export type PermApp = (typeof PERM_APPS)[number];
 export const isPermApp = (v: unknown): v is PermApp => (PERM_APPS as readonly unknown[]).includes(v);
 
@@ -18,7 +18,8 @@ export interface Access {
 
 export interface AppInfo { key: string; title: string; icon: IconName; color: string; href: string }
 const WEBSITE: AppInfo = { key: "website", title: "Website", icon: "website", color: "bg-[#1f1210] text-white", href: "/portal/admin/site" };
-export const appInfo = (key: string): AppInfo => (key === "website" ? WEBSITE : PORTAL_APPS.find((a) => a.key === key) ?? WEBSITE);
+const DASHBOARD: AppInfo = { key: "dashboard", title: "Dashboards", icon: "dashboard", color: "bg-[#6b1e2a] text-white", href: "/portal/dashboard" };
+export const appInfo = (key: string): AppInfo => (key === "website" ? WEBSITE : key === "dashboard" ? DASHBOARD : PORTAL_APPS.find((a) => a.key === key) ?? WEBSITE);
 
 export const has = (a: Access, app: PermApp, ...perms: string[]) => perms.some((p) => a.scope[app]?.includes(p));
 
@@ -45,7 +46,7 @@ export const PERM_HREF: Record<PermApp, string> = {
   calendar: "/portal/calendar/admin/permissions", sponsors: "/portal/sponsors/admin", inventory: "/portal/inventory/admin/access",
   attendance: "/portal/attendance/admin", events: "/portal/events/admin", scouting: "/portal/scouting/access",
   documentation: "/portal/documentation/access", training: "/portal/training/admin", tasks: "/portal/tasks/admin/access",
-  purchases: "/portal/purchases/admin", finances: "/portal/finances/admin",
+  purchases: "/portal/purchases/admin", finances: "/portal/finances/admin", dashboard: "/portal/dashboard",
 };
 /** Apps where this person can change everyone's permissions. */
 export const managedApps = (a: Access) => PERM_APPS.filter((k) => has(a, k, "manage_permissions"));
@@ -81,12 +82,16 @@ const ALERTS: Entry[] = [
   { label: "Low-stock alerts", words: "inventory starred parts email push", app: "inventory", hash: "inventory", when: open("inventory") },
   { label: "Subscription and renewal reminders", words: "finances email push", app: "finances", hash: "finances", when: open("finances") },
   { label: "Documentation alerts", words: "docs check due asked wanted email push", app: "documentation", hash: "documentation", when: open("documentation") },
+  { label: "Dashboard alerts", words: "timer countdown widget team announcement email push", app: "dashboard", hash: "dashboard" },
   { label: "Join Us and new account alerts", words: "recruiting signups student mentor sponsor email push", app: "recruiting", hash: "join", when: (a) => a.lead },
   { label: "Team inbox emails", words: "recruiting team address lockouts", app: "recruiting", hash: "inbox", when: (a) => a.lead },
 ];
 const MINE: Entry[] = [
   { label: "Portal theme", words: "dark mode light parchment heritage colors look", app: "settings", hash: "look" },
   { label: "Season decorations", words: "christmas snow holiday theme", app: "settings", hash: "look" },
+  { label: "Open my dashboard first", words: "home page start after sign in apps", app: "dashboard", hash: "dashboard" },
+  { label: "Dashboard grid size", words: "small medium large phone computer widgets", app: "dashboard", hash: "dashboard" },
+  { label: "Dashboard timer sound", words: "ring chime mute", app: "dashboard", hash: "dashboard" },
   { label: "My event style", words: "calendar look tint solid colors", app: "calendar", hash: "calendar" },
   { label: "My calendar link", words: "subscribe ics apple outlook feed", app: "calendar", hash: "calendar" },
   { label: "Google Calendar sync", words: "connect google", app: "calendar", hash: "calendar" },

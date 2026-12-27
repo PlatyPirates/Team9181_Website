@@ -19,7 +19,7 @@ export interface SidebarApp {
 }
 
 // Pages that aren't inside an app: no side panel there.
-const NO_PANEL = new Set(["/portal", "/portal/pending"]);
+const NO_PANEL = new Set(["/portal", "/portal/pending", "/portal/dashboard"]);
 
 const inApp = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
@@ -72,7 +72,7 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
     return (
     <ul className="space-y-1">
       {/* Back to the portal home (the grid of app tiles). */}
-      <li className="mb-2 border-b border-[color:var(--p-border)] pb-2">
+      <li>
         <Link
           href="/portal"
           className="flex items-center gap-3 rounded-lg p-1.5 text-[color:var(--p-text-muted)]! no-underline transition-colors hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]!"
@@ -81,6 +81,18 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
             <AppsGlyph className="size-4" />
           </span>
           <span className={`min-w-0 flex-1 truncate text-sm font-medium ${fade}`}>All apps</span>
+        </Link>
+      </li>
+      <li className="mb-2 border-b border-[color:var(--p-border)] pb-2">
+        <Link
+          href="/portal/dashboard"
+          prefetch={false}
+          className="flex items-center gap-3 rounded-lg p-1.5 text-[color:var(--p-text-muted)]! no-underline transition-colors hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]!"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]">
+            <PortalIcon name="dashboard" className="size-[18px]" />
+          </span>
+          <span className={`min-w-0 flex-1 truncate text-sm font-medium ${fade}`}>My Dashboard</span>
         </Link>
       </li>
       {apps.map((a) => {

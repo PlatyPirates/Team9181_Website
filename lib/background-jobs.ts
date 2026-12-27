@@ -6,6 +6,7 @@ import { runAttendanceJobs } from "@/lib/attendance-notify";
 import { runEventJobs } from "@/lib/events-notify";
 import { runInventoryAlerts } from "@/lib/inventory-notify";
 import { runTaskAlerts } from "@/lib/tasks-notify";
+import { sendDashboardAlerts } from "@/lib/dashboard-notify";
 import { runDocJobs } from "@/lib/docs-drive";
 import { runDocAlerts } from "@/lib/docs-notify";
 import { runSubscriptionAlerts } from "@/lib/finance-subscriptions-notify";
@@ -13,7 +14,7 @@ import { runSubscriptionAlerts } from "@/lib/finance-subscriptions-notify";
 /**
  * The website's background job: calendar reminders, Google pushes, Training
  * alerts, Attendance's nightly auto-close and Inventory's low-stock digest and
- * Finances' subscription renewal reminders, Tasks' due and late reminders, and Documentation's alerts and its look at Google Drive. Run
+ * Finances' subscription renewal reminders, Tasks' due and late reminders, the dashboards' countdown and number alerts, and Documentation's alerts and its look at Google Drive. Run
  * by /api/calendar/cron on the Lead's schedule, or by a Lead's "Run it now" button. Never throws.
  */
 export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string, unknown>> {
@@ -59,6 +60,11 @@ export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string
     result.tasks = await runTaskAlerts();
   } catch (e) {
     result.tasksError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    result.dashboard = await sendDashboardAlerts(true);
+  } catch (e) {
+    result.dashboardError = e instanceof Error ? e.message : String(e);
   }
   try {
     result.docAlerts = await runDocAlerts();

@@ -50,6 +50,12 @@ export async function saveParentCopies(on: string[]): Promise<Result> {
   return put(me, { trn_parent: on.includes("parent") });
 }
 
+/** Also get what editors send from the Team Dashboard. */
+export async function saveDashTeam(on: string[]): Promise<Result> {
+  const me = await requireMember("/portal/settings");
+  return put(me, { dash_team: on.includes("team") });
+}
+
 /** Leads: which Join Us forms, and new accounts, to hear about. */
 export async function saveJoinKinds(on: string[]): Promise<Result> {
   const me = await requireMember("/portal/settings");
