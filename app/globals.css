@@ -4,6 +4,10 @@
    not the OS setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* `phone-land:` a phone held sideways: a touch screen under 500px tall. Wider than `md`, but it still
+   gets the phone layout (Inventory's bar along the bottom instead of tabs on top). Tablets are taller. */
+@custom-variant phone-land (@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px));
+
 /* ==========================================================================
    PlatyPirates | FRC 9181 — design tokens
    Change a color or font here and every Tailwind class that uses it updates

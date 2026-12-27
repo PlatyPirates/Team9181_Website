@@ -30,18 +30,24 @@ export default function Home() {
   });
 
   return (
-    <InvPage eyebrow="Home" title="Inventory" sub="How many do we have, and where is it?"
-      actions={<>
-        {can("add_parts") && <Link href="/portal/inventory/new" className={`${btnCta} hidden md:inline-block`}>New part</Link>}
-        <button type="button" className={btnGhost} onClick={() => setEditing((e) => !e)}>{editing ? "Done" : "Edit dashboard"}</button>
-      </>}>
-      <SearchBox />
+    <InvPage>
+      <section className="doc-find portal-surface rounded-[18px] border border-[color:var(--f-line)] bg-[color:var(--f-bg)] px-4 py-5 text-[color:var(--f-text)] sm:px-8 sm:py-7">
+        <h1 className="!m-0 font-display !text-[26px] font-extrabold leading-tight !text-[color:var(--f-title)] sm:!text-[30px]">What are you looking for?</h1>
+        <SearchBox hero />
+      </section>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="!m-0 font-display !text-xl font-bold text-[color:var(--t-title)]">Your dashboard</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {can("add_parts") && <Link href="/portal/inventory/new" className={`${btnCta} hidden md:inline-block`}>+ New part</Link>}
+          <button type="button" className={btnGhost} onClick={() => setEditing((e) => !e)}>{editing ? "Done" : "Edit dashboard"}</button>
+        </div>
+      </div>
       <Toaster onUndone={() => load()} />
       <ErrorLine>{err}</ErrorLine>
-      {!dash ? <div className="mt-6"><Loading /></div> : editing ? (
+      {!dash ? <div className="mt-3"><Loading /></div> : editing ? (
         <DashEditor cards={dash.cards} locations={treeOrder(catalog?.locations ?? [])} onSaved={() => { setEditing(false); load(); }} />
       ) : (
-        <div className="mt-6 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {dash.cards.map((c, i) => <DashCard key={`${cardKey(c)}-${i}`} c={c} data={dash.data[cardKey(c)]} onMove={patch} />)}
           {dash.cards.length === 0 && <Empty>Your dashboard is empty. Tap Edit dashboard to add cards.</Empty>}
         </div>

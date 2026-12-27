@@ -14,8 +14,9 @@ const CHIPS = [
   { label: "Vendor", add: "vendor:" },
 ];
 
-/** Search as you type: 2+ characters, 250 ms pause, previous request cancelled, 20 results. */
-export function SearchBox({ autoFocus }: { autoFocus?: boolean }) {
+/** Search as you type: 2+ characters, 250 ms pause, previous request cancelled, 20 results.
+ *  `hero`: inside Home's "What are you looking for?" panel (.doc-find colors, like Documentation's). */
+export function SearchBox({ autoFocus, hero }: { autoFocus?: boolean; hero?: boolean }) {
   const { can } = useInv();
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -62,20 +63,28 @@ export function SearchBox({ autoFocus }: { autoFocus?: boolean }) {
   const none = rows && rows.length === 0 && !busy;
   return (
     <div>
-      <form role="search" onSubmit={(e) => { e.preventDefault(); enter(); }} className="flex gap-2">
+      <form role="search" onSubmit={(e) => { e.preventDefault(); enter(); }} className={hero ? "mt-3.5 flex gap-2.5" : "flex gap-2"}>
         <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus}
-          placeholder="Search name, size, bin, vendor, tag" aria-label="Search parts" enterKeyHint="search"
-          className={`${inputCls} min-h-12 flex-1 text-base`} />
-        <Link href="/portal/inventory/scan" className={`${btnCta} grid min-h-12 min-w-12 place-items-center`} aria-label="Scan a barcode or QR code">Scan</Link>
+          placeholder={hero ? "Try “10-32 screw”, “NEO” or a bin like B3" : "Search name, size, bin, vendor, tag"} aria-label="Search parts" enterKeyHint="search"
+          className={hero
+            ? "min-w-0 flex-1 rounded-xl border border-[color:var(--f-box-line)] bg-[color:var(--f-box)] px-4 py-3.5 text-base text-[color:var(--f-box-text)] placeholder:text-[color:var(--f-hint)]"
+            : `${inputCls} min-h-12 flex-1 text-base`} />
+        <Link href="/portal/inventory/scan" aria-label="Scan a barcode or QR code"
+          className={hero
+            ? "grid flex-none place-items-center rounded-xl bg-[#c9a24b] px-5 text-[15px] font-bold text-[#3f0f1a]! no-underline hover:bg-[#d9b661] sm:px-6"
+            : `${btnCta} grid min-h-12 min-w-12 place-items-center`}>Scan</Link>
       </form>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className={`mt-3 flex flex-wrap items-center gap-2 ${hero ? "text-[13px]" : ""}`}>
+        {hero && <span className="opacity-75">Search by:</span>}
         {CHIPS.map((c) => (
           <button key={c.add} type="button" onClick={() => { setQ((v) => `${c.add}${c.add.endsWith(":") ? "" : " "}${v.replace(/^\s+/, "")}`.trimStart()); input.current?.focus(); }}
-            className="rounded-full border border-[color:var(--p-border-strong)] px-3 py-1 text-xs text-[color:var(--p-accent)]">{c.label}</button>
+            className={hero
+              ? "rounded-[10px] border border-[color:var(--f-box-line)] px-2.5 py-0.5 text-[color:var(--f-text)] hover:underline"
+              : "rounded-full border border-[color:var(--p-border-strong)] px-3 py-1 text-xs text-[color:var(--p-accent)]"}>{c.label}</button>
         ))}
       </div>
       {(rows || busy || err) && (
-        <div className={`${card} mt-3 px-3`} aria-live="polite">
+        <div className={`${card} mt-3 px-3 text-[color:var(--p-text)]`} aria-live="polite">
           {err && <p className="py-3 text-sm text-[color:var(--p-error-text)]">{err}</p>}
           {busy && !rows && <div className="py-3"><Loading rows={3} /></div>}
           {rows && rows.length > 0 && (

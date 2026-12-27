@@ -35,6 +35,8 @@ function parentOf(path: string): string {
 export default function PortalBackButton() {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   if (NO_BACK.has(pathname) || !pathname.startsWith("/portal/")) return null;
+  // Inventory has its tabs on top and its own bar on a phone, so it has no Back button at any width.
+  if (/^\/portal\/inventory(\/|$)/.test(pathname)) return null;
   const href = parentOf(pathname);
   // On wider screens Tasks, Competition, Documentation and Settings have their tabs right under the header, with the apps panel beside them.
   const phoneOnly = /^\/portal\/(tasks|scouting|documentation|settings)(\/|$)/.test(pathname);
