@@ -9,7 +9,7 @@ import type { PermApp } from "@/lib/settings";
 import type { OverrideRow, PermDef, PersonRow } from "@/components/portal/PermGrids";
 import type { GridMember } from "@/app/portal/calendar/admin/permissions/PermissionGrid";
 
-type Row = Member & { mentor_title: string | null; is_team_admin: boolean; is_alumni: boolean };
+type Row = Member & { mentor_title: string | null; is_team_admin: boolean; is_alumni: boolean; is_drive_team: boolean };
 const PREFIX: Record<Exclude<PermApp, "calendar">, { pre: string; key: (p: Row) => string }> = {
   sponsors: { pre: "funding", key: fundingRoleKey }, inventory: { pre: "inv", key: fundingRoleKey }, attendance: { pre: "att", key: fundingRoleKey },
   training: { pre: "trn", key: fundingRoleKey }, purchases: { pre: "pur", key: fundingRoleKey }, finances: { pre: "fin", key: fundingRoleKey },
@@ -20,7 +20,7 @@ const PREFIX: Record<Exclude<PermApp, "calendar">, { pre: string; key: (p: Row) 
 export async function loadPeople(): Promise<Row[]> {
   const sb = await createClient();
   const { data } = await sb.from("profiles")
-    .select("id, full_name, username, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, status, subteam").neq("status", "disabled").order("full_name");
+    .select("id, full_name, username, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, is_drive_team, status, subteam").neq("status", "disabled").order("full_name");
   const ORDER: Record<string, number> = { lead: 0, mentor: 1, student: 2, parent: 3 };
   return ((data ?? []) as Row[]).sort((a, b) => (ORDER[a.role] ?? 9) - (ORDER[b.role] ?? 9) || (a.full_name || a.username).localeCompare(b.full_name || b.username));
 }
@@ -42,7 +42,7 @@ export async function loadAppPerms(app: Exclude<PermApp, "calendar">) {
         : p.key === "approve_big" ? { ...p, description: `Approve any size (over ${money(Number(pur.large_over))} takes two approvers)` } : p),
     defaults: (defaults ?? []) as { role_key: string; perm: string }[],
     overrides: (overrides ?? []) as OverrideRow[],
-    people: people.map((p): PersonRow => ({ id: p.id, name: p.full_name || p.username, roleLabel: roleLabel(p), roleKey: key(p), pending: p.status === "pending" })),
+    people: people.map((p): PersonRow => ({ id: p.id, name: p.full_name || p.username, roleLabel: roleLabel(p), roleKey: key(p), extraKey: app === "scouting" && p.is_drive_team ? "drive_team" : undefined, pending: p.status === "pending" })),
     submitLimited: pur?.submit_mode === "selected",
   };
 }

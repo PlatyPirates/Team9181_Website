@@ -77,7 +77,7 @@ function Real({ token, setToken, onTheme }: { token: string | null; setToken: (t
     const client = sb();
     let t: ReturnType<typeof setTimeout> | null = null;
     const soon = () => { if (t) clearTimeout(t); t = setTimeout(load, 500); };
-    const ch = client.channel("scouting").on("broadcast", { event: "changed" }, soon).subscribe();
+    const ch = client.channel("scouting").on("broadcast", { event: "changed" }, soon).on("broadcast", { event: "crew" }, soon).subscribe();
     const again = setInterval(load, 60_000);
     window.addEventListener("online", soon);
     return () => { if (t) clearTimeout(t); clearInterval(again); window.removeEventListener("online", soon); client.removeChannel(ch); };
@@ -103,8 +103,12 @@ function Real({ token, setToken, onTheme }: { token: string | null; setToken: (t
   }), [token, event, load]);
   if (pit === undefined) return <main className={`grid min-h-[100dvh] place-items-center p-8 text-center text-2xl ${muted}`}>{offline ?? "Loading…"}</main>;
   if (pit === null) return <Welcome onPaired={setToken} />;
+  // Phones and tablets that belong to someone without Pit Crew get the small pit screen. TVs and laptops stay here.
+  if (!token && pit.can && !pit.can.crew && smallTouch()) { window.location.replace("/pit-crew"); return null; }
   return <Screen pit={pit} live={live} now={now} saves={saves} warn={offline} onTheme={onTheme} />;
 }
+
+const smallTouch = () => navigator.maxTouchPoints > 0 && window.matchMedia("(pointer: coarse) and (max-width: 1400px)").matches;
 
 function Demo({ onTheme }: { onTheme: () => void }) {
   const { now } = useLive(null);
@@ -135,6 +139,8 @@ function Demo({ onTheme }: { onTheme: () => void }) {
 
 function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live: Live | null; now: number; saves: Saves; warn: string | null; onTheme: () => void; top?: React.ReactNode }) {
   const { day } = pit;
+  // Members who may not change Pit Crew entries only look at the batteries.
+  const may = pit.can?.batteries ?? true;
   // A match someone tapped, instead of the next one.
   const [pinned, setPinned] = useState<string | null>(null);
   const [open, setOpen] = useState<{ match: string } | "list" | null>(null);
@@ -197,12 +203,14 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
       {top}
       <header className="flex flex-wrap items-center gap-x-[1.2em] gap-y-[0.3em] px-[1.2em] py-[0.6em]">
         <h1 className="m-0 min-w-0 truncate font-display text-[1.3em] font-extrabold !text-[color:var(--p-text)]">{day?.name ?? "Pit screen"}</h1>
+        {!!pit.problems && <span className="rounded-full bg-[#c9a24b] px-[0.8em] py-[0.15em] font-bold text-[#1f1503]">🔧 {pit.problems} open {pit.problems === 1 ? "problem" : "problems"}</span>}
         {live && <span className={muted}>{[live.onField && `On the field: ${live.onField}`, live.queuing && `Queuing: ${live.queuing}`].filter(Boolean).join(" · ")}</span>}
         <span className="ml-auto flex flex-wrap items-center gap-[0.6em]">
           <span role="group" aria-label="Page" className="flex rounded-[0.5em] border border-[color:var(--p-border-strong)] p-[0.15em] text-[0.85em] font-semibold">
             {(["pit", "stream"] as const).map((x) => <button key={x} type="button" aria-pressed={page === x} onClick={() => setPage(x)} className={`rounded-[0.35em] px-[0.8em] py-[0.25em] ${page === x ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : ""}`}>{x === "pit" ? "Pit" : "Live stream"}</button>)}
           </span>
           {day?.stream && <button type="button" aria-pressed={follow} title="Turns to the live stream when Nexus says our match is on the field, and back afterwards" className={btn} onClick={() => { put(STAY, follow ? "1" : null); setFollow(!follow); }}>Auto-switch: {follow ? "on" : "off"}</button>}
+          {pit.can?.crew && <a href="/pit-crew" className={`${btn} text-[color:var(--p-text)]! no-underline`}>Pit Crew</a>}
           <button type="button" className={btn} onClick={onTheme}>Light / dark</button>
           <button type="button" className={btn} onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); }}>Full screen</button>
           <time className="text-[1.8em] font-extrabold tabular-nums leading-none">{clock(now)}</time>
@@ -237,14 +245,14 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
                       <div className={muted}>{[mainUse?.before != null && `${mainUse.before} V before`, mainUse?.after != null && `${mainUse.after} V after`, ...(mainUse?.trouble ?? []), mainUse?.note].filter(Boolean).join(" · ") || "No voltage written down yet"}</div></>
                       : <div className="text-[1.2em] font-bold">No battery picked for {main.name}</div>}
                   </div>
-                  <button type="button" className={mainBattery ? ghost : cta} onClick={() => setOpen({ match: main.key! })}>{mainBattery ? "Change or add notes" : "Pick a battery"}</button>
+                  {may && <button type="button" className={mainBattery ? ghost : cta} onClick={() => setOpen({ match: main.key! })}>{mainBattery ? "Change or add notes" : "Pick a battery"}</button>}
                 </section>
               )}
             </>
           ) : <section className={`${panel} grid flex-1 place-items-center py-[3em] text-center font-display text-[1.6em] font-bold`}>{!day ? "No current event. Pick one in Competition → Admin → Events." : rows.length ? `All ${rows.length} of our scheduled matches are played.` : "Our matches aren't in yet. They show up when the schedule is pasted in Competition → Admin → Events."}</section>}
         </main>
         <aside className="flex min-h-0 min-w-0 flex-col gap-[1em] lg:overflow-y-auto">
-          {ask && (
+          {ask && may && (
             <section className="rounded-[0.8em] border-2 border-[#c9a24b] p-[0.9em]">
               <div className="font-bold">{lastUse ? `How did battery ${label(ask)} do in ${ask.name}?` : `Which battery ran in ${ask.name}?`}</div>
               <button type="button" className={`${ghost} mt-[0.5em]`} onClick={() => setOpen({ match: ask.key! })}>Write it down</button>
@@ -258,8 +266,8 @@ function Screen({ pit, live, now, saves, warn, onTheme, top }: { pit: Pit; live:
             {left.length > 1 ? <ul className="m-0 list-none p-0">{left.slice(1, 5).map(round)}</ul> : <p className={`m-0 ${muted}`}>{left.length ? "This is our last scheduled match." : "Nothing scheduled."}</p>}
           </section>
           <section aria-label="Batteries" className={panel}>
-            <div className="mb-[0.5em] flex items-center justify-between gap-2"><h2 className="m-0 font-display text-[1.2em] font-bold !text-[color:var(--p-text)]">Batteries</h2><button type="button" className={btn} onClick={() => setOpen("list")}>{pit.batteries.length ? "Open list" : "+ Add"}</button></div>
-            {!pit.batteries.length && <p className={`m-0 ${muted}`}>Add your batteries to assign them to matches.</p>}
+            <div className="mb-[0.5em] flex items-center justify-between gap-2"><h2 className="m-0 font-display text-[1.2em] font-bold !text-[color:var(--p-text)]">Batteries</h2>{may && <button type="button" className={btn} onClick={() => setOpen("list")}>{pit.batteries.length ? "Open list" : "+ Add"}</button>}</div>
+            {!pit.batteries.length && <p className={`m-0 ${muted}`}>{may ? "Add your batteries to assign them to matches." : "No batteries yet."}</p>}
             <ul className="m-0 flex list-none flex-wrap gap-[0.4em] p-0">
               {pit.batteries.map((b) => { const x = batteryFacts(b, pit.uses, rows, day?.id, now); return <li key={b.id} className={`flex items-center gap-[0.4em] rounded-full border border-[color:var(--p-border-strong)] px-[0.7em] py-[0.15em] text-[0.9em] ${b.status === "out" ? "line-through opacity-60" : ""}`}><span aria-hidden className="size-[0.6em] rounded-full" style={{ background: DOT[b.status] }} /><b>{b.label}</b>{x.ahead[0]?.key ? <span className={muted}>{matchLabel(x.ahead[0].key).replace("Match ", "M")}</span> : null}{x.trouble ? <span title="Had problems">⚠</span> : null}</li>; })}
             </ul>

@@ -29,7 +29,7 @@ function WhoScouts() {
 
 // ---------------------------------------------------------------- matches
 export function MatchTab() {
-  const { bundle, kept, prefs, setPrefs, name, draft, begin } = useScout();
+  const { bundle, kept, prefs, setPrefs, name, draft, begin, who } = useScout();
   const [picked, setPicked] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [other, setOther] = useState({ level: "q", n: "", team: "" });
@@ -94,6 +94,7 @@ export function MatchTab() {
         </div>
         <Btn className="mt-3 w-full" disabled={!ready || !otherKey || !Number(other.team)} onClick={() => begin(startDraft({ kind: "match", match: otherKey, team: Number(other.team), station, scout: name! }))}>Scout it</Btn>
       </details>
+      {who?.mode === "member" && <p className="mb-0"><a href="/pit-crew?report=1" className="font-semibold text-[color:var(--p-accent)] underline">Saw our robot break? Tell the pit crew</a></p>}
     </main>
   );
 }

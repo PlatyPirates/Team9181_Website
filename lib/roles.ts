@@ -56,6 +56,9 @@ export const ROLE_FLAGS: Partial<Record<RoleKey, { field: "is_team_admin" | "is_
   mentor: { field: "is_alumni", label: "Alumni", hint: "Team alum, shown as a tag" },
 };
 
+/** Students and mentors can also have the Drive Team badge. What it lets them do is a column in Competition's permissions. */
+export const canDriveTeam = (role: string) => role === "student" || role === "mentor";
+
 export const PARENT_OPTIONS: SubRoleOption[] = [
   { value: "yes", label: "Yes, has a student" },
   { value: "no", label: "No student" },
@@ -77,6 +80,10 @@ function labelFrom(list: SubRoleOption[], value: string | null | undefined): str
   return list.find((o) => o.value === value)?.label;
 }
 
+/** The badges a member has on top of their role, for places that show them as tags of their own. */
+export const roleTags = (m: { role: string; is_alumni?: boolean | null; is_drive_team?: boolean | null }): string[] =>
+  [...(m.role === "mentor" && m.is_alumni ? ["Alumni"] : []), ...(m.is_drive_team && canDriveTeam(m.role) ? ["Drive Team"] : [])];
+
 /** Display label for a member, e.g. "Lead Coach 1", "Programming Mentor", "Team Captain". */
 export function roleTreeLabel(m: {
   role: string;
@@ -85,7 +92,9 @@ export function roleTreeLabel(m: {
   mentor_title?: string | null;
   is_team_admin?: boolean | null;
   is_alumni?: boolean | null;
+  is_drive_team?: boolean | null;
 }): string {
+  const drive = m.is_drive_team && canDriveTeam(m.role) ? " · Drive Team" : "";
   if (m.role === "lead") {
     const t = labelFrom(LEAD_TITLES, m.lead_title) ?? labelFrom(LEGACY_LEAD_TITLES, m.lead_title)?.replace(" (old title)", "");
     if (m.is_team_admin) return t ? `${t} · Team Admin` : "Team Admin";
@@ -94,8 +103,8 @@ export function roleTreeLabel(m: {
   if (m.role === "mentor") {
     const t = labelFrom(MENTOR_TITLES, m.mentor_title);
     const base = t ? `${t} Mentor` : "Mentor";
-    return m.is_alumni ? `${base} · Alumni` : base;
+    return `${base}${m.is_alumni ? " · Alumni" : ""}${drive}`;
   }
   if (m.role === "parent") return "Parent";
-  return labelFrom(STUDENT_TITLES, m.student_title) ?? "Student";
+  return `${labelFrom(STUDENT_TITLES, m.student_title) ?? "Student"}${drive}`;
 }

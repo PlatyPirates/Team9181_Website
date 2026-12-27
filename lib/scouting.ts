@@ -1,7 +1,7 @@
 // Scouting: shapes and rules shared by the offline app (/scout) and the portal pages.
 // What the database enforces is in supabase/migrations/0075_scouting.sql.
 
-export const SCT_PERMS = ["open_app", "see_data", "manage_event", "shifts", "picklist", "packs", "tablets", "manage_permissions"] as const;
+export const SCT_PERMS = ["open_app", "see_data", "manage_event", "shifts", "picklist", "packs", "tablets", "manage_permissions", "pit_view", "pit_edit", "pit_approve", "pit_setup", "give_drive_badge"] as const;
 export type SctPerm = (typeof SCT_PERMS)[number];
 
 // ---------------------------------------------------------------- season packs

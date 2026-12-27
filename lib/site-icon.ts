@@ -13,6 +13,7 @@ export const ICON_APPS = [
   { key: "site", label: "Website and portal", choice: "face", background: PARCHMENT, intro: "The Home Screen picture when someone adds or installs the website or the portal." },
   { key: "kiosk", label: "Attendance kiosk", choice: "attendance", background: PARCHMENT, intro: "The check-in screen. Install it from /kiosk on the tablet." },
   { key: "pit", label: "Pit screen", choice: "pit", background: PARCHMENT, intro: "Matches, queue times and batteries. Install it from /pit." },
+  { key: "crew", label: "Pit Crew", choice: "crew", background: PARCHMENT, intro: "Robot problems, the checklist and batteries, for phones and tablets. Install it from /pit-crew." },
   { key: "tasks-tv", label: "Tasks TV", choice: "tasks-tv", background: PARCHMENT, intro: "Task boards for the build space. Install it from /tv." },
   { key: "team-tv", label: "Dashboard TV", choice: "team-tv", background: PARCHMENT, intro: "The Team Dashboard on a big screen. Install it from /team-tv." },
 ] as const;

@@ -33,7 +33,7 @@ export default async function RequestsPage() {
   const requests = (reqs ?? []) as { id: string; user_id: string; level: string; reason: string | null; status: string; created_at: string; decided_by: string | null; decided_at: string | null }[];
   const ids = [...requests.map((r) => r.user_id), ...requests.map((r) => r.decided_by), ...suggestions.map((s) => s.createdBy)];
   const names = await peopleNames(sb, ids);
-  const { data: people } = await sb.from("profiles").select("id, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni").in("id", requests.map((r) => r.user_id));
+  const { data: people } = await sb.from("profiles").select("id, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, is_drive_team").in("id", requests.map((r) => r.user_id));
   const roleOf = new Map((people ?? []).map((p) => [p.id as string, roleLabel(p as unknown as Member)]));
   const open = requests.filter((r) => r.status === "pending");
   const done = requests.filter((r) => r.status !== "pending");

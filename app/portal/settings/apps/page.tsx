@@ -32,6 +32,7 @@ import { TasksProvider } from "@/app/portal/tasks/_components/shell";
 import { SettingsForm as TaskSettings } from "@/app/portal/tasks/_components/Settings";
 import { DocsProvider } from "@/app/portal/documentation/_components/shell";
 import { SettingsSections as DocsSettings } from "@/app/portal/documentation/_components/Settings";
+import { CrewSettings } from "@/app/portal/scouting/_components/CrewSettings";
 import { box, lbl } from "@/components/portal/look-classes";
 import SettingsShell, { AppChip } from "../_components/shell";
 import NeedsMigration from "../_components/NeedsMigration";
@@ -50,6 +51,7 @@ async function Body({ app, me, access, q }: { app: string; me: Member; access: A
     case "inventory": return <InvProvider bare><InventorySettings /></InvProvider>;
     case "attendance": return <AttendanceSettings />;
     case "events": return <EventSettings />;
+    case "scouting": return <CrewSettings />;
     case "documentation": return <DocsProvider bare><DocsSettings /></DocsProvider>;
     case "training": return has(access, "training", "settings")
       ? <TrainingSettings ctx={await getTrnContext(me)} />

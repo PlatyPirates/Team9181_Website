@@ -9,7 +9,7 @@ import { TrnNav } from "../../_components/nav";
 
 export const metadata: Metadata = { title: "Areas · Training" };
 
-type P = Member & { mentor_title: string | null; is_team_admin: boolean; is_alumni: boolean; subteams: string[] | null };
+type P = Member & { mentor_title: string | null; is_team_admin: boolean; is_alumni: boolean; is_drive_team: boolean; subteams: string[] | null };
 
 /** Same as SQL trn_areas_of() without the extra grants. */
 function ownAreas(p: P): string[] {
@@ -24,7 +24,7 @@ export default async function Areas() {
   const ctx = await requireTrn("/portal/training/admin/areas", "manage_areas");
   const sb = await createClient();
   const [{ data: people }, { data: grants }] = await Promise.all([
-    sb.from("profiles").select("id, full_name, username, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, subteams, status")
+    sb.from("profiles").select("id, full_name, username, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, is_drive_team, subteams, status")
       .eq("status", "active").in("role", ["mentor", "lead", "student"]).order("full_name"),
     sb.from("trn_member_areas").select("user_id, area"),
   ]);

@@ -1,3 +1,4 @@
+import { roleTags } from "@/lib/roles";
 import Link from "next/link";
 import { roleLabel, type Member } from "@/lib/auth";
 import {
@@ -174,7 +175,8 @@ export default async function ProfileView({ me, p, tab, basePath, pendingRequest
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`${chip} bg-[color:var(--p-chip-bg)] text-[color:var(--p-chip-text)]`}>{roleLabel(subject)}</span>
+            <span className={`${chip} bg-[color:var(--p-chip-bg)] text-[color:var(--p-chip-text)]`}>{roleLabel({ ...subject, is_alumni: false, is_drive_team: false })}</span>
+            {roleTags(subject).map((t) => <span key={t} className={`${chip} bg-[#c9a24b] text-[#3f0f1a]`}>{t}</span>)}
             {p.isParentAccount && role !== "parent" ? (
               <span className={`${chip} bg-[color:var(--p-chip-bg)] text-[color:var(--p-chip-text)]`}>Parent</span>
             ) : null}

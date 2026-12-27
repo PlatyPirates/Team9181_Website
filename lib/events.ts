@@ -27,6 +27,8 @@ export const EVT_ROLE_KEYS = [
   { key: "lead_finance", label: "Finance lead" },
   { key: "team_admin", label: "Team Admin" },
 ] as const;
+/** Competition has one more column: what the Drive Team badge adds to someone's role. */
+export const SCT_ROLE_KEYS = [...EVT_ROLE_KEYS.slice(0, 3), { key: "drive_team", label: "+ Drive Team badge" }, ...EVT_ROLE_KEYS.slice(3)];
 export type EvtRoleKey = (typeof EVT_ROLE_KEYS)[number]["key"];
 
 /** Same mapping as SQL evt_role_key(). */

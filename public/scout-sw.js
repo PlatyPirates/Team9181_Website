@@ -1,8 +1,8 @@
 // Keeps the scouting app (/scout) working with no connection. It only looks after /scout; the rest of the
 // website never goes through it. Entries aren't here: they're in the page's own storage.
-const CACHE = "scout-app";
-const PAGE = "/scout";
-const LIST = "/scout?files"; // which files the saved page needs
+// Pit Crew uses the same code for /pit-crew, through public/crew-sw.js.
+const { cache: CACHE, page: PAGE } = self.OFFLINE_APP || { cache: "scout-app", page: "/scout" };
+const LIST = `${PAGE}?files`; // which files the saved page needs
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));

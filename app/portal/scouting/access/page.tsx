@@ -22,12 +22,12 @@ export default async function ScoutingAccessPage({ searchParams }: { searchParam
     sb.from("sct_perms").select("key, label, description, grp, sort").order("sort"),
     sb.from("sct_role_defaults").select("role_key, perm"),
     sb.from("sct_perm_overrides").select("user_id, perm, allow, expires_on, note"),
-    sb.from("profiles").select("id, full_name, username, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, status").neq("status", "disabled").order("full_name"),
+    sb.from("profiles").select("id, full_name, username, role, lead_title, student_title, mentor_title, is_team_admin, is_alumni, is_drive_team, status").neq("status", "disabled").order("full_name"),
   ]);
   const ORDER: Record<string, number> = { lead: 0, mentor: 1, student: 2, parent: 3 };
-  const rows: PersonRow[] = ((people ?? []) as (Member & { mentor_title: string | null; is_team_admin: boolean; is_alumni: boolean })[])
+  const rows: PersonRow[] = ((people ?? []) as (Member & { mentor_title: string | null; is_team_admin: boolean; is_alumni: boolean; is_drive_team: boolean })[])
     .sort((a, b) => (ORDER[a.role] ?? 9) - (ORDER[b.role] ?? 9) || (a.full_name || a.username).localeCompare(b.full_name || b.username))
-    .map((p) => ({ id: p.id, name: p.full_name || p.username, roleLabel: roleLabel(p), roleKey: evtRoleKey(p), pending: p.status === "pending" }));
+    .map((p) => ({ id: p.id, name: p.full_name || p.username, roleLabel: roleLabel(p), roleKey: evtRoleKey(p), extraKey: p.is_drive_team ? "drive_team" : undefined, pending: p.status === "pending" }));
   const defs = (perms ?? []) as PermDef[];
   const def = (defaults ?? []) as { role_key: string; perm: string }[];
   return (
@@ -45,13 +45,13 @@ export default async function ScoutingAccessPage({ searchParams }: { searchParam
         {tab === "roles" ? (
           <>
             <h2 className={sectionTitle}>Role defaults</h2>
-            <p className={`mb-3 mt-1 text-sm ${muted}`}>Scout has to be on for anything else to work. By default students and mentors scout and see the data, parents only scout and carry data, and Team Captains, mentors and Leads run the event, plan shifts and use the picklist.</p>
+            <p className={`mb-3 mt-1 text-sm ${muted}`}>Scout has to be on for anything else to work. By default students and mentors scout and see the data, parents only scout and carry data, and Team Captains, mentors and Leads run the event, plan shifts and use the picklist. The Drive Team badge adds its column to whatever the person&apos;s role has. Give the badge under Admin → Pit Crew or in Member admin.</p>
             <RoleGrid perms={defs} defaults={def} />
           </>
         ) : (
           <>
             <h2 className={sectionTitle}>People</h2>
-            <p className={`mb-3 mt-1 text-sm ${muted}`}>For example, let one student pair tablets, or let a parent see the data.</p>
+            <p className={`mb-3 mt-1 text-sm ${muted}`}>For example, let one sub-team lead see Pit Crew without changing it, or let one student pair tablets.</p>
             <PeopleGrid people={rows} perms={defs} defaults={def} overrides={(overrides ?? []) as OverrideRow[]} />
           </>
         )}

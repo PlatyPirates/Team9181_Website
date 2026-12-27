@@ -34,6 +34,7 @@ interface Row {
   has_student: boolean | null;
   is_team_admin: boolean | null;
   is_alumni: boolean | null;
+  is_drive_team: boolean | null;
   status: "pending" | "active" | "disabled" | "declined";
   subteams: string[];
 }
@@ -296,7 +297,7 @@ async function AllMembers({ meId }: { meId: string }) {
   const sb = await createClient();
   const { data } = await sb
     .from("profiles")
-    .select("id, full_name, username, email, role, lead_title, student_title, mentor_title, has_student, is_team_admin, is_alumni, status, subteams")
+    .select("id, full_name, username, email, role, lead_title, student_title, mentor_title, has_student, is_team_admin, is_alumni, is_drive_team, status, subteams")
     .neq("status", "declined")
     .order("role", { ascending: true })
     .order("full_name", { ascending: true });
@@ -353,6 +354,7 @@ async function AllMembers({ meId }: { meId: string }) {
                   has_student={m.has_student}
                   is_team_admin={m.is_team_admin}
                   is_alumni={m.is_alumni}
+                  is_drive_team={m.is_drive_team}
                 />
               </td>
               <td className="px-4 py-3 align-top">

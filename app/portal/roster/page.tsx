@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/utils/supabase/server";
 import { requireMember, roleLabel } from "@/lib/auth";
+import { roleTags } from "@/lib/roles";
 import { CARD_COLS, displayName, gradeFor, type CardRow } from "@/lib/profile";
 import { shownPhotoPath, signPhotos } from "@/lib/profile-server";
 import Avatar from "@/components/profile/Avatar";
@@ -150,9 +151,14 @@ function MemberCard({ m, photoUrl, parentOf, badges }: { m: CardRow & { email: s
             ) : null}
           </div>
           <span className="shrink-0 rounded-full bg-[color:var(--p-chip-bg)] px-2 py-0.5 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-chip-text)]">
-            {roleLabel(m)}
+            {roleLabel({ ...m, is_alumni: false, is_drive_team: false })}
           </span>
         </div>
+        {roleTags(m).length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {roleTags(m).map((t) => <span key={t} className="rounded-full bg-[#c9a24b] px-2 py-0.5 font-mono text-[0.65rem] font-semibold uppercase tracking-[0.1em] text-[#3f0f1a]">{t}</span>)}
+          </div>
+        )}
         <dl className="mt-2 space-y-0.5 text-sm text-[color:var(--p-text-muted)]">
           {m.subteams?.length ? (
             <div><dt className="inline font-semibold text-[color:var(--p-text)]">Subteams: </dt><dd className="inline">{m.subteams.join(", ")}</dd></div>

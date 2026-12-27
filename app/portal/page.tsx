@@ -175,6 +175,7 @@ function waitingIn(key: string, m: Member): Promise<number> {
       const n = await needsMe(await getEvtContext(m));
       return n.parentOks + n.reflections + n.pitches + n.wrapups + n.orders;
     }),
+    scouting: () => safe(async () => Number((await (await createClient()).rpc("sct_crew_waiting")).data ?? 0)),
     documentation: () => safe(async () => Number((await (await createClient()).rpc("doc_inbox_count")).data ?? 0)),
   };
   return count[key]?.() ?? Promise.resolve(0);

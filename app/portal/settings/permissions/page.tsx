@@ -32,7 +32,7 @@ const ROLE_NOTE: Partial<Record<PermApp, string>> = {
   sponsors: "Students without View can still open a record they're assigned to. “Business mentor” is a Mentor with area Business.",
   inventory: "Open the app has to be on for anything else to work. Students see and move stock by default; student leaders also edit and approve for their subteam.",
   attendance: "See history is team-wide (every member's sessions and away notes). Hide from leaderboard never applies to students.",
-  scouting: "Scout has to be on for anything else to work.",
+  scouting: "Scout has to be on for anything else to work. The Drive Team badge adds its column to whatever the person's role has.",
   documentation: "Open Documentation has to be on for anything else to work. Who sees each Drive folder is set under Folders in Documentation, not here.",
   training: "Write, Publish and See progress apply in a person's own areas. All areas lifts that limit. Mentors without an area can't write until you give them one.",
   dashboard: "Everyone has a dashboard of their own. These are about the Team Dashboard, and about sharing widgets people make. What a widget shows still follows each app's own permissions.",

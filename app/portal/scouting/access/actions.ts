@@ -2,7 +2,7 @@
 // Scouting permissions. Everything else in Scouting talks to Supabase from the browser.
 import { createClient } from "@/utils/supabase/server";
 import { requireMember } from "@/lib/auth";
-import { EVT_ROLE_KEYS as ROLE_KEYS } from "@/lib/events";
+import { SCT_ROLE_KEYS as ROLE_KEYS } from "@/lib/events";
 import { SCT_PERMS } from "@/lib/scouting";
 
 export type ActionState = { error?: string; ok?: boolean };

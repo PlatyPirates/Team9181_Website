@@ -84,7 +84,7 @@ export function RoleGrid({ perms, defaults, roles, save }: {
   );
 }
 
-export interface PersonRow { id: string; name: string; roleLabel: string; roleKey: string; pending: boolean }
+export interface PersonRow { id: string; name: string; roleLabel: string; roleKey: string; /** A second set of defaults on top of the role: Competition's Drive Team badge. */ extraKey?: string; pending: boolean }
 export interface OverrideRow { user_id: string; perm: string; allow: boolean; expires_on: string | null; note: string | null }
 
 export function PeopleGrid({ people, perms, defaults, overrides, save }: {
@@ -156,7 +156,7 @@ export function PeopleGrid({ people, perms, defaults, overrides, save }: {
                 </td>
                 {perms.map((x) => {
                   const o = ov.get(`${p.id}:${x.key}`);
-                  const inherited = p.roleKey === "team_admin" || roleHas.has(`${p.roleKey}:${x.key}`);
+                  const inherited = p.roleKey === "team_admin" || roleHas.has(`${p.roleKey}:${x.key}`) || (!!p.extraKey && roleHas.has(`${p.extraKey}:${x.key}`));
                   const value = o ? (o.allow ? "on" : "off") : "role";
                   const effective = p.roleKey === "team_admin" ? true : o ? o.allow : inherited;
                   return (

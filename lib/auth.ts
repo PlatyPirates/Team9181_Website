@@ -79,7 +79,7 @@ export async function requireLead(nextPath?: string): Promise<Member> {
 }
 
 export function roleLabel(
-  m: Pick<Member, "role" | "lead_title" | "student_title"> & { mentor_title?: string | null; is_team_admin?: boolean | null; is_alumni?: boolean | null },
+  m: Pick<Member, "role" | "lead_title" | "student_title"> & { mentor_title?: string | null; is_team_admin?: boolean | null; is_alumni?: boolean | null; is_drive_team?: boolean | null },
 ): string {
   return roleTreeLabel(m);
 }

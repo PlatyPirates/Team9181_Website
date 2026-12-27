@@ -35,6 +35,8 @@ Then run `supabase/migrations/0095_scouting_live.sql` (instant Nexus updates), t
 
 Then run `supabase/migrations/0096_scouting_nexus_link.sql` (linking with the Nexus QR code), the same way.
 
+Then run `supabase/migrations/0104_pit_crew.sql` (Pit Crew and the Drive Team badge), after 0103 and before you deploy the code that comes with it. Run it again if you ever run 0075, 0080, 0082, 0084 or 0097 again.
+
 There are no new packages or scheduled jobs. These environment variables are optional: `TBA_AUTH_KEY` (teams, schedule and scores), `FRC_API_USERNAME` and `FRC_API_TOKEN` (the backup for it), and `NEXUS_API_KEY` (live queue times).
 
 ### Teams, schedule and scores from The Blue Alliance (recommended)
@@ -128,6 +130,20 @@ With Nexus, the screen turns to the stream when our match goes on the field, and
 
 It needs a connection for live times and for saving batteries. Without one it keeps showing the last details it had.
 `/pit?demo=1` shows made-up matches, with no sign-in. Nothing you change there is kept.
+
+### Pit Crew
+
+Robot problems, the before-match checklist, batteries, matches and repair history, for phones and tablets at `/pit-crew`.
+
+1. Give the badge under **Competition → Admin → Pit Crew**, or in Member admin. Only students and mentors can have it. It adds the **Drive Team badge** column in **Competition → Admin → Permissions** to whatever the person's role has.
+2. To let captains, sub-team leads or mentors in without the badge, tick **See Pit Crew** (view) or **Pit Crew entries** (view and edit) for their role, or for one person in the People tab.
+3. On each phone, open `/pit-crew` with a connection, sign in, and add it to the Home Screen. After that it opens with no signal, and changes are sent later.
+4. For a shared tablet, get a PIN on **Competition → Pit screen**, tick **Use it for Pit Crew too**, and type the PIN on `/pit-crew`. Photos need a phone that is signed in.
+5. The checklist and the list of robot parts are edited under **Admin → Pit Crew**. The checklist starts over for each match.
+
+Everyone else gets a small pit screen there, with **Report a robot problem**. A report waits until someone with **Approve reports** adds it to the list. The pit TV shows only how many problems are open.
+
+Problems you can't fix at the event go to Tasks with **Put on Tasks**, and **Part used** takes a part out of Inventory.
 
 ## 5. Test on a real iPad and a real Android tablet first
 

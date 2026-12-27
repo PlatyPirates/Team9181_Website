@@ -85,5 +85,5 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     const { data: dash } = await sb.from("dash_prefs").select("open_first").eq("user_id", data.user.id).maybeSingle();
     if (dash?.open_first === "dash") redirect("/portal/dashboard");
   }
-  redirect(next.startsWith("/portal") || next === "/scout" || next.startsWith("/scout?") || next === "/pit" ? next : "/portal");
+  redirect(next.startsWith("/portal") || next === "/scout" || next.startsWith("/scout?") || next === "/pit" || next === "/pit-crew" || next.startsWith("/pit-crew?") ? next : "/portal");
 }

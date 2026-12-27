@@ -9,7 +9,7 @@ import { queueGoogleSync } from "@/lib/calendar/google-sync";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireLead } from "@/lib/auth";
-import { LEGACY_LEAD_TITLES, ROLE_FLAGS, ROLE_TREE, isValidSubRole } from "@/lib/roles";
+import { canDriveTeam, LEGACY_LEAD_TITLES, ROLE_FLAGS, ROLE_TREE, isValidSubRole } from "@/lib/roles";
 import { SUBTEAMS } from "@/lib/profile";
 
 type Role = "student" | "mentor" | "lead" | "parent";
@@ -124,6 +124,7 @@ export async function setRole(_prev: RoleState, formData: FormData): Promise<Rol
     has_student: null,
     is_team_admin: false,
     is_alumni: false,
+    is_drive_team: canDriveTeam(role) && formData.get("drive") === "on",
   };
   const flag = ROLE_FLAGS[role];
   if (flag) update[flag.field] = formData.get("flag") === "on";

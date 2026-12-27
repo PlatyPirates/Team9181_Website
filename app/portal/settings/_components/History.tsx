@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTransition, type ReactNode } from "react";
 import { box, lbl } from "@/components/portal/look";
 import { appInfo, historyHref, type HistoryApp } from "@/lib/settings";
-import { EVT_ROLE_KEYS } from "@/lib/events";
+import { EVT_ROLE_KEYS, SCT_ROLE_KEYS } from "@/lib/events";
 import { ROLE_KEYS } from "@/lib/funding";
 import { scopeLabel } from "@/lib/profile";
 import { AppChip } from "./shell";
@@ -22,7 +22,7 @@ const timeOf = (at: string) => new Date(at).toLocaleTimeString("en-US", { hour: 
 const endOf = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 /** Apps with one role for captains and sub-team leads name it differently from the ones that split them. */
 const SPLIT = ["events", "scouting", "documentation", "tasks", "dashboard"];
-const roleName = (app: string, key: string) => (SPLIT.includes(app) ? EVT_ROLE_KEYS : ROLE_KEYS).find((r) => r.key === key)?.label ?? key;
+const roleName = (app: string, key: string) => (app === "scouting" ? SCT_ROLE_KEYS : SPLIT.includes(app) ? EVT_ROLE_KEYS : ROLE_KEYS).find((r) => r.key === key)?.label ?? key;
 
 /** Several boxes changed in one save read as one line. */
 function grouped(rows: HistoryRow[]) {

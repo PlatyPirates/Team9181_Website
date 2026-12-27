@@ -3,6 +3,7 @@
 // to save. An entry stays on the device after it's handed over by QR code, and is sent again when this device
 // next gets online; the database keeps one copy.
 import { createClient } from "@/utils/supabase/client";
+import { deviceDb } from "./device-db";
 import { uploadFile } from "./files-client";
 import type { Bundle, Entry, Scores } from "./scouting";
 import type { Strategy } from "./scouting-metrics";
@@ -14,27 +15,7 @@ export interface KeptPhoto { id: string; event: string; team: number; blob: Blob
 export type Identity = { mode: "member"; id: string; name: string; perms: string[] } | { mode: "tablet"; token: string; name: string };
 
 // ---------------------------------------------------------------- IndexedDB
-type Store = "kv" | "entries" | "photos";
-let opening: Promise<IDBDatabase> | null = null;
-function db(): Promise<IDBDatabase> {
-  opening ??= new Promise<IDBDatabase>((res, rej) => {
-    const r = indexedDB.open("scout", 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("entries", { keyPath: "id" }); r.result.createObjectStore("photos", { keyPath: "id" }); };
-    r.onsuccess = () => { r.result.onclose = () => { opening = null; }; res(r.result); };
-    r.onerror = () => { opening = null; rej(r.error); };
-  });
-  return opening;
-}
-async function run<T>(store: Store, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
-  const d = await db();
-  return new Promise<T>((res, rej) => {
-    const tx = d.transaction(store, mode);
-    const r = f(tx.objectStore(store));
-    // Only when the whole write is safely down.
-    tx.oncomplete = () => res(r ? r.result : (undefined as T));
-    tx.onerror = tx.onabort = () => rej(tx.error);
-  });
-}
+const run = deviceDb("scout", { kv: null, entries: "id", photos: "id" });
 export const get = <T>(key: string) => run<T | undefined>("kv", "readonly", (s) => s.get(key) as IDBRequest<T | undefined>);
 export const set = (key: string, v: unknown) => run("kv", "readwrite", (s) => { s.put(v, key); });
 export const drop = (key: string) => run("kv", "readwrite", (s) => { s.delete(key); });
@@ -58,7 +39,7 @@ export async function mark(ids: string[], state: State, err: Record<string, stri
 export class SignInNeeded extends Error {}
 const TIMEOUT = 15_000;
 
-async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+export async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   // Arena Wi-Fi can hang for minutes; give up and keep the entries here.
   const { data, error, status } = await createClient().rpc(fn, args).abortSignal(AbortSignal.timeout(TIMEOUT));
   if (error) {

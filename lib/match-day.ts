@@ -97,7 +97,7 @@ export function callFor(r: Row, now: number): { title: string; big: string; smal
 export type BatteryStatus = "ok" | "watch" | "out";
 export interface Battery { id: string; label: string; status: BatteryStatus; note: string | null }
 export interface BatteryUse { event: string; eventName: string; match: string; battery: string; before: number | null; after: number | null; trouble: string[]; note: string | null; by: string | null; at: string }
-export interface Pit { who: string; day: Day | null; batteries: Battery[]; uses: BatteryUse[] }
+export interface Pit { who: string; /** Robot problems that aren't fixed. Only the number, because people walking by can read the screen. */ problems?: number; /** Missing before migration 0104. */ can?: { crew: boolean; batteries: boolean }; day: Day | null; batteries: Battery[]; uses: BatteryUse[] }
 export const STATUS: Record<BatteryStatus, string> = { ok: "Good", watch: "Watch it", out: "Don't use" };
 export const TROUBLE = ["Browned out", "Low after the match", "Wouldn't charge", "Loose or hot connector", "Damaged"] as const;
 

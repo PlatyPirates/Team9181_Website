@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { useRouter } from "next/navigation";
-import { LEGACY_LEAD_TITLES, ROLE_FLAGS, ROLE_TREE, type RoleKey } from "@/lib/roles";
+import { canDriveTeam, LEGACY_LEAD_TITLES, ROLE_FLAGS, ROLE_TREE, type RoleKey } from "@/lib/roles";
 import { setRole, type RoleState } from "./actions";
 import SavedMark from "./SavedMark";
 
@@ -20,6 +20,7 @@ interface Props {
   has_student: boolean | null;
   is_team_admin: boolean | null;
   is_alumni: boolean | null;
+  is_drive_team: boolean | null;
 }
 
 /** The checkbox currently stored for this member (Team Admin for Leads, Alumni for Mentors). */
@@ -52,16 +53,19 @@ export default function RoleEditor(props: Props) {
   const [sub, setSub] = useState<string>(savedSub);
   const savedFlag = currentFlag(props);
   const [flag, setFlag] = useState<boolean>(savedFlag);
+  const savedDrive = canDriveTeam(savedRole) && !!props.is_drive_team;
+  const [drive, setDrive] = useState(savedDrive);
   const [state, action, pending] = useKeptActionState<RoleState, FormData>(setRole, {});
 
   // Re-sync with the server's values after a save (or anyone else's change).
-  const savedKey = `${savedRole}|${savedSub}|${savedFlag}`;
+  const savedKey = `${savedRole}|${savedSub}|${savedFlag}|${savedDrive}`;
   const [syncedKey, setSyncedKey] = useState(savedKey);
   if (syncedKey !== savedKey) {
     setSyncedKey(savedKey);
     setRoleValue(savedRole);
     setSub(savedSub);
     setFlag(savedFlag);
+    setDrive(savedDrive);
   }
 
   // After a successful save, re-fetch the table so every column shows the stored value.
@@ -77,7 +81,7 @@ export default function RoleEditor(props: Props) {
       : [];
   const options = [...entry.options, ...legacy];
   const flagDef = ROLE_FLAGS[role];
-  const dirty = role !== savedRole || sub !== savedSub || (!!flagDef && flag !== savedFlag);
+  const dirty = role !== savedRole || sub !== savedSub || (!!flagDef && flag !== savedFlag) || (canDriveTeam(role) && drive !== savedDrive);
 
   return (
     <form onSubmit={action} className="flex flex-wrap items-center gap-2">
@@ -91,6 +95,7 @@ export default function RoleEditor(props: Props) {
           setRoleValue(next);
           setSub(next === savedRole ? savedSub : defaultSub(next));
           setFlag(next === savedRole ? savedFlag : false);
+          setDrive(next === savedRole ? savedDrive : false);
         }}
         className={selectCls}
       >
@@ -114,6 +119,12 @@ export default function RoleEditor(props: Props) {
         <label className="flex items-center gap-1 text-xs text-[color:var(--p-text)]" title={flagDef.hint}>
           <input type="checkbox" name="flag" checked={flag} onChange={(e) => setFlag(e.target.checked)} />
           {flagDef.label}
+        </label>
+      ) : null}
+      {canDriveTeam(role) ? (
+        <label className="flex items-center gap-1 text-xs text-[color:var(--p-text)]" title="On the drive team, shown as a tag. It adds the Drive Team permissions in Competition">
+          <input type="checkbox" name="drive" checked={drive} onChange={(e) => setDrive(e.target.checked)} />
+          Drive Team
         </label>
       ) : null}
       <button className={btnSmall} disabled={pending || !dirty}>

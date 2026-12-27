@@ -157,7 +157,7 @@ export function MatchDay({ portal, className = "", manage = false, scan = false 
   return day && now ? <>{top && nexus}<MatchDayView day={day} live={live} now={now} className={className} onClock={may && day.active ? async (k, at) => { await rpc("sct_pit_clock", { p_token: null, p_event: day.id, p_match: k, p_at: at && new Date(at).toISOString() }); setDay(await load()); } : undefined} />{!top && <div className="mt-4">{nexus}</div>}</> : null;
 }
 
-export function MatchDayView({ day, live, now, className = "", onClock }: { day: Day; live: Live | null; now: number; className?: string; onClock?: (match: string | null, at: number | null) => Promise<void> }) {
+export function MatchDayView({ day, live, now, className = "", onClock, pitLink = true }: { day: Day; live: Live | null; now: number; className?: string; /** Off where the panel is already part of the pit screens. */ pitLink?: boolean; onClock?: (match: string | null, at: number | null) => Promise<void> }) {
   const all = dayRows(day, live, now);
   if (!all.length) return null;
   const [next, ...after] = all.filter((r) => r.state !== "done");
@@ -198,7 +198,7 @@ export function MatchDayView({ day, live, now, className = "", onClock }: { day:
         <div className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-xs ${muted}`}>
           <span>{isLive ? <>{[live!.onField && `On the field: ${live!.onField}`, live!.queuing && `Queuing: ${live!.queuing}`].filter(Boolean).join(" · ")}<br />{now - live!.asOf > STALE ? "⚠ These times may be old. " : ""}Live from <a href="https://frc.nexus" target="_blank" rel="noreferrer" className="underline">Nexus</a>, updated {clock(live!.asOf)}.</>
             : onClock ? "Live times from Nexus take over when the event uses it." : "Estimated from the schedule. Live times show up here when the event uses Nexus."}</span>
-          {day.active && <Link href="/pit" className="text-sm font-semibold underline">Open the pit screen</Link>}
+          {day.active && pitLink && <span className="flex flex-wrap gap-x-4 text-sm font-semibold"><a href="/pit-crew?report=1" className="underline">Report a robot problem</a><Link href="/pit" className="underline">Open the pit screen</Link></span>}
         </div>
       </div>
     </section>

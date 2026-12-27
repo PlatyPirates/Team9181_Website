@@ -2,7 +2,7 @@
 // The shared permission grid, with this app's role columns and save actions.
 import type { ComponentProps } from "react";
 import * as Grid from "@/components/portal/PermGrids";
-import { EVT_ROLE_KEYS as ROLE_KEYS } from "@/lib/events";
+import { SCT_ROLE_KEYS as ROLE_KEYS } from "@/lib/events";
 import { setOverride, setRoleDefault } from "./actions";
 
 export type { OverrideRow, PermDef, PersonRow } from "@/components/portal/PermGrids";

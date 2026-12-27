@@ -65,6 +65,8 @@ export interface ProfileRow {
   lead_title: LeadTitle;
   student_title: StudentTitle;
   mentor_title?: string | null;
+  is_alumni?: boolean;
+  is_drive_team?: boolean;
   status: string;
   preferred_name: string | null;
   pronunciation: string | null;
@@ -84,17 +86,17 @@ export interface ProfileRow {
 }
 
 export const PROFILE_COLS =
-  "id, username, full_name, email, role, lead_title, student_title, mentor_title, status, preferred_name, pronunciation, bio, " +
+  "id, username, full_name, email, role, lead_title, student_title, mentor_title, is_alumni, is_drive_team, status, preferred_name, pronunciation, bio, " +
   "avatar_mode, avatar_config, photo_path, photo_status, photo_auto_approve, subteams, grad_year, school, interests, " +
   "first_season, employer, job_title";
 
 export const CARD_COLS =
-  "id, username, full_name, role, lead_title, student_title, mentor_title, status, preferred_name, avatar_mode, avatar_config, " +
+  "id, username, full_name, role, lead_title, student_title, mentor_title, is_alumni, is_drive_team, status, preferred_name, avatar_mode, avatar_config, " +
   "photo_path, photo_status, subteams, grad_year";
 
 export type CardRow = Pick<
   ProfileRow,
-  | "id" | "username" | "full_name" | "role" | "lead_title" | "student_title" | "mentor_title" | "status" | "preferred_name"
+  | "id" | "username" | "full_name" | "role" | "lead_title" | "student_title" | "mentor_title" | "is_alumni" | "is_drive_team" | "status" | "preferred_name"
   | "avatar_mode" | "avatar_config" | "photo_path" | "photo_status" | "subteams" | "grad_year"
 >;
 
