@@ -2,7 +2,7 @@
 --
 -- inv_update_allocation sets a reservation's amount (or a cut list's piece count). It can't go below
 -- what's already used / cut. Reserving the same part for the same build again now adds to the
--- existing line (same cut size for cut lists) instead of making a second line. Run after 0083.
+-- existing line (same cut size for cut lists) instead of making a second line. Run after 0094.
 
 create or replace function public.inv_update_allocation(p_id uuid, p_qty numeric default null, p_count int default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -54,7 +54,7 @@ begin
   return public.inv_part_reply(p_part, null);
 end $$;
 
--- Same as 0083, but the same cut size for the same build adds pieces to the open cut list.
+-- Same as 0094, but the same cut size for the same build adds pieces to the open cut list.
 create or replace function public.inv_allocate_cuts(p_build uuid, p_part uuid, p_count int, p_len numeric,
   p_width numeric default null, p_note text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -93,7 +93,7 @@ begin
   return public.inv_part_reply(p_part, null);
 end $$;
 
--- Builds: same as 0083, plus each part's size (the Edit sheet works out lengths for cut lists).
+-- Builds: same as 0094, plus each part's size (the Edit sheet works out lengths for cut lists).
 create or replace function public.inv_builds_view(p_build uuid default null)
 returns jsonb language sql stable security definer set search_path = public as $$
   select case when not public.inv_can('open_app') then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object(
