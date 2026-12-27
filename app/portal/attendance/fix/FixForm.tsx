@@ -13,7 +13,9 @@ const KINDS = [
 
 type Mtg = { eventId: string; key: string; title: string; start: string; end: string };
 
-export function FixForm({ sessions, kind: k0, session: s0, meeting, meetings = [], fmt = "d2" }: {
+export function FixForm({ sessions, kind: k0, session: s0, meeting, meetings = [], fmt = "d2", left }: {
+  /** When they left, if it isn't the meeting's end. */
+  left?: string;
   meetings?: Mtg[];
   fmt?: HoursFormat;
   sessions: SessionRow[];
@@ -27,7 +29,7 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting, meetings = [
   const s = sessions.find((x) => x.id === session);
   // New entry: the times are controlled so we can offer the meetings they overlap.
   const [nStart, setNStart] = useState(toLocalInput(meeting?.start));
-  const [nEnd, setNEnd] = useState(toLocalInput(meeting?.end));
+  const [nEnd, setNEnd] = useState(toLocalInput(left ?? meeting?.end));
   const a = Date.parse(fromLocalInput(nStart) ?? "");
   const b = Date.parse(fromLocalInput(nEnd) ?? "");
   const overlap = kind === "missing" && a < b ? meetings.filter((m) => Date.parse(m.start) < b && Date.parse(m.end) > a) : [];
@@ -85,7 +87,7 @@ export function FixForm({ sessions, kind: k0, session: s0, meeting, meetings = [
           </Field>
         )}
         {(kind === "out" || kind === "missing") && (
-          <Field label="I left at" hint={kind === "out" && s?.ended_at ? `Now: ${clock(s.ended_at)}` : meeting ? `${meeting.title} ended ${clock(meeting.end)}` : undefined}>
+          <Field label="I left at" hint={kind === "out" && s?.ended_at ? `Now: ${clock(s.ended_at)}` : meeting ? `${meeting.title} ends ${clock(meeting.end)}` : undefined}>
             {kind === "missing" ? (
               <input type="datetime-local" name="end" required className={inputCls} value={nEnd} onChange={(e) => setNEnd(e.target.value)} />
             ) : (

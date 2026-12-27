@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import { savePin, setAlerts, setHidden, type ActionState } from "../actions";
+import { savePin, setAlerts, setAuto, setHidden, type ActionState } from "../actions";
 import { btnGhost, btnSmall, inputCls, muted, panel, sectionTitle } from "../_components/ui";
 
 export function PinCard({ hasPin }: { hasPin: boolean }) {
@@ -26,10 +26,15 @@ export function PinCard({ hasPin }: { hasPin: boolean }) {
   );
 }
 
-export function PrefsCard({ canHide, hidden, email, push }: { canHide: boolean; hidden: boolean; email: boolean; push: boolean }) {
+export function PrefsCard({ canHide, hidden, email, push, auto }: {
+  canHide: boolean; hidden: boolean; email: boolean; push: boolean;
+  /** Null while a Lead has auto check-in off for the team. */
+  auto: { in: boolean; out: boolean } | null;
+}) {
   const [h, setH] = useState(hidden);
   const [e, setE] = useState(email);
   const [p, setP] = useState(push);
+  const [a, setA] = useState(auto);
   const [msg, setMsg] = useState<string | null>(null);
   const [, start] = useTransition();
   const run = (fn: () => Promise<ActionState>) => start(async () => { const r = await fn(); setMsg(r.error ?? "Saved."); });
@@ -43,6 +48,18 @@ export function PrefsCard({ canHide, hidden, email, push }: { canHide: boolean; 
             <input type="checkbox" className={box} checked={h} onChange={(x) => { setH(x.target.checked); run(() => setHidden(x.target.checked)); }} />
             Leave me off the leaderboard
           </label>
+        )}
+        {a && (
+          <>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className={`${box} mt-0.5 shrink-0`} checked={a.in} onChange={(x) => { const n = { ...a, in: x.target.checked }; setA(n); run(() => setAuto(n.in, n.out)); }} />
+              Check me in when I scan the QR code around the start of a meeting
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className={`${box} mt-0.5 shrink-0`} checked={a.out} onChange={(x) => { const n = { ...a, out: x.target.checked }; setA(n); run(() => setAuto(n.in, n.out)); }} />
+              Check me out when I scan it near the end
+            </label>
+          </>
         )}
         <div className={`pt-1 font-mono text-[0.62rem] uppercase tracking-[0.14em] ${muted}`}>Alerts (fixes decided, forgotten check-outs{canHide ? ", fixes to approve" : ""})</div>
         <label className="flex items-center gap-2">

@@ -15,6 +15,7 @@ function PairCode({ code }: { code: string }) {
     <div className="mt-3 rounded-lg bg-[color:var(--p-hint-bg)] p-3 text-sm text-[color:var(--p-text)]">
       On the kiosk device, open <b>team9181.org/kiosk</b> and type this code within 15 minutes:
       <div className="mt-1 font-mono text-3xl font-extrabold tracking-[0.3em] text-[color:var(--p-accent)]">{code}</div>
+      <p className={`mb-0 mt-1 ${muted}`}>To open it like an app, add that page to the Home Screen first and type the code in the new icon.</p>
     </div>
   );
 }

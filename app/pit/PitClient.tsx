@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import InstallHint, { keepPairing } from "@/components/InstallHint";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type TouchEvent } from "react";
 import { pingOfficial } from "@/lib/official-ping";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
@@ -36,7 +37,7 @@ function Welcome({ onPaired }: { onPaired: (token: string) => void }) {
   const [code, setCode] = useState(""), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const go = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);
-    try { const r = await rpc<{ token?: string; error?: string }>("sct_device_pair", { p_code: code }); if (r.token) return onPaired(r.token); setErr(r.error ?? "Couldn't pair."); } catch (x) { setErr(errMsg(x)); }
+    try { const r = await rpc<{ token?: string; error?: string }>("sct_device_pair", { p_code: code }); if (r.token) { keepPairing(); return onPaired(r.token); } setErr(r.error ?? "Couldn't pair."); } catch (x) { setErr(errMsg(x)); }
     setBusy(false);
   };
   return (
@@ -48,6 +49,7 @@ function Welcome({ onPaired }: { onPaired: (token: string) => void }) {
         {err && <p role="alert" className="mt-3 text-sm text-[color:var(--p-error-text)]">{err}</p>}
         <button disabled={busy || code.length !== 6} className={`${cta} mt-4 w-full`}>{busy ? "Pairing…" : "Pair this screen"}</button>
         <p className={`mb-0 mt-5 ${muted}`}>On your own device, <Link href="/portal/login?next=/pit" className="font-semibold underline">sign in</Link> instead, or <a href="/pit?demo=1" className="font-semibold underline">look at the demo</a>.</p>
+        <InstallHint />
       </form>
     </main>
   );

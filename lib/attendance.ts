@@ -103,6 +103,11 @@ export interface Settings {
   student_cutoff_minutes: number;
   track_photo: "off" | "optional" | "required";
   hours_format: HoursFormat;
+  /** Auto check-in and check-out by QR scan (0102). Members also choose for themselves. */
+  auto_scan: boolean;
+  auto_in_before: number;
+  auto_in_after: number;
+  auto_out_before: number;
 }
 /** How hours are shown (Lead settings): "d2" = "12.25 h" (d0–d3 = decimal places), "hm" = "12h 15m". */
 export type HoursFormat = "hm" | "d0" | "d1" | "d2" | "d3";

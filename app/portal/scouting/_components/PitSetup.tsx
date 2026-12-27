@@ -29,7 +29,7 @@ export function PitSetup() {
         </section>
         <section className={`${card} min-w-0 p-5`}>
           <h2 className={sectionTitle}>Another device</h2>
-          <p className={`mb-4 text-sm ${muted}`}>For a TV or shared tablet. It opens a link and takes a PIN once. Nobody signs in on it.</p>
+          <p className={`mb-4 text-sm ${muted}`}>For a TV or shared tablet. It opens a link and takes a PIN once. Nobody signs in on it. To open it like an app, add that page to the Home Screen first and type the PIN in the new icon.</p>
           {can("tablets") ? (
             <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); code(null); }}>
               <input aria-label="Screen name" maxLength={40} className={`${inputBase} min-w-0 flex-1 basis-40`} value={name} placeholder={next} onChange={(e) => setName(e.target.value)} />

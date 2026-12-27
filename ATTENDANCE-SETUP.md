@@ -46,6 +46,22 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
   Queue: Attendance → Requests.
 - The portal home's Attendance tile shows a Check in button while a meeting's window is open.
 
+## Auto check-in and check-out (0102)
+
+- Run `0102_attendance_auto_scan.sql` before deploying; saving Attendance settings needs its columns.
+- It's on by default. Leads can turn it off in Attendance → Settings and set the minutes before and after a meeting's start for
+  check-in, and before its end for check-out. Members can turn auto check-in and auto check-out off for
+  themselves in My hours or Settings → My settings.
+- Scanning the kiosk QR code (or typing its code) then checks them in or out with no button to press. Once
+  the meeting has ended, a scan checks out anyone still checked in to it, whatever they chose. A check-in left
+  open from an earlier meeting is closed at that meeting's end instead.
+- **Scan to check in** (Attendance home) opens the camera inside the portal, for phones whose own camera app
+  opens the browser instead of the installed app. It works with auto check-in on or off.
+- **Undo** (scan page and Attendance home) takes back your own check-in or check-out for 10 minutes.
+- **I forgot to check in** shows there too during a meeting, and up to 3 hours after, for someone with no check-in.
+  It opens a time entry filled in from the meeting's start; it counts once approved.
+- Any other scan shows the usual buttons. Tracked hours still need Stop tracking and a write-up.
+
 ## How it stays cheap on Vercel
 
 - Check in/out, the on-deck list, the kiosk screen and Find my name call Supabase directly from

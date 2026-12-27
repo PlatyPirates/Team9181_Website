@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { asset } from "@/lib/asset";
+import { iconLinks } from "@/lib/site-icon-server";
 import { SITE_THEME_SCRIPT } from "@/lib/site-theme";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: {
-    default: "PlatyPirates | FRC Team 9181",
-    template: "%s | PlatyPirates 9181",
-  },
-  description: "PlatyPirates — FRC Team 9181, an all-girls FIRST Robotics Competition team.",
-  icons: { icon: asset("/favicon.svg") },
-};
+/** The icons are the ones Leads pick in Settings > App settings > Website (cached; refreshed when a Lead saves). */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: {
+      default: "PlatyPirates | FRC Team 9181",
+      template: "%s | PlatyPirates 9181",
+    },
+    description: "PlatyPirates — FRC Team 9181, an all-girls FIRST Robotics Competition team.",
+    icons: await iconLinks("site"),
+  };
+}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

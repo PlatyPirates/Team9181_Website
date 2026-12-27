@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { rpc } from "@/lib/inventory-client";
 import { btnCta, btnSmall, card, inputBase, muted } from "./ui";
-import { IconPicker } from "./IconPicker";
+import { ScoutIconForm } from "./IconPicker";
 import { Page, useSave, useScouting, type DeviceRow } from "./shell";
 
 export const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 2 ? "just now" : m < 60 ? `${m} minutes ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
@@ -35,7 +35,7 @@ export function TabletsPage() {
           </li>
         ))}
       </ul>
-      <IconPicker />
+      <div className="mt-6"><ScoutIconForm /></div>
     </Page>
   );
 }

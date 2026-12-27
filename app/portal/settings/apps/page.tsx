@@ -20,6 +20,9 @@ import EventSettings from "@/app/portal/events/admin/settings/Sections";
 import RecruitingSettings from "@/app/portal/recruiting/settings/Sections";
 import SiteSettings from "@/app/portal/admin/site/Sections";
 import SeasonSettings from "@/app/portal/admin/seasons/Sections";
+import AppIcons from "@/app/portal/admin/icon/SiteIconForm";
+import { getScoutIcon } from "@/lib/scouting-icon-server";
+import { getSiteIcons } from "@/lib/site-icon-server";
 import LoadingForm from "@/app/portal/admin/loading/LoadingForm";
 import { getLoadingSetting } from "@/lib/loading-art-server";
 import TeamStatsTiles from "@/app/portal/roster/_components/TeamStatsTiles";
@@ -59,6 +62,10 @@ async function Body({ app, me, access, q }: { app: string; me: Member; access: A
     case "website": return (
       <>
         <SiteSettings />
+        <section id="website-icon" className="mt-8 scroll-mt-24">
+          <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">App icons</h3>
+          <AppIcons saved={await getSiteIcons()} scouting={await getScoutIcon()} />
+        </section>
         <section id="loading-screen" className="mt-8 scroll-mt-24">
           <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">Loading screen</h3>
           <LoadingForm saved={await getLoadingSetting()} />

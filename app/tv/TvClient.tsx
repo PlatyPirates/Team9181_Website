@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useReducer, useState, type FormEvent, type PointerEvent } from "react";
+import InstallHint, { keepPairing } from "@/components/InstallHint";
 import { dueLabel, type Kind, type Priority } from "@/lib/tasks";
 import { errMsg, rpc, useTaskPing } from "@/lib/tasks-client";
 
@@ -38,7 +39,7 @@ function Pair({ onPaired }: { onPaired: (token: string) => void }) {
     setBusy(true); setErr(null);
     try {
       const r = await rpc<{ ok: boolean; token?: string; error?: string }>("tsk_screen_pair", { p_code: code });
-      if (r.ok && r.token) return onPaired(r.token);
+      if (r.ok && r.token) { keepPairing(); return onPaired(r.token); }
       setErr(r.error ?? "Couldn't pair.");
     } catch (x) { setErr(errMsg(x)); }
     setBusy(false);
@@ -52,6 +53,7 @@ function Pair({ onPaired }: { onPaired: (token: string) => void }) {
           className="mt-5 w-full rounded-xl border-2 border-[color:var(--p-border-strong)] bg-transparent py-4 text-center font-mono text-4xl tracking-[0.3em]" />
         {err && <p role="alert" className="mt-3 text-sm text-[color:var(--p-error-text)]">{err}</p>}
         <button disabled={busy || code.length !== 6} className="mt-5 w-full rounded-xl bg-[color:var(--p-cta-bg)] py-4 text-lg font-bold text-[color:var(--p-cta-text)] disabled:opacity-50">{busy ? "Pairing…" : "Pair"}</button>
+        <InstallHint />
       </form>
     </main>
   );

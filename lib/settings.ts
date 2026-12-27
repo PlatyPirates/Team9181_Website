@@ -96,6 +96,7 @@ const MINE: Entry[] = [
   { label: "My calendar link", words: "subscribe ics apple outlook feed", app: "calendar", hash: "calendar" },
   { label: "Google Calendar sync", words: "connect google", app: "calendar", hash: "calendar" },
   { label: "Kiosk PIN", words: "attendance check in code", app: "attendance", hash: "attendance", when: (a) => has(a, "attendance", "use") },
+  { label: "Auto check-in and check-out", words: "attendance scan qr code automatic", app: "attendance", hash: "attendance", when: (a) => has(a, "attendance", "use") },
   { label: "Leave me off the leaderboard", words: "attendance hide hours", app: "attendance", hash: "attendance", when: (a) => has(a, "attendance", "hide_board") },
   { label: "How I get paid back", words: "zelle venmo check reimbursement payout", app: "purchases", hash: "purchases", when: open("purchases") },
   { label: "Sign-in email and username", words: "account password login", app: "profile", hash: "profile" },
@@ -115,6 +116,7 @@ const APPS: Entry[] = [
   { label: "Inventory locations", words: "bins shelves", app: "inventory", when: (a) => has(a, "inventory", "manage_locations") },
   { label: "Archived parts", words: "deleted restore inventory", app: "inventory", when: (a) => has(a, "inventory", "delete_parts") },
   { label: "Attendance rules", words: "auto check-out hours online kiosk meetings leaderboard", app: "attendance" },
+  { label: "Auto check-in and check-out for the team", words: "attendance scan qr code automatic minutes before after", app: "attendance" },
   { label: "Attendance seasons", words: "dates start end", app: "attendance" },
   { label: "Google Drive for event photos", words: "connect folder uploads media", app: "events" },
   { label: "Sign-ups, reminders and check-in", words: "events shift waitlist cutoff", app: "events" },
@@ -138,6 +140,7 @@ const APPS: Entry[] = [
   { label: "Background schedule", words: "cron job run now website", app: "website", hash: "schedule" },
   { label: "Public calendar refresh", words: "cache website", app: "website", hash: "public-refresh" },
   { label: "Calendar view-only", words: "freeze lock website", app: "website", hash: "calendar-view-only" },
+  { label: "App icons", words: "website icon favicon logo home screen shortcut install phone browser tab image picture portal attendance kiosk pit tasks dashboard tv scouting tablet", app: "website", hash: "website-icon" },
   { label: "Loading screen picture", words: "gif animation image mascot video website portal", app: "website", hash: "loading-screen" },
   { label: "Seasonal themes", words: "christmas snow decorations website dates", app: "website", hash: "seasons" },
 ];

@@ -1,4 +1,5 @@
 import { liveSeasons } from "@/lib/site-seasons-server";
+import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import PortalHeader from "@/components/PortalHeader";
 import PortalBackButton from "@/components/PortalBackButton";
@@ -26,6 +27,9 @@ import FestiveThemeOverlay from "@/components/FestiveThemeOverlay";
 // Portal reads cookies + DB on every render; skip the Next 16
 // cacheComponents prerender for the whole /portal subtree.
 export const instant = false;
+
+// Installing from the portal gives an app that opens the portal. Not under /portal, where signed-out requests go to login.
+export const metadata: Metadata = { manifest: "/member-app.webmanifest", appleWebApp: { title: "Platy Portal", statusBarStyle: "default" } };
 
 const SHELL =
   "portal-root min-h-[100vh] bg-[color:var(--p-bg)] bg-[radial-gradient(var(--p-grid-color)_1px,transparent_1px)] bg-[length:3px_3px] text-[color:var(--p-text)]";

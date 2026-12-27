@@ -52,6 +52,21 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
       </section>
 
       <section className={`${panel} grid gap-4 sm:grid-cols-2`}>
+        <h2 className={`${sectionTitle} sm:col-span-2`}>Auto check-in and check-out</h2>
+        <label className="flex items-start gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
+          <input type="checkbox" name="auto_scan" defaultChecked={s.auto_scan} className={`${box} mt-0.5 shrink-0`} />
+          Let members be checked in and out just by scanning the QR code
+        </label>
+        <p className={`text-sm sm:col-span-2 ${muted}`}>
+          Each member can turn it off for themselves in My hours or My settings. Outside these times, a scan shows the usual buttons.
+          Once a meeting has ended, a scan checks out anyone still checked in to it, whatever they chose.
+        </p>
+        {num("auto_in_before", "Auto check-in: minutes before the meeting starts", 0, 180, "Never earlier than check-in opens (above).")}
+        {num("auto_in_after", "Auto check-in: minutes after it starts", 0, 180)}
+        {num("auto_out_before", "Auto check-out: minutes before it ends", 0, 180)}
+      </section>
+
+      <section className={`${panel} grid gap-4 sm:grid-cols-2`}>
         <h2 className={`${sectionTitle} sm:col-span-2`}>Hours</h2>
         <Field label="Show hours as">
           <select name="hours_format" defaultValue={s.hours_format === "hm" ? "hm" : "decimal"} className={inputCls}>

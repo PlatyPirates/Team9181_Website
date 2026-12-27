@@ -67,8 +67,9 @@ export default async function AdminPage() {
         <Link href="/portal/admin/uptime" className={btnGhost + " inline-block no-underline"}>Uptime &amp; outages →</Link>
         <Link href="/portal/admin/deployments" className={btnGhost + " inline-block no-underline"}>Deployments →</Link>
         <Link href="/portal/admin/seasons" className={btnGhost + " inline-block no-underline"}>Seasonal themes →</Link>
+        <Link href="/portal/settings/apps?app=website#website-icon" className={btnGhost + " inline-block no-underline"}>App icons →</Link>
         <Link href="/portal/settings/apps?app=website#loading-screen" className={btnGhost + " inline-block no-underline"}>Loading screen →</Link>
-        <span className="text-sm text-[color:var(--p-text-muted)]">Server-time budget, background schedule, outages, versions to roll back to, holiday themes, and the loading screen picture.</span>
+        <span className="text-sm text-[color:var(--p-text-muted)]">Server-time budget, background schedule, outages, versions to roll back to, holiday themes, app icons, and the loading screen picture.</span>
       </div>
 
       <section className="mt-10">

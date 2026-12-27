@@ -210,6 +210,19 @@ export async function setHidden(hide: boolean): Promise<ActionState> {
   }
 }
 
+/** Auto check-in and auto check-out when I scan the kiosk. Used by My hours and the Settings app. */
+export async function setAuto(autoIn: boolean, autoOut: boolean): Promise<ActionState> {
+  try {
+    const { sb } = await need("use");
+    const { error } = await sb.rpc("att_set_auto", { p_in: autoIn, p_out: autoOut });
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function setAlerts(email: boolean, push: boolean): Promise<ActionState> {
   try {
     const { me, sb } = await need();
@@ -344,6 +357,10 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       track_photo: ["off", "optional", "required"].includes(str(fd, "track_photo")) ? str(fd, "track_photo") : "optional",
       hours_format: str(fd, "hours_format") === "hm" ? "hm" : "decimal",
       hours_decimals: Math.min(3, Math.max(0, int("hours_decimals") || 0)),
+      auto_scan: fd.get("auto_scan") != null,
+      auto_in_before: int("auto_in_before"),
+      auto_in_after: int("auto_in_after"),
+      auto_out_before: int("auto_out_before"),
       updated_by: me.id,
       updated_at: new Date().toISOString(),
     };

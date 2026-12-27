@@ -32,7 +32,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
   const total = sumHours(rows, settings.online_rate);
   const week = sumHours(rows.filter((r) => r.started_at >= monday), settings.online_rate);
   const days = new Set(rows.filter((r) => counts(r)).map((r) => new Date(r.started_at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }))).size;
-  const p = (prefs ?? {}) as { hide_from_board?: boolean; has_pin?: boolean };
+  const p = (prefs ?? {}) as { hide_from_board?: boolean; has_pin?: boolean; auto_scan?: boolean; auto_in?: boolean; auto_out?: boolean };
   const base = `/portal/attendance/me?${student ? `who=${student.id}&` : ""}range=`;
 
   return (
@@ -74,7 +74,7 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
         {self && ctx.can("use") && (
           <aside className="space-y-4">
             <PinCard hasPin={!!p.has_pin} />
-            <PrefsCard canHide={ctx.can("hide_board")} hidden={!!p.hide_from_board}
+            <PrefsCard canHide={ctx.can("hide_board")} hidden={!!p.hide_from_board} auto={p.auto_scan ? { in: !!p.auto_in, out: !!p.auto_out } : null}
               email={(notif as { att_email?: boolean } | null)?.att_email !== false} push={(notif as { att_push?: boolean } | null)?.att_push !== false} />
           </aside>
         )}

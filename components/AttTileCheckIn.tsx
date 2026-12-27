@@ -17,7 +17,7 @@ export default function AttTileCheckIn({ meeting, inMeeting, blocked }: { meetin
   // Once checked in the tile's green "On deck for …" note says so; no button needed.
   if (!open || state === "done") return null;
   if (blocked) {
-    return <Link href="/portal/attendance" className="rounded-full bg-[#15803d] px-3 py-1 text-xs font-bold text-white no-underline shadow">Scan the kiosk to check in</Link>;
+    return <Link href="/portal/here?scan=in" prefetch={false} className="rounded-full bg-[#15803d] px-3 py-1 text-xs font-bold text-white no-underline shadow">Scan the kiosk to check in</Link>;
   }
   const go = async () => {
     setState("busy");

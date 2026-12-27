@@ -20,5 +20,6 @@ export async function loadHere(path: string) {
     meeting: (win as MeetingWindow | null) ?? null,
     photoMode: settings.track_photo,
     fmt: settings.hours_format,
+    auto: settings.auto_scan,
   };
 }

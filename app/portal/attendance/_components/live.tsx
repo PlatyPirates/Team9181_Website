@@ -14,6 +14,7 @@ import TasksToday from "@/components/TasksToday";
 import Avatar from "@/components/profile/Avatar";
 import { clock, duration, stopwatch, subteamColor, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import { NeedsNoteList, NoteForm, type NeedsNote, type PhotoMode } from "./track";
+import { UndoCheck, undoneText } from "./undo";
 
 // ------------------------------------------------------------------ shared clock
 
@@ -206,8 +207,18 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
           ) : (
             <button type="button" disabled={busy} onClick={() => act("in")} className={`${bigBtn} bg-[#4338ca] hover:bg-[#312e81]`}>{busy ? "…" : "Start tracking hours"}</button>
           ))}
+          <Link href={`/portal/here?scan=${current && !tracking ? "out" : "in"}`} prefetch={false}
+            className="rounded-lg border-2 border-[color:var(--p-border-strong)] px-4 py-2 text-center text-sm font-bold text-[color:var(--p-text)]! no-underline">
+            {current && !tracking ? "Scan to check out" : "Scan to check in"}
+          </Link>
         </div>
         {msg && <p role="status" className={`w-full text-sm ${msg.bad ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{msg.text}</p>}
+        <UndoCheck seen={current?.id ?? ""} onUndone={async (what, now) => {
+          setWriteUp(null);
+          setJustIn(false);
+          setMsg({ text: undoneText(what, now) });
+          await reload();
+        }} />
         {justIn && current && <TasksToday />}
         {writeUp && (
           <div className="w-full border-t border-[color:var(--p-border)] pt-4">

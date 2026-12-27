@@ -8,7 +8,7 @@ import { FixForm } from "./FixForm";
 
 export const metadata: Metadata = { title: "Fix a time · Attendance / Hours" };
 
-export default async function FixPage({ searchParams }: { searchParams: Promise<{ kind?: string; session?: string; current?: string }> }) {
+export default async function FixPage({ searchParams }: { searchParams: Promise<{ kind?: string; session?: string; current?: string; event?: string; occ?: string }> }) {
   const ctx = await requireAtt("/portal/attendance/fix", "use");
   const q = await searchParams;
   const sb = await createClient();
@@ -28,6 +28,9 @@ export default async function FixPage({ searchParams }: { searchParams: Promise<
     meetingsBetween(since, new Date(nowMs()).toISOString(), settings.meeting_categories),
   ]);
   const near = meetings.filter((m) => Date.parse(m.start) <= at + 6 * 3600000).sort((a, b) => Math.abs(Date.parse(a.start) - at) - Math.abs(Date.parse(b.start) - at))[0];
+  // "I forgot to check in": that meeting, from its start until now (or its end, if it's over).
+  const missed = kind === "missing" ? all.find((m) => m.eventId === q.event && Date.parse(m.key) === Date.parse(q.occ ?? "")) : undefined;
+  const about = missed ?? near;
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
       <PageHead eyebrowText="ATT · Fix a time" title={kind === "missing" ? "Add a time entry" : "Fix a time"}>
@@ -36,7 +39,8 @@ export default async function FixPage({ searchParams }: { searchParams: Promise<
       <AttNav active="requests" ctx={ctx} />
       <div className="mt-6">
         <FixForm sessions={sessions} kind={kind} session={session} fmt={settings.hours_format}
-          meeting={near ? { start: near.start, end: near.end, title: near.title } : null}
+          meeting={about ? { start: about.start, end: about.end, title: about.title } : null}
+          left={missed ? new Date(Math.min(nowMs(), Date.parse(missed.end))).toISOString() : undefined}
           meetings={all.map((m) => ({ eventId: m.eventId, key: m.key, title: m.title, start: m.start, end: m.end }))} />
       </div>
     </main>

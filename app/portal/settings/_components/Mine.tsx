@@ -4,7 +4,7 @@ import { Seg } from "@/components/portal/look";
 import { setPortalSeason, setPortalTheme } from "@/lib/portal-theme-actions";
 import type { PortalTheme } from "@/lib/portal-theme";
 import { saveMyEventStyleForm } from "@/app/portal/calendar/actions";
-import { setHidden } from "@/app/portal/attendance/actions";
+import { setAuto, setHidden } from "@/app/portal/attendance/actions";
 import { errMsg, rpc } from "@/lib/dashboard-client";
 import { SIZES, type Prefs, type Size } from "@/lib/dashboard";
 import { Line, Mark, Switch, useSaved } from "./bits";
@@ -47,6 +47,22 @@ export function BoardLine({ hidden }: { hidden: boolean }) {
     <Line label="Leave me off the leaderboard" hint={<Mark msg={s.msg} />}>
       <Switch on={s.value} onChange={s.put} label="Leave me off the leaderboard" />
     </Line>
+  );
+}
+
+/** team: a Lead has it on. While it's off, one line says so, because Find a setting leads here. */
+export function AutoScanLines({ team, mine }: { team: boolean; mine: { in: boolean; out: boolean } }) {
+  const s = useSaved(mine, (v) => setAuto(v.in, v.out));
+  if (!team) return <Line label="Auto check-in and check-out" hint="Off for the team right now. A Lead can turn it on." />;
+  return (
+    <>
+      <Line label="Auto check-in" hint={<>Scanning the QR code around the start of a meeting checks me in. <Mark msg={s.msg} /></>}>
+        <Switch on={s.value.in} onChange={(v) => s.put({ ...s.value, in: v })} label="Auto check-in" />
+      </Line>
+      <Line label="Auto check-out" hint="Scanning it near the end checks me out. After the end, a scan always does.">
+        <Switch on={s.value.out} onChange={(v) => s.put({ ...s.value, out: v })} label="Auto check-out" />
+      </Line>
+    </>
   );
 }
 

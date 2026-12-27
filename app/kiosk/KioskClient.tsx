@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import InstallHint, { keepPairing } from "@/components/InstallHint";
 import qrcode from "qrcode-generator";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
@@ -67,6 +68,7 @@ function Pair({ onPaired }: { onPaired: (s: Stored) => void }) {
     setBusy(false);
     const r = data as { ok?: boolean; error?: string; token?: string; kiosk_id?: string; name?: string } | null;
     if (error || !r?.ok) { setErr(r?.error ?? error?.message ?? "Couldn't pair."); return; }
+    keepPairing();
     onPaired({ token: r.token!, kioskId: r.kiosk_id!, name: r.name! });
   };
   return (
@@ -79,6 +81,7 @@ function Pair({ onPaired }: { onPaired: (s: Stored) => void }) {
           className="mt-5 w-full rounded-xl border-2 border-[color:var(--p-border-strong)] bg-transparent py-4 text-center font-mono text-4xl tracking-[0.4em]" placeholder="000000" />
         {err && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{err}</p>}
         <button disabled={busy || code.length !== 6} className="mt-5 w-full rounded-xl bg-[color:var(--p-cta-bg)] py-4 text-lg font-bold text-[color:var(--p-cta-text)] disabled:opacity-50">Pair</button>
+        <InstallHint />
       </form>
     </div>
   );

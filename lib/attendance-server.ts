@@ -56,6 +56,10 @@ export async function getSettings(sb: SB): Promise<Settings> {
     checkin_before_minutes: Number(d.checkin_before_minutes ?? 30),
     student_cutoff_minutes: Number(d.student_cutoff_minutes ?? 5),
     track_photo: (d.track_photo ?? "optional") as Settings["track_photo"],
+    auto_scan: !!d.auto_scan,
+    auto_in_before: Number(d.auto_in_before ?? 30),
+    auto_in_after: Number(d.auto_in_after ?? 15),
+    auto_out_before: Number(d.auto_out_before ?? 15),
     // Stored as hours_format ('decimal' | 'hm') + hours_decimals (0–3); combined here into one code.
     hours_format: (d as { hours_format?: string }).hours_format === "hm" ? "hm"
       : (`d${Math.min(3, Math.max(0, Number((d as { hours_decimals?: number }).hours_decimals ?? 2)))}` as Settings["hours_format"]),

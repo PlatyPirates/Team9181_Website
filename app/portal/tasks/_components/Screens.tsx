@@ -39,7 +39,7 @@ export default function Screens() {
       {edit && <ScreenSheet s={edit === "new" ? undefined : edit} onClose={() => setEdit(null)} onMade={(s) => { setEdit(null); pair(s); }} />}
       {code && (
         <Sheet title={`Pair ${code.name}`} onClose={() => setCode(null)}>
-          <ol className="list-decimal pl-5 text-sm"><li>On the TV&apos;s browser, open <b>{window.location.host}/tv</b>.</li><li>Type this code. It works for 15 minutes.</li></ol>
+          <ol className="list-decimal pl-5 text-sm"><li>On the TV&apos;s browser, open <b>{window.location.host}/tv</b>.</li><li>Optional: add that page to the Home Screen and open the new icon, so it starts like an app.</li><li>Type this code. It works for 15 minutes.</li></ol>
           <p className="my-4 text-center font-mono text-5xl font-extrabold tracking-[0.2em] text-[color:var(--p-accent)]">{code.code}</p>
           <p className={`text-xs ${quiet}`}>Any screen that was paired as {code.name} before stops showing it.</p>
         </Sheet>
