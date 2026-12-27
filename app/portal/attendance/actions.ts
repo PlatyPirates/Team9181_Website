@@ -34,32 +34,35 @@ const refresh = (sessions = false) => {
 
 // ------------------------------------------------------------------ time fixes
 
-const FIX_WHAT: Record<string, string> = { in: "a check-in time", out: "a check-out time", missing: "a missed check-in" };
+const SAVED = {
+  running: "Saved. Write down what you did when you stop tracking.",
+  saved: "Saved.",
+  updated: "Your request is updated. Nobody was alerted again.",
+  sent: "Sent for approval. You can still change it until it's decided.",
+};
 
-export async function requestFix(_: ActionState, fd: FormData): Promise<ActionState> {
+/** Start, end and description of one entry (new or existing) as a single request. att_save_entry() decides what it needs. */
+export async function saveEntry(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, sb } = await need("use");
-    const kind = str(fd, "kind");
-    const session = str(fd, "session");
+    const id = (k: string) => { const v = str(fd, k); return UUID.test(v) ? v : null; };
+    const session = id("session");
+    const request = id("request");
     const start = fromLocalInput(str(fd, "start"));
     const end = fromLocalInput(str(fd, "end"));
-    if (kind !== "missing" && !UUID.test(session)) return { error: "Pick the session to fix." };
-    if ((kind === "in" || kind === "missing") && !start) return { error: "Pick the time you got there." };
-    if ((kind === "out" || kind === "missing") && !end) return { error: "Pick the time you left." };
-    const description = kind === "missing" ? str(fd, "description").slice(0, 1000) : "";
-    if (kind === "missing" && description.length < 5) return { error: "Write a few words about what you did." };
+    if (!start) return { error: "Pick the day and the time you started." };
     // Optional meeting link for a new entry: "<event id>|<occurrence start ISO>".
     const [ev, occ] = str(fd, "meeting").split("|");
-    const link = kind === "missing" && UUID.test(ev ?? "") && occ ? { p_event: ev, p_occ: occ } : {};
-    const { data, error } = await sb.rpc("att_request_fix", {
-      p_session: kind === "missing" ? null : session, p_kind: kind, p_start: start, p_end: end, p_reason: str(fd, "reason"), ...link,
-      ...(kind === "missing" ? { p_description: description } : {}),
+    const linked = !session && UUID.test(ev ?? "") && occ;
+    const { data, error } = await sb.rpc("att_save_entry", {
+      p_session: session, p_request: request, p_start: start, p_end: end, p_note: str(fd, "description"), p_reason: str(fd, "reason"),
+      p_event: linked ? ev : null, p_occ: linked ? occ : null, p_photo: str(fd, "photo") || null,
     });
     if (error) return fail(error);
-    const auto = (data as { auto?: boolean } | null)?.auto;
-    if (!auto) after(() => notifyFixRequested(me.id, FIX_WHAT[kind] ?? "a time"));
-    refresh(!!auto);
-    return { ok: true, message: auto ? "Small fix, so it was approved right away. Your hours are updated." : "Sent. A mentor or Lead will look at it.", savedAt: Date.now() };
+    const r = data as { state: keyof typeof SAVED; ping: boolean; quiet: boolean };
+    if (r.ping) after(() => notifyFixRequested(me.id, session ? "change a time entry" : "add a time entry"));
+    if (r.state === "saved") refresh(true);
+    return { ok: true, message: r.state === "sent" && r.quiet ? `${SAVED.sent} Nobody was alerted.` : SAVED[r.state], savedAt: Date.now() };
   } catch (e) {
     return fail(e);
   }
@@ -75,7 +78,7 @@ export async function decideFix(_: ActionState, fd: FormData): Promise<ActionSta
     const note = str(fd, "note").slice(0, 300) || null;
     if (decision === "decline" && !note) return { error: "Add a short note so they know why." };
     const { data, error } = await sb.rpc("att_decide_fix", {
-      p_id: id, p_decision: decision, p_start: fromLocalInput(str(fd, "start")), p_end: fromLocalInput(str(fd, "end")), p_note: note,
+      p_id: id, p_decision: decision, p_start: fromLocalInput(str(fd, "start")), p_end: fromLocalInput(str(fd, "end")), p_note: note, p_seen: str(fd, "seen") || null,
     });
     if (error) return fail(error);
     const { member_id: member, kind } = (data as { member_id?: string; kind?: string } | null) ?? {};
@@ -122,7 +125,7 @@ export async function reviewHours(_: ActionState, fd: FormData): Promise<ActionS
     const decision = str(fd, "decision");
     if (!UUID.test(id) || !["approve", "decline"].includes(decision)) return { error: "Unknown session." };
     const note = str(fd, "note").slice(0, 300) || null;
-    const { data, error } = await sb.rpc("att_review_hours", { p_id: id, p_decision: decision, p_note: note });
+    const { data, error } = await sb.rpc("att_review_hours", { p_id: id, p_decision: decision, p_note: note, p_seen: str(fd, "seen") || null });
     if (error) return fail(error);
     const member = (data as { member_id?: string } | null)?.member_id;
     if (member) after(() => notifyHoursDecided(member, decision === "approve", note));
@@ -215,6 +218,19 @@ export async function setAuto(autoIn: boolean, autoOut: boolean): Promise<Action
   try {
     const { sb } = await need("use");
     const { error } = await sb.rpc("att_set_auto", { p_in: autoIn, p_out: autoOut });
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Team Admins only (checked in the database): my own time entry requests alert nobody. */
+export async function setQuiet(on: boolean): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { error } = await sb.rpc("att_set_quiet", { p_on: on });
     if (error) return fail(error);
     refresh();
     return { ok: true };

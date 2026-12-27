@@ -5,13 +5,14 @@ import { toLocalInput } from "@/lib/attendance";
 import { cancelFix, decideFix, reviewHours, type ActionState } from "../actions";
 import { btnCta, btnGhost, inputCls, muted } from "../_components/ui";
 
-export function Decide({ id, start, end, times = true }: { id: string; start: string | null; end: string | null; times?: boolean }) {
+export function Decide({ id, seen, start, end, times = true }: { id: string; /** updated_at as shown here, so a later change isn't approved unseen. */ seen?: string; start: string | null; end: string | null; times?: boolean }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(decideFix, {});
   const [edit, setEdit] = useState(false);
   if (state.ok) return <p className="text-sm font-semibold text-[color:var(--p-text)]">{state.message}</p>;
   return (
     <form onSubmit={submit} className="space-y-2">
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="seen" value={seen ?? ""} />
       {edit && (
         <div className="grid gap-2 sm:grid-cols-2">
           {start && <label className={`text-xs ${muted}`}>In<input type="datetime-local" name="start" defaultValue={toLocalInput(start)} className={inputCls} /></label>}
@@ -41,12 +42,13 @@ export function CancelFix({ id }: { id: string }) {
   );
 }
 
-export function ReviewHours({ id }: { id: string }) {
+export function ReviewHours({ id, seen }: { id: string; seen?: string }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(reviewHours, {});
   if (state.ok) return <p className="text-sm font-semibold text-[color:var(--p-text)]">{state.message}</p>;
   return (
     <form onSubmit={submit} className="space-y-2">
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="seen" value={seen ?? ""} />
       <input name="note" placeholder="Note (needed to decline)" maxLength={300} className={inputCls} />
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" name="decision" value="approve" disabled={pending} className={btnCta}>Approve hours</button>

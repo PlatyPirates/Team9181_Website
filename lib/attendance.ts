@@ -70,7 +70,7 @@ export interface FixRow {
   id: string;
   member_id: string;
   session_id: string | null;
-  kind: "in" | "out" | "missing" | "delete";
+  kind: "in" | "out" | "edit" | "missing" | "delete";
   want_started_at: string | null;
   want_ended_at: string | null;
   reason: string;
@@ -85,6 +85,8 @@ export interface FixRow {
   requested_by?: string | null;
   /** From 0048: what was done, on a new time entry. */
   description?: string | null;
+  /** From 0103. */
+  updated_at?: string;
 }
 export const FIX_COLS = "id, member_id, session_id, kind, want_started_at, want_ended_at, reason, status, decided_by, decided_at, decision_note, created_at";
 

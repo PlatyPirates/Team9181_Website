@@ -62,6 +62,17 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
   It opens a time entry filled in from the meeting's start; it counts once approved.
 - Any other scan shows the usual buttons. Tracked hours still need Stop tracking and a write-up.
 
+## One request per entry (0103)
+
+- Run `0103_attendance_one_request.sql` after 0102 and before deploying.
+- **Edit** on an entry (My hours, Requests) sets its start, end and description together. An end earlier than the
+  start is the next day, so late nights need no second date. The longest-session setting still applies.
+- Tracked hours that aren't approved yet carry the new times themselves; the approver sees the tracked times beside
+  them and decides once. If the times changed, that takes someone who approves time fixes, not only tracked hours.
+- A waiting request can be changed. Approvers are alerted once, and again only if it was declined and sent back.
+  Someone who has the old version open is asked to look again before deciding.
+- Team Admins can keep their own requests quiet in My hours or Settings → My settings.
+
 ## How it stays cheap on Vercel
 
 - Check in/out, the on-deck list, the kiosk screen and Find my name call Supabase directly from

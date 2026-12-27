@@ -9,7 +9,7 @@ import { CancelFix, Decide, ReviewHours } from "./Decide";
 
 export const metadata: Metadata = { title: "Requests · Attendance / Hours" };
 
-const KIND: Record<string, string> = { in: "Earlier check-in", out: "Check-out time", missing: "Added time entry", delete: "Delete entry" };
+const KIND: Record<string, string> = { in: "Earlier check-in", out: "Check-out time", edit: "Changed entry", missing: "Added time entry", delete: "Delete entry" };
 const TONE = { pending: "warn", approved: "ok", declined: "bad", cancelled: "info" } as const;
 
 function span(a: string | null, b: string | null, fmt: HoursFormat) {
@@ -33,7 +33,8 @@ export default async function RequestsPage() {
     sb.from("att_sessions").select(SESSION_COLS).eq("member_id", ctx.me.id).eq("kind", "tracked").not("ended_at", "is", null)
       .order("started_at", { ascending: false }).limit(15),
   ]);
-  const hours = (hq ?? []) as { id: string; member_id: string; name: string; subteams: string[] | null; started_at: string; ended_at: string; online: boolean; note: string | null; photo_path: string | null }[];
+  const hours = (hq ?? []) as { id: string; member_id: string; name: string; subteams: string[] | null; started_at: string; ended_at: string; online: boolean; note: string | null; photo_path: string | null;
+    orig_started_at?: string | null; orig_ended_at?: string | null; ask_reason?: string | null; updated_at?: string }[];
   const photos = await signTrackPhotos(hours.map((h) => h.photo_path));
   const tracked = (myTracked ?? []) as SessionRow[];
   const q = ((queue ?? []) as FixRow[]).filter((f) =>
@@ -78,6 +79,11 @@ export default async function RequestsPage() {
                     <Pill tone="info">{duration(Date.parse(h.ended_at) - Date.parse(h.started_at), fmt)}</Pill>
                   </div>
                   <div className="mt-2 text-sm text-[color:var(--p-text)]">{span(h.started_at, h.ended_at, fmt)}</div>
+                  {h.orig_started_at && (
+                    <div className="mt-1 text-sm text-[color:var(--p-text)]">
+                      <Pill tone="warn">times changed</Pill> <span className={muted}>Tracked: {span(h.orig_started_at, h.orig_ended_at ?? null, fmt)}{h.ask_reason ? ` · “${h.ask_reason}”` : ""}</span>
+                    </div>
+                  )}
                   <p className="mt-2 whitespace-pre-line rounded bg-[color:var(--p-hint-bg)] px-3 py-2 text-sm text-[color:var(--p-text)]">{h.note}</p>
                   {h.photo_path && photos[h.photo_path] && (
                     <a href={photos[h.photo_path]} target="_blank" rel="noreferrer" className="mt-2 block">
@@ -85,7 +91,7 @@ export default async function RequestsPage() {
                       <img src={photos[h.photo_path]} alt={`Photo from ${h.name}`} className="max-h-56 rounded-lg border border-[color:var(--p-border)] object-cover" />
                     </a>
                   )}
-                  <div className="mt-3"><ReviewHours id={h.id} /></div>
+                  <div className="mt-3"><ReviewHours key={h.updated_at} id={h.id} seen={h.updated_at} /></div>
                 </article>
               ))}
             </div>
@@ -116,7 +122,7 @@ export default async function RequestsPage() {
                       {f.description && <><dt className={muted}>Did</dt><dd className="whitespace-pre-line text-[color:var(--p-text)]">{f.description}</dd></>}
                       <dt className={muted}>Why</dt><dd className="text-[color:var(--p-text)]">{f.reason}</dd>
                     </dl>
-                    <div className="mt-3"><Decide id={f.id} start={f.want_started_at} end={f.want_ended_at} times={f.kind !== "delete"} /></div>
+                    <div className="mt-3"><Decide key={f.updated_at} id={f.id} seen={f.updated_at} start={f.want_started_at} end={f.want_ended_at} times={f.kind !== "delete"} /></div>
                   </article>
                 );
               })}
@@ -135,13 +141,13 @@ export default async function RequestsPage() {
                   <div className="text-sm font-semibold text-[color:var(--p-text)]">{span(s.started_at, s.ended_at, fmt)}</div>
                   <div className={`text-xs ${muted}`}>{s.note ? `“${s.note}”` : "No write-up yet"}{s.review_note ? ` · ${s.review_note}` : ""}</div>
                 </div>
-                <Pill tone={s.review === "approved" ? "ok" : s.review === "declined" ? "bad" : "warn"}>{REVIEW_LABEL[s.review ?? ""] ?? s.review}</Pill>
+                <div className="flex items-center gap-3">
+                  <Pill tone={s.review === "approved" ? "ok" : s.review === "declined" ? "bad" : "warn"}>{REVIEW_LABEL[s.review ?? ""] ?? s.review}</Pill>
+                  <Link href={`/portal/attendance/fix?session=${s.id}`} className={`text-xs ${linkCls}`}>Edit</Link>
+                </div>
               </li>
             ))}
           </ul>
-          {tracked.some((s) => s.review === "needs_note" || s.review === "declined") && (
-            <p className={`mt-2 text-sm ${muted}`}>Add or fix a write-up on <Link className={linkCls} href="/portal/attendance">Attendance home</Link>.</p>
-          )}
         </section>
       )}
 
@@ -149,7 +155,7 @@ export default async function RequestsPage() {
         <section className="mt-8">
           <div className="flex items-baseline justify-between">
             <h2 className={sectionTitle}>My time entries and fixes</h2>
-            <Link href="/portal/attendance/fix" className={`text-sm ${linkCls}`}>Fix a time →</Link>
+            <Link href="/portal/attendance/fix" className={`text-sm ${linkCls}`}>Change an entry →</Link>
           </div>
           {!my.length ? <div className="mt-2"><Empty>You haven&apos;t asked for any fixes.</Empty></div> : (
             <ul className="mt-3 space-y-2">
@@ -158,12 +164,13 @@ export default async function RequestsPage() {
                   <div>
                     <div className="text-sm font-semibold text-[color:var(--p-text)]">{KIND[f.kind]}: {f.kind === "delete" ? span(byId.get(f.session_id ?? "")?.started_at ?? null, byId.get(f.session_id ?? "")?.ended_at ?? null, fmt) : span(f.want_started_at, f.want_ended_at, fmt)}{meetingTitle(f) ? ` · ${meetingTitle(f)}` : ""}</div>
                     <div className={`text-xs ${muted}`}>
-                      “{f.reason}”{f.decided_by && names[f.decided_by] ? ` · ${f.status} by ${names[f.decided_by]}` : ""}{f.decision_note ? ` · ${f.decision_note}` : ""}
+                      {f.updated_at && Date.parse(f.updated_at) > Date.parse(f.created_at) && f.status === "pending" ? "Changed since you sent it · " : ""}“{f.reason}”{f.decided_by && names[f.decided_by] ? ` · ${f.status} by ${names[f.decided_by]}` : ""}{f.decision_note ? ` · ${f.decision_note}` : ""}
                     </div>
                     {f.description && <div className={`mt-1 max-w-md whitespace-pre-line text-xs ${muted}`}>Did: {f.description}</div>}
                   </div>
                   <div className="flex items-center gap-3">
                     <Pill tone={TONE[f.status]}>{f.status}</Pill>
+                    {f.status === "pending" && f.kind !== "delete" && <Link href={`/portal/attendance/fix?request=${f.id}`} className={`text-xs ${linkCls}`}>Edit</Link>}
                     {f.status === "pending" && <CancelFix id={f.id} />}
                   </div>
                 </li>

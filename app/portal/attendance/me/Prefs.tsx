@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import { savePin, setAlerts, setAuto, setHidden, type ActionState } from "../actions";
+import { savePin, setAlerts, setAuto, setHidden, setQuiet, type ActionState } from "../actions";
 import { btnGhost, btnSmall, inputCls, muted, panel, sectionTitle } from "../_components/ui";
 
 export function PinCard({ hasPin }: { hasPin: boolean }) {
@@ -26,15 +26,18 @@ export function PinCard({ hasPin }: { hasPin: boolean }) {
   );
 }
 
-export function PrefsCard({ canHide, hidden, email, push, auto }: {
+export function PrefsCard({ canHide, hidden, email, push, auto, quiet }: {
   canHide: boolean; hidden: boolean; email: boolean; push: boolean;
   /** Null while a Lead has auto check-in off for the team. */
   auto: { in: boolean; out: boolean } | null;
+  /** Null for everyone but Team Admins. */
+  quiet: boolean | null;
 }) {
   const [h, setH] = useState(hidden);
   const [e, setE] = useState(email);
   const [p, setP] = useState(push);
   const [a, setA] = useState(auto);
+  const [qt, setQt] = useState(!!quiet);
   const [msg, setMsg] = useState<string | null>(null);
   const [, start] = useTransition();
   const run = (fn: () => Promise<ActionState>) => start(async () => { const r = await fn(); setMsg(r.error ?? "Saved."); });
@@ -60,6 +63,12 @@ export function PrefsCard({ canHide, hidden, email, push, auto }: {
               Check me out when I scan it near the end
             </label>
           </>
+        )}
+        {quiet !== null && (
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className={`${box} mt-0.5 shrink-0`} checked={qt} onChange={(x) => { setQt(x.target.checked); run(() => setQuiet(x.target.checked)); }} />
+            Don&apos;t alert anyone about my own time entry requests (Team Admin)
+          </label>
         )}
         <div className={`pt-1 font-mono text-[0.62rem] uppercase tracking-[0.14em] ${muted}`}>Alerts (fixes decided, forgotten check-outs{canHide ? ", fixes to approve" : ""})</div>
         <label className="flex items-center gap-2">

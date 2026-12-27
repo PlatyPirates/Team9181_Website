@@ -19,7 +19,7 @@ import SettingsShell, { AppChip } from "../_components/shell";
 import NeedsMigration from "../_components/NeedsMigration";
 import { Line } from "../_components/bits";
 import { PREFS } from "@/lib/dashboard";
-import { AutoScanLines, BoardLine, DashboardLines, EventStyleLine, SeasonLine, ThemeLine } from "../_components/Mine";
+import { AutoScanLines, BoardLine, QuietLine, DashboardLines, EventStyleLine, SeasonLine, ThemeLine } from "../_components/Mine";
 
 export const metadata: Metadata = { title: "My settings · Settings" };
 
@@ -51,7 +51,7 @@ export default async function MyPage() {
     googleLink(me.id),
     sb.from("dash_prefs").select("size_phone, size_wide, open_first, sound").eq("user_id", me.id).maybeSingle(),
   ]);
-  const a = (att ?? {}) as { hide_from_board?: boolean; has_pin?: boolean; auto_scan?: boolean; auto_in?: boolean; auto_out?: boolean };
+  const a = (att ?? {}) as { hide_from_board?: boolean; has_pin?: boolean; auto_scan?: boolean; auto_in?: boolean; auto_out?: boolean; can_quiet?: boolean; quiet?: boolean };
 
   return (
     <SettingsShell access={access} tab="mine" title="My settings" sub="Only about you. Nobody else is changed by anything here.">
@@ -76,6 +76,7 @@ export default async function MyPage() {
           <Card id="attendance" app="attendance" open="/portal/attendance">
             {has(access, "attendance", "hide_board") && <BoardLine hidden={!!a.hide_from_board} />}
             <AutoScanLines team={!!a.auto_scan} mine={{ in: !!a.auto_in, out: !!a.auto_out }} />
+            {a.can_quiet && <QuietLine quiet={!!a.quiet} />}
             <div className="mb-3 mt-1"><PinCard hasPin={!!a.has_pin} /></div>
           </Card>
         )}

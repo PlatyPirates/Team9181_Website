@@ -4,7 +4,7 @@ import { Seg } from "@/components/portal/look";
 import { setPortalSeason, setPortalTheme } from "@/lib/portal-theme-actions";
 import type { PortalTheme } from "@/lib/portal-theme";
 import { saveMyEventStyleForm } from "@/app/portal/calendar/actions";
-import { setAuto, setHidden } from "@/app/portal/attendance/actions";
+import { setAuto, setHidden, setQuiet } from "@/app/portal/attendance/actions";
 import { errMsg, rpc } from "@/lib/dashboard-client";
 import { SIZES, type Prefs, type Size } from "@/lib/dashboard";
 import { Line, Mark, Switch, useSaved } from "./bits";
@@ -63,6 +63,16 @@ export function AutoScanLines({ team, mine }: { team: boolean; mine: { in: boole
         <Switch on={s.value.out} onChange={(v) => s.put({ ...s.value, out: v })} label="Auto check-out" />
       </Line>
     </>
+  );
+}
+
+/** Team Admins only. */
+export function QuietLine({ quiet }: { quiet: boolean }) {
+  const s = useSaved(quiet, setQuiet);
+  return (
+    <Line label="Keep my time entry requests quiet" hint={<>Nobody gets an email or phone alert about them. They still wait on the Requests page. Team Admin only. <Mark msg={s.msg} /></>}>
+      <Switch on={s.value} onChange={s.put} label="Keep my time entry requests quiet" />
+    </Line>
   );
 }
 

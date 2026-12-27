@@ -38,7 +38,7 @@ export function SessionTable({ rows, fixLinks, editHref, fmt = "d2", deletable }
                 {s.note && <span className={`mt-1 block max-w-md text-xs ${muted}`}>“{s.note}”</span>}
               </td>
               <td className={`${td} whitespace-nowrap text-right text-xs`}>
-                {fixLinks && <Link className="text-[color:var(--p-accent)] hover:underline" href={`/portal/attendance/fix?session=${s.id}&kind=${s.ended_at ? "out" : "in"}`}>Fix time</Link>}
+                {fixLinks && <Link className="text-[color:var(--p-accent)] hover:underline" href={`/portal/attendance/fix?session=${s.id}`}>Edit</Link>}
                 {editHref && <Link className="text-[color:var(--p-accent)] hover:underline" href={editHref(s)}>Edit</Link>}
                 {deletable && <span className={fixLinks || editHref ? "ml-3" : ""}><DeleteEntry id={s.id} mode={deletable} /></span>}
               </td>

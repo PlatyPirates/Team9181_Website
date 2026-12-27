@@ -84,8 +84,8 @@ async function approvers(except: string): Promise<string[]> {
 export async function notifyFixRequested(memberId: string, what: string) {
   const name = await nameOf(memberId);
   await deliver(await approvers(memberId), {
-    title: `Time fix from ${name}`,
-    message: `${name} asked to fix ${what}. Approve or decline it in Attendance → Requests.`,
+    title: `Time entry from ${name}`,
+    message: `${name} asked to ${what}. Approve or decline it in Attendance → Requests.`,
     path: "/portal/attendance/requests",
   });
 }
