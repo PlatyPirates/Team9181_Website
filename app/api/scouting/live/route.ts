@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readNexus, type Live } from "@/lib/nexus";
+import { sendDashboardAlerts } from "@/lib/dashboard-notify";
 import { createAdminClient } from "@/utils/supabase/admin";
 
 // Live queue times. Everyone watching shares one answer: it's kept for 30 seconds here and at Vercel's edge, and in the
@@ -34,6 +36,8 @@ async function ask(db: Db, ev: Current & { key: string }, key: string, pushed: b
 async function save(db: Db, ev: Current, live: Live, pushed: boolean) {
   const { error } = await db.rpc("sct_live_save", { p_event: ev.id, p_key: ev.key, p_live: live, p_pushed: pushed });
   if (error) console.error("[scouting] saving Nexus's answer:", error.message);
+  // Saving it may have queued "go to the queue" for the phones of people who asked for that (dash_live_call in 0098).
+  else if (live.ours.some((m) => m.state === "queue" || m.state === "deck")) after(() => sendDashboardAlerts().catch((e) => console.error("[dashboard] match call failed", e)));
 }
 
 async function load(): Promise<Live | null> {

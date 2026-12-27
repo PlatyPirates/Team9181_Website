@@ -1,13 +1,24 @@
 "use client";
 // What every widget on a page can reach: its data, what people did on it, and the few things it's allowed to do.
 import { createContext, useContext, useEffect, useState } from "react";
-import type { Button, Cfg, Item } from "@/lib/dashboard";
+import type { Button, Cfg, EventDay, Item } from "@/lib/dashboard";
+
+/** Windows a widget can open over the page. */
+export type Ask = { k: "poll" | "shout" } | { k: "poll-del"; id: string; name: string };
 
 export interface DashCtx {
   team: boolean;
   /** May run the team's shared timers and clear its lists. Always true on your own page. */
   runs: boolean;
   editing: boolean;
+  /** On a TV nothing can be pressed. A paired one has its token here. */
+  tv: string | boolean;
+  event: EventDay | null;
+  /** May start and close polls. */
+  canPoll: boolean;
+  /** Goes up when scouts send something in. */
+  scouted: number;
+  ask: (a: Ask) => void;
   sound: boolean;
   skew: number;
   data: Record<string, unknown>;

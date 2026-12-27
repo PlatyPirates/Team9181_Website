@@ -155,6 +155,8 @@ export interface EventInput {
   forStudent: string | null;
   groupIds: string[];
   makePublic: boolean;
+  /** Shows in the Season countdown on the dashboards. Undefined: left as it is. */
+  countdown?: boolean;
   recurrence: Recurrence;
 }
 

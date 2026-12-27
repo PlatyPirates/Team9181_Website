@@ -1,5 +1,6 @@
 // My Dashboard and the Team Dashboard: what a page is made of, the widgets to pick from, and the grid's arithmetic.
-// Safe in the browser. The database side is supabase/migrations/0097_dashboard.sql; source names here match dash_src() there.
+// Safe in the browser. The database side is supabase/migrations/0097_dashboard.sql and 0098_dashboard_live.sql; source names here
+// match dash_src() and dash_live_src() there.
 import type { IconName } from "@/components/PortalIcon";
 import type { ExceptionRow } from "@/lib/calendar/types";
 
@@ -8,7 +9,8 @@ export const DASH_PERMS = ["view_team", "share", "edit_team", "manage_permission
 export interface Box { x: number; y: number; w: number; h: number }
 /** One widget on a page. `d` is its place on a computer (12 columns), `p` on a phone (2), once someone has moved things there. */
 export interface Item { id: string; type: WidgetType; d: Box; p?: Box; cfg: Cfg }
-export interface Layout { items: Item[]; keys: string[] }
+/** `day` is the event day page: which of the items are on it. Only the Team Dashboard has one. No ids: the starting one. */
+export interface Layout { items: Item[]; keys: string[]; day?: { on: boolean; ids?: string[]; keys: string[] } }
 
 export type BlockType = "num" | "bar" | "list" | "check" | "count" | "timer" | "btns" | "text" | "chart";
 export interface Button { t: string; do: ActionKey; href?: string }
@@ -22,6 +24,8 @@ export interface Cfg {
   goal?: number; src?: string; count?: number;
   metric?: string; form?: "bars" | "line"; range?: string; board?: string;              // graph
   name?: string; color?: string; blocks?: Block[]; alert?: NumAlert | null;             // custom widget
+  dates?: { id: string; t: string; at: string }[];                                      // season countdown
+  early?: number;                                                                       // weather and drive: minutes to be there before
 }
 export interface Block extends Cfg { id: string; type: BlockType }
 export interface NumAlert { src: string; op: "below" | "above"; val: string; screen: boolean; phone: boolean; email: boolean }
@@ -37,11 +41,11 @@ export const COLS = { wide: 12, phone: 2 } as const;
 export const MAX_WIDGETS = 30, MAX_BLOCKS = 8, MIN_H = 2, MAX_H = 16;
 
 // ------------------------------------------------------------------ what can be shown
-/** Which app someone needs for a source. Same names as the "ok" list from dash_load(). */
-export type Ok = "tasks" | "training" | "training_done" | "hours" | "team_hours" | "buys" | "low" | "batteries_ready" | "money";
+/** Which app someone needs for a source. Same names as the "ok" list from dash_open(). */
+export type Ok = "tasks" | "training" | "training_done" | "hours" | "team_hours" | "buys" | "low" | "batteries_ready" | "scouting_data" | "team_page" | "money";
 const APP_NAME: Record<Ok, string> = {
   tasks: "Tasks", training: "Training", training_done: "everyone's Training progress", hours: "Attendance", team_hours: "Attendance metrics",
-  buys: "Purchases", low: "Inventory", batteries_ready: "Competition", money: "the Finances summary",
+  buys: "Purchases", low: "Inventory", batteries_ready: "Competition", scouting_data: "Competition's scouting data", team_page: "the Team Dashboard", money: "the Finances summary",
 };
 export const appName = (k: Ok) => APP_NAME[k];
 
@@ -78,11 +82,12 @@ export const CHARTS: Record<string, Metric> = {
   team_hours: { label: "Team hours each week", short: "Team hours", need: "team_hours", team: true, by: "time", form: "bars" },
   subteam_hours: { label: "Hours by sub-team", short: "Hours by sub-team", need: "team_hours", team: true, by: "name", form: "bars" },
   training_done: { label: "Training the team finished each week", short: "Finished training", need: "training_done", team: true, by: "time", form: "bars" },
+  our_scores: { label: "Our score in each match", short: "Our scores", need: "batteries_ready", team: true, by: "name", form: "bars", now: true },
   money: { label: "Money in and spent each month", short: "Money in and spent", need: "money", team: true, money: true, by: "time", form: "bars" },
   money_cats: { label: "Spending by category", short: "Spending by category", need: "money", team: true, money: true, by: "name", form: "bars" },
 };
 export const RANGES = [["4", "4 weeks"], ["8", "8 weeks"], ["12", "12 weeks"], ["26", "6 months"], ["season", "This season"]] as const;
-export interface ChartData { kind: "day" | "week" | "month" | "name"; x: string[]; s: { n: string; v: number[] }[] }
+export interface ChartData { kind: "day" | "week" | "month" | "name" | "match"; x: string[]; s: { n: string; v: number[] }[]; /** The bar to pick out, for kind "name". */ mark?: number }
 
 export const LISTS: Record<string, Source> = {
   tasks: { label: "My tasks", short: "My tasks", need: "tasks" },
@@ -110,12 +115,13 @@ export function safeHref(v: string | undefined): string | null {
 }
 
 // ------------------------------------------------------------------ the widgets
-export type WidgetType = "cd" | "timer" | "btns" | "note" | "chart" | "wait" | "tasks" | "training" | "meet" | "hours" | "buys" | "events" | "news" | "boards" | "help" | "deck" | "todo" | "low" | "custom";
+export type WidgetType = "cd" | "timer" | "btns" | "note" | "chart" | "wait" | "tasks" | "training" | "meet" | "hours" | "buys" | "events" | "news" | "boards" | "help" | "deck" | "todo" | "low"
+  | "match" | "sofar" | "scouted" | "batteries" | "compare" | "poll" | "shouts" | "season" | "trip" | "custom";
 export interface WidgetInfo {
-  name: string; about: string; icon: IconName | "clock" | "bell" | "note" | "link" | "star" | "mega" | "chart"; color: string;
+  name: string; about: string; icon: IconName | "clock" | "bell" | "note" | "link" | "star" | "mega" | "chart" | "flag" | "battery" | "poll" | "heart" | "sun" | "trophy"; color: string;
   /** Width and height on a computer, on a phone, and on a phone at the small size. */
   d: [number, number]; p: [number, number]; ps: [number, number];
-  need?: Ok; key?: string; group?: "Basics" | "My work" | "Team"; form?: BlockType | "note" | "news" | "hours"; cfg?: Cfg;
+  need?: Ok; key?: string; group?: "Basics" | "My work" | "Team" | "Competition"; form?: BlockType | "note" | "news" | "hours" | "match" | "season" | "trip"; cfg?: Cfg;
   /** Only makes sense on one of the two pages. */
   only?: "mine" | "team";
 }
@@ -140,6 +146,15 @@ export const WIDGETS: Record<WidgetType, WidgetInfo> = {
   deck: { name: "On deck now", about: "Who's checked in at the shop", icon: "roster", color: "#475569", d: [4, 4], p: [2, 4], ps: [1, 4], key: "deck", group: "Team" },
   todo: { name: "Checklist", about: "A list to tick. On the team page everyone shares the ticks", icon: "tasks", color: "#15803d", d: [4, 5], p: [2, 4], ps: [1, 5], group: "Team", form: "check" },
   low: { name: "Parts running low", about: "From Inventory", icon: "inventory", color: "#0f766e", d: [4, 4], p: [2, 4], ps: [1, 4], need: "low", key: "low", group: "Team" },
+  match: { name: "Next match", about: "Countdown to the queue, our color, partners and opponents", icon: "flag", color: "#b91c1c", d: [6, 6], p: [2, 7], ps: [2, 7], key: "match", group: "Competition", form: "match" },
+  sofar: { name: "Our event so far", about: "Rank, record and our last scores", icon: "trophy", color: "#8a6414", d: [4, 5], p: [2, 5], ps: [1, 6], need: "batteries_ready", key: "sofar", group: "Competition" },
+  compare: { name: "Compare teams", about: "Us next to every other team, on any number our scouts keep", icon: "chart", color: "#1e40af", d: [6, 7], p: [2, 7], ps: [2, 7], need: "scouting_data", key: "scouting_data", group: "Competition" },
+  scouted: { name: "Scouting progress", about: "Robots missed, pits left, and who's on shift", icon: "roster", color: "#0f766e", d: [4, 6], p: [2, 6], ps: [1, 7], need: "batteries_ready", key: "scouted", group: "Competition" },
+  batteries: { name: "Batteries", about: "What's in the robot, resting or bad, and which to use next", icon: "battery", color: "#15803d", d: [4, 5], p: [2, 5], ps: [1, 6], need: "batteries_ready", key: "batteries", group: "Competition" },
+  poll: { name: "Quick poll", about: "Ask the team something and watch the answers come in", icon: "poll", color: "#7c3aed", d: [4, 5], p: [2, 5], ps: [2, 5], need: "team_page", key: "polls", group: "Team" },
+  shouts: { name: "Shout-outs", about: "Thank someone where everyone sees it", icon: "heart", color: "#be185d", d: [4, 5], p: [2, 5], ps: [2, 5], need: "team_page", key: "shouts", group: "Team" },
+  season: { name: "Season countdown", about: "Kickoff and every calendar event with a countdown", icon: "clock", color: "#6b1e2a", d: [4, 4], p: [2, 4], ps: [2, 4], key: "flagged", group: "Team", form: "season", cfg: { dates: [{ id: "kickoff", t: "Kickoff", at: "2027-01-09T17:00:00.000Z" }] } },
+  trip: { name: "Weather and drive", about: "The forecast at the next event, and when to leave the shop", icon: "sun", color: "#b45309", d: [4, 6], p: [2, 5], ps: [2, 5], group: "Team", form: "trip" },
   custom: { name: "Your own widget", about: "Built from blocks", icon: "star", color: "#6b1e2a", d: [4, 5], p: [2, 5], ps: [1, 5] },
 };
 export const COLORS = [["Maroon", "#6b1e2a"], ["Gold", "#8a6414"], ["Teal", "#0f766e"], ["Blue", "#1e40af"], ["Purple", "#7c3aed"], ["Slate", "#475569"]] as const;
@@ -157,6 +172,7 @@ export const BLOCKS: Record<BlockType, { name: string; about: string; rows: numb
 
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join("") + Date.now().toString(36);
 export const chartKey = (c: Cfg) => `chart|${c.metric ?? "my_hours"}|${c.range ?? "8"}${c.board ? `|${c.board}` : ""}`;
+export const tripKey = (c: Cfg) => `trip|${c.event ? `${c.event}|${c.occ ?? ""}` : "next"}`;
 export const countKey = (c: Cfg) => (c.event ? `count|${c.event}|${c.occ ?? ""}` : null);
 
 function blockKeys(b: Block): (string | null)[] {
@@ -171,19 +187,32 @@ function blockKeys(b: Block): (string | null)[] {
 }
 /** The data one widget reads, as dash_src() names. */
 export function keysOf(i: Pick<Item, "type" | "cfg">): string[] {
-  const own = i.type === "chart" ? [chartKey(i.cfg)] : i.type === "cd" ? [countKey(i.cfg)]
+  const own = i.type === "chart" ? [chartKey(i.cfg)] : i.type === "cd" ? [countKey(i.cfg)] : i.type === "trip" ? [tripKey(i.cfg)]
     : i.type === "btns" ? blockKeys({ ...i.cfg, id: "", type: "btns" })
       : i.type === "custom" ? [...(i.cfg.blocks ?? []).flatMap(blockKeys), i.cfg.alert ? `num|${i.cfg.alert.src}` : null]
         : [WIDGETS[i.type]?.key ?? null];
   return own.filter((k): k is string => !!k);
 }
-export const layoutOf = (items: Item[]): Layout => ({ items, keys: Array.from(new Set(items.flatMap(keysOf))) });
+export const dataKeys = (items: Item[]) => Array.from(new Set(items.flatMap(keysOf)));
+export const layoutOf = (items: Item[]): Layout => ({ items, keys: dataKeys(items) });
+/** The Team Dashboard: every day's page and the event day page. `day` null: not changed from the starting one. */
+export interface TeamPages { main: Item[]; day: Item[] | null; on: boolean }
+export function teamLayout(p: TeamPages): Layout {
+  return { items: [...p.main, ...(p.day ?? [])], keys: dataKeys(p.main), day: { on: p.on, ...(p.day ? { ids: p.day.map((i) => i.id) } : {}), keys: dataKeys(p.day ?? []) } };
+}
+/** Null main: the page was never published. */
+export function teamPages(l: Layout | null | undefined): { main: Item[] | null; day: Item[] | null; on: boolean } {
+  if (!l) return { main: null, day: null, on: true };
+  const ids = l.day?.ids && new Set(l.day.ids);
+  return { main: ids ? l.items.filter((i) => !ids.has(i.id)) : l.items, day: ids ? l.items.filter((i) => ids.has(i.id)) : null, on: l.day?.on ?? true };
+}
 
 /** The app a source comes from, or null when everyone has it. */
 function needOf(key: string): Ok | null {
   const [a = "", b = ""] = key.split("|");
   if (a === "num") return NUMS[b]?.need ?? null;
   if (a === "chart") return CHARTS[b]?.need ?? null;
+  if (a === "trip") return null;
   return Object.values(WIDGETS).find((w) => w.key === key)?.need ?? null;
 }
 /** The apps a widget needs. It's left out for someone who has none of them. */
@@ -291,18 +320,24 @@ const build = (name: string, list: Start[]): Item[] =>
 export function starter(team: boolean, role: string, ok: Set<string>): Item[] {
   let list: Start[];
   if (team) {
-    list = [["events", 0, 0], ["boards", 4, 0], ["help", 8, 0], ["deck", 0, 5], ["low", 8, 4], ["chart", 0, 9, { metric: "tasks_done", range: "8" }]];
+    list = [["events", 0, 0], ["boards", 4, 0], ["help", 8, 0], ["deck", 0, 5], ["low", 8, 4], ["season", 4, 6], ["poll", 0, 9], ["shouts", 4, 10], ["trip", 8, 8], ["chart", 0, 14, { metric: "tasks_done", range: "8" }]];
   } else if (role === "parent") {
-    list = [["wait", 0, 0], ["events", 4, 0], ["deck", 8, 0], ["note", 8, 4]];
+    list = [["wait", 0, 0], ["events", 4, 0], ["deck", 8, 0], ["note", 8, 4], ["season", 4, 5], ["trip", 8, 7]];
   } else if (role.startsWith("student") || role === "team_captain") {
-    list = [["wait", 0, 0], ["meet", 4, 0], ["hours", 8, 0], ["tasks", 4, 3], ["timer", 8, 3], ["training", 0, 6], ["events", 8, 7], ["btns", 4, 9], ["chart", 0, 12, { metric: "my_hours", range: "8" }], ["chart", 6, 12, { metric: "my_tasks_done", range: "8" }]];
-    if (role !== "student") list.push(["help", 0, 18]);
+    list = [["wait", 0, 0], ["meet", 4, 0], ["hours", 8, 0], ["tasks", 4, 3], ["timer", 8, 3], ["training", 0, 6], ["events", 8, 7], ["btns", 4, 9], ["chart", 0, 12, { metric: "my_hours", range: "8" }], ["chart", 6, 12, { metric: "my_tasks_done", range: "8" }], ["season", 0, 18]];
+    if (role !== "student") list.push(["help", 4, 18]);
   } else {
-    list = [["wait", 0, 0], ["events", 4, 0], ["help", 8, 0], ["boards", 4, 5], ["deck", 8, 4], ["tasks", 0, 6], ["chart", 0, 12, { metric: "tasks_left", range: "8" }], ["chart", 6, 12, { metric: ok.has("team_hours") ? "attendance" : "my_hours", range: "8" }], ["low", 8, 8]];
+    list = [["wait", 0, 0], ["events", 4, 0], ["help", 8, 0], ["boards", 4, 5], ["deck", 8, 4], ["tasks", 0, 6], ["chart", 0, 12, { metric: "tasks_left", range: "8" }], ["chart", 6, 12, { metric: ok.has("team_hours") ? "attendance" : "my_hours", range: "8" }], ["low", 8, 8], ["season", 4, 10]];
   }
-  const items = build(team ? "team" : "mine", list).filter((i) => showsFor(i, ok));
+  return fit(build(team ? "team" : "mine", list), ok);
+}
+function fit(all: Item[], ok: Set<string>): Item[] {
+  const items = all.filter((i) => showsFor(i, ok));
   return withPlaces(items, settle(items.map((i) => ({ id: i.id, ...i.d }))), false);
 }
+
+/** The event day page until someone changes it. */
+export const dayStarter = (ok: Set<string>) => fit(build("day", [["match", 0, 0], ["sofar", 6, 0, undefined, 3], ["batteries", 9, 0, undefined, 3], ["scouted", 0, 6, undefined, 6], ["compare", 6, 6], ["chart", 0, 12, { metric: "our_scores" }], ["trip", 6, 13, undefined, 6], ["poll", 0, 18, undefined, 6], ["events", 6, 19, undefined, 6]]), ok);
 
 // ------------------------------------------------------------------ data shapes from dash_src()
 export interface Row { t: string; d?: string | null; href?: string }
@@ -313,14 +348,31 @@ export interface MeetData extends EventsData {
   use: boolean; kiosk: boolean; open: { at: string; kind: string } | null;
   away: { id: string; event: string | null; occ: string | null; from: string | null; to: string | null; kind: string }[];
 }
+export interface EventDay { id: string; name: string; starts: string | null; ends: string | null; code: string | null; today: boolean }
+export interface SoFar { name?: string; us?: { rank?: number; rp?: number; record?: [number, number, number] } | null; at?: string | null; n?: number; m?: [match: string, us: number, them: number][] }
+export interface Scouted { name?: string; seen: number; of: number; missed: [match: string, robots: number][]; teams: number; pits: number[]; on: { k: string; who: [station: string, name: string | null][] }[] }
+export interface PollData {
+  id: string; q: string; o: string[]; multi: boolean; named: boolean; at: string; closes: string | null; over: boolean; by: string | null; run: boolean; people: number;
+  /** Positions from 1. */ mine: number[] | null;
+  /** Null until this person has voted. */ n: number[] | null; who: string[][] | null;
+}
+export interface ShoutData { id: string; by: string | null; to: string[] | null; text: string; at: string; del: boolean }
+export interface FlaggedData extends EventsData { rows: (EventsData["rows"][number] & { private?: boolean })[] }
+export interface Forecast { days: { d: string; code: number; hi: number; lo: number; rain: number | null; wind: number | null }[] }
+export interface TripData {
+  gone?: boolean; private?: boolean; none?: boolean; title?: string; place?: string | null; at?: string; end?: string; all_day?: boolean; href?: string; shop: boolean; from?: string | null; q?: string;
+  found?: boolean; tried?: boolean; city?: string | null; weather?: Forecast | null; drive?: { secs: number; meters: number } | null; stale?: boolean;
+}
 export interface TimerValue { end?: string | null; left?: number | null; from?: string | null; base?: number }
 export interface Prefs { size_phone: Size; size_wide: Size; open_first: "apps" | "dash"; sound: boolean }
 export const PREFS: Prefs = { size_phone: "s", size_wide: "m", open_first: "apps", sound: true };
 export interface Loaded {
   now: string; role: string; can: { view: boolean; edit: boolean; share: boolean }; ok: string[] | null; prefs: Prefs | null; phone: boolean;
   page: { id: string; layout: Layout | null; version: number; at: string; by: string | null; lock: { me: boolean; name: string } | null } | null;
-  state: { w: string; k: string; v: unknown }[]; data: Record<string, unknown>;
+  state: { w: string; k: string; v: unknown }[]; data: Record<string, unknown>; event: EventDay | null;
 }
+/** From dash_tv(): the Team Dashboard as a TV may show it. */
+export interface TvLoaded { ok: boolean; now: string; name: string | null; layout: Layout | null; version: number; event: EventDay | null; state: Loaded["state"]; data: Record<string, unknown> }
 
 // ------------------------------------------------------------------ words
 const TZ = "America/Chicago";

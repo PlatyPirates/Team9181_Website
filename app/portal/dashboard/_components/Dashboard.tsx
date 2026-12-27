@@ -2,18 +2,20 @@
 // My Dashboard and the Team Dashboard. Everything is read from and saved to Supabase by the browser; see lib/dashboard-client.ts.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { alertPart, errMsg, publishTeam, rpc, saveMine, sendAlerts, usePage } from "@/lib/dashboard-client";
+import { alertPart, errMsg, publishTeam, rpc, saveMine, sendAlerts, usePage, usePing } from "@/lib/dashboard-client";
 import {
-  addItem, arrange, keysOf, layoutOf, MAX_WIDGETS, PHONE_STRUCTURES, places, PREFS, settle, showsFor, SIZES, starter, STRUCTURES, titleOf, WIDGETS, withPlaces,
+  addItem, arrange, dayStarter, keysOf, layoutOf, MAX_WIDGETS, PHONE_STRUCTURES, places, PREFS, settle, showsFor, SIZES, starter, STRUCTURES, teamLayout, teamPages, titleOf, withPlaces,
   type Button, type Cfg, type Item, type Loaded, type Prefs, type Size, type TimerValue, type WidgetType,
 } from "@/lib/dashboard";
 import { Confirm, Sheet, Toaster, btnGhost, btnSmall, errorBox, hintBox, muted, toast } from "@/app/portal/inventory/_components/ui";
 import { box, h1Cls, Seg, solidBtn } from "@/components/portal/look";
-import { DashProvider, type DashCtx } from "./ctx";
+import { pingOfficial } from "@/lib/official-ping";
+import type { Day } from "@/lib/match-day";
+import { DashProvider, type Ask, type DashCtx } from "./ctx";
+import Frame from "./Frame";
 import Grid from "./Grid";
-import WidgetIcon from "./Icon";
-import { AskHelp, Builder, freshIds, Library, QuickTask, Versions, WidgetSettings } from "./sheets";
-import WidgetBody, { hasGraph, homeOf, useAlarm } from "./views";
+import { CountStrip, LiveDay, usesLive } from "./live";
+import { AskHelp, Builder, freshIds, Library, NewPoll, NewShout, QuickTask, Tvs, Versions, WidgetSettings } from "./sheets";
 
 const serverNow = (skew: number) => new Date(Date.now() + skew);
 const PHONE = "(max-width: 767px)";
@@ -61,7 +63,9 @@ export default function Dashboard({ shown, onBusy }: { shown: boolean; onBusy: (
   );
 }
 
-type Open = { k: "add" } | { k: "new"; item: Item } | { k: "set"; item: Item } | { k: "build"; item?: Item } | { k: "layout" | "reset" | "discard" | "versions" | "task" | "help" } | null;
+/** `on`: whether the event day page comes up by itself. */
+type Draft = { main?: Item[]; day?: Item[]; on?: boolean };
+type Open = { k: "add" } | { k: "new"; item: Item } | { k: "set"; item: Item } | { k: "build"; item?: Item } | { k: "layout" | "reset" | "discard" | "versions" | "task" | "help" | "tv" } | Ask | null;
 
 function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, canTeam, onCopied }: {
   team: boolean; shown: boolean; prefs: Prefs | null; savePrefs: (p: Partial<Prefs>, from: Prefs) => void; onBusy: (b: boolean) => void;
@@ -71,8 +75,10 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
   const phone = usePhone();
   const [editing, setEditing] = useState(false);
   /** Changes not saved yet. On your own page they save by themselves a moment later; the team's wait for Publish. */
-  const [local, setLocal] = useState<Item[] | null>(null);
-  const [past, setPast] = useState<Item[][]>([]);
+  const [local, setLocal] = useState<Draft | null>(null);
+  const [past, setPast] = useState<(Draft | null)[]>([]);
+  /** The team's event day page or its every day one. Null: whichever today calls for. */
+  const [side, setSide] = useState<"main" | "day" | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [tables, setTables] = useState<Record<string, boolean>>({});
@@ -81,9 +87,10 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
 
   const prefs = chosen ?? page?.prefs ?? PREFS, size: Size = phone ? prefs.size_phone : prefs.size_wide;
   const ok = useMemo(() => new Set(page?.ok ?? []), [page?.ok]);
-  const role = page?.role ?? "", saved = page?.page?.layout?.items ?? null, fresh = !!page && !saved;
-  const first = useMemo(() => starter(team, role, ok), [team, role, ok]);
-  const all = local ?? saved ?? first;
+  const role = page?.role ?? "", layout = page?.page?.layout, pages = useMemo(() => teamPages(layout), [layout]), saved = pages.main, fresh = !!page && !saved;
+  const first = useMemo(() => starter(team, role, ok), [team, role, ok]), firstDay = useMemo(() => dayStarter(ok), [ok]);
+  const event = page?.event ?? null, auto = local?.on ?? pages.on, which = !team ? "main" : side ?? (event?.today && auto ? "day" : "main");
+  const main = local?.main ?? saved ?? first, all = which === "day" ? local?.day ?? pages.day ?? firstDay : main;
   const items = useMemo(() => (editing ? all : all.filter((i) => showsFor(i, ok))), [all, editing, ok]);
   const at = useMemo(() => places(items, phone, size), [items, phone, size]);
   const canEdit = !team || !!page?.can.edit;
@@ -112,7 +119,7 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
         const id = await saveMine(w.items);
         putSaved(w.items, id);
         if (alertPart(w.items) !== w.was) sendAlerts();
-        if (!latest.current) setLocal((l) => (l === w.items ? null : l));
+        if (!latest.current) setLocal((l) => (l?.main === w.items ? null : l));
         return true;
       } catch (e) {
         latest.current ??= w;
@@ -131,14 +138,17 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
   }, [team, flush]);
 
   const change = (next: Item[], undoable = true) => {
-    if (undoable) setPast((p) => [...p.slice(-40), all]);
-    setLocal(next);
+    if (undoable) setPast((p) => [...p.slice(-40), local]);
+    setLocal((l) => ({ ...l, [which]: next }));
     if (team) return;
+    queue(next);
+  };
+  const queue = (next: Item[]) => {
     latest.current = { items: next, was: latest.current?.was ?? alertPart(saved ?? []) };
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 800);
   };
-  const undo = () => { const last = past.at(-1); if (!last) return; setPast((p) => p.slice(0, -1)); change(last, false); };
+  const undo = () => { if (!past.length) return; const last = past.at(-1) ?? null; setPast((p) => p.slice(0, -1)); setLocal(last); if (!team) queue(last?.main ?? saved ?? first); };
 
   // ---------------------------------------------------------------- the team page: one editor at a time
   const startEdit = async () => {
@@ -166,8 +176,8 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
   const publish = async () => {
     setWorking(true);
     try {
-      const v = await publishTeam(all, base.current);
-      putSaved(all, undefined, v);
+      const next = { main, day: local?.day ?? pages.day, on: auto }, v = await publishTeam(next, base.current);
+      setPage((p) => p && { ...p, page: { ...(p.page ?? { at: "", by: null, lock: null, id: "" }), version: v, layout: teamLayout(next) } });
       sendAlerts();
       setLocal(null); setPast([]); setEditing(false);
       toast({ text: "Published. Everyone sees it now." });
@@ -181,17 +191,25 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
     setPage((p) => p && { ...p, state: [...p.state.filter((s) => s.w !== w || s.k !== k), ...(v === null ? [] : [{ w, k, v }])] });
     try {
       // Ticks belong to a saved page, so a starting page is saved the first time it's used.
-      if (!team) { if (!saved && !latest.current) latest.current = { items: all, was: alertPart([]) }; if (latest.current && !(await flush())) return false; }
+      if (!team) { if (!saved && !latest.current) latest.current = { items: main, was: alertPart([]) }; if (latest.current && !(await flush())) return false; }
       await rpc("dash_state_set", { p_team: team, p_widget: w, p_key: k, p_value: v });
       if (k.startsWith("t:")) sendAlerts();
       return true;
     } catch (e) { toast({ text: errMsg(e), bad: true }); load(); return false; }
-  }, [team, saved, all, flush, load, setPage]);
+  }, [team, saved, main, flush, load, setPage]);
 
   const again = async (keys: string[]) => { const have = page?.data ?? {}; await need(keys.filter((k) => k in have), true); };
   const taskKeys = () => Object.keys(page?.data ?? {}).filter((k) => /^(wait|boards|help)$|^num\|.*(tasks|help)|^chart\|.*tasks/.test(k));
+  // Scouts and scores: asked for again at most every 10 seconds, and only what's on the page.
+  const [scouted, setScouted] = useState(0), comp = useRef<{ at: number; t?: ReturnType<typeof setTimeout> }>({ at: 0 }), refresh = useRef(() => {});
+  useEffect(() => { refresh.current = () => { comp.current.at = Date.now(); setScouted((n) => n + 1); need(Object.keys(page?.data ?? {}).filter((k) => /^(match|sofar|scouted|batteries|scouting_data)$|^chart\|our_scores|^num\|batteries/.test(k)), true); }; });
+  const compOn = shown && items.some((i) => layoutOf([i]).keys.some((k) => /^(match|sofar|scouted|batteries|scouting_data)$|our_scores|batteries_ready/.test(k)));
+  usePing("scouting", compOn, () => { const c = comp.current; c.t ??= setTimeout(() => { c.t = undefined; if (document.visibilityState === "visible") refresh.current(); }, Math.max(400, c.at + 10_000 - Date.now())); });
+  useEffect(() => { const c = comp.current; return () => { clearTimeout(c.t); c.t = undefined; }; }, []);
+  useEffect(() => { if (!compOn || !event?.code) return; const go = () => pingOfficial(event); go(); const t = setInterval(go, 150_000); return () => clearInterval(t); }, [compOn, event]);
+  const day = ((page?.data.match ?? page?.data.batteries) as { day?: Day | null } | null | undefined)?.day ?? null;
   const ctx: DashCtx = {
-    team, runs: canEdit, editing, sound: prefs.sound, skew: page?.skew ?? 0, data: page?.data ?? {}, ok,
+    team, runs: canEdit, editing, tv: false, event, canPoll: !!page?.can.edit, scouted, ask: (a) => setOpen(a), sound: prefs.sound, skew: page?.skew ?? 0, data: page?.data ?? {}, ok,
     state: useMemo(() => new Map((page?.state ?? []).map((s) => [`${s.w}|${s.k}`, s.v])), [page?.state]),
     put, again,
     patch: (id, cfg) => change(all.map((i) => (i.id === id ? { ...i, cfg: { ...i.cfg, ...cfg } } : i)), false),
@@ -226,7 +244,7 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
   };
   const copy = async (item: Item) => {
     try {
-      const r = await rpc<Loaded>("dash_load", { p_team: false });
+      const r = await rpc<Loaded>("dash_open", { p_team: false });
       const mine = r.page?.layout?.items ?? starter(false, r.role, new Set(r.ok ?? []));
       if (mine.length >= MAX_WIDGETS) throw new Error(`Your page already has ${MAX_WIDGETS} widgets.`);
       const cfg = item.type === "custom" ? { ...freshIds(item.cfg), alert: null } : item.cfg;
@@ -267,7 +285,7 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
                 <button type="button" className={solidBtn} disabled={working || !local} onClick={publish}>{working ? "Publishing…" : "Publish"}</button></>
                 : <button type="button" className={solidBtn} onClick={done}>Done</button>}
             </div>
-          ) : canEdit && <>{team && <button type="button" className={btnGhost} onClick={() => setOpen({ k: "versions" })}>Versions</button>}<button type="button" className={solidBtn} disabled={working} onClick={startEdit}>Edit</button></>}
+          ) : <>{team && page.can.view && <button type="button" className={`${btnGhost} max-md:hidden`} onClick={() => setOpen({ k: "tv" })}>TV</button>}{canEdit && <>{team && <button type="button" className={btnGhost} onClick={() => setOpen({ k: "versions" })}>Versions</button>}<button type="button" className={solidBtn} disabled={working} onClick={startEdit}>Edit</button></>}</>}
         </div>}
       </header>
 
@@ -278,16 +296,24 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
         <>
           {!editing && !team && fresh && <p className={`${hintBox} mb-4`}>Here&apos;s a page to start with. Press Edit to move things around, change their size, or add your own.</p>}
           {!editing && team && lock && !lock.me && page.can.edit && <p className={`mb-3 text-sm ${muted}`}>{lock.name} is editing this page now.</p>}
+          {!editing && all.every((i) => i.type !== "season") && <CountStrip />}
+          {team && (editing || (event?.today && auto)) && (
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <Seg label="Which team page" active={which} onPick={(k) => setSide(k as "main" | "day")} items={[{ key: "main", label: "Every day" }, { key: "day", label: "Event day" }]} />
+              {editing ? <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={auto} onChange={(e) => { setPast((p) => [...p.slice(-40), local]); setLocal((l) => ({ ...l, on: e.target.checked })); }} className="size-4.5 accent-[#6b1e2a]" />Show the event day page by itself during events</label>
+                : <span className={muted}>{event?.name} is on.</span>}
+            </div>
+          )}
           {editing && team && <Audience items={all} />}
           {editing && <p className={`mb-3 text-sm ${muted}`}>{phone ? "Drag a widget by its bar and pull its corner to size it. This changes your phone's layout only." : "Drag a widget to move it and pull its corner to size it."}{team ? " Nothing changes for the team until you publish." : " It saves by itself."}</p>}
-          <Grid items={items} at={at} size={size} phone={phone} editing={editing} flash={flash} onPlace={(p) => change(withPlaces(all, p, phone))}
+          <LiveDay day={day} on={shown && items.some(usesLive)}><Grid items={items} at={at} size={size} phone={phone} editing={editing} flash={flash} onPlace={(p) => change(withPlaces(all, p, phone))}
             render={(i) => <Frame item={i} size={size} table={!!tables[i.id]} onTable={() => setTables((t) => ({ ...t, [i.id]: !t[i.id] }))} onCopy={team && !editing && i.type !== "news" ? () => copy(i) : undefined} />}
             tools={(i) => (
               <span className="flex shrink-0 items-center">
                 {(i.type === "custom" || SETTABLE.has(i.type)) && <button type="button" aria-label={`${titleOf(i)} settings`} title="Settings" className="grid size-9 place-items-center text-[color:var(--p-accent)]" onClick={() => setOpen(i.type === "custom" ? { k: "build", item: i } : { k: "set", item: i })}><Gear /></button>}
                 <button type="button" aria-label={`Remove ${titleOf(i)}`} title="Remove" className="grid size-9 place-items-center text-xl leading-none text-[color:var(--p-accent)]" onClick={() => remove(i.id)}>×</button>
               </span>
-            )} />
+            )} /></LiveDay>
           {!items.length && <p className={`${box} p-6 text-center`}>{editing ? "Nothing here yet. Press Add." : team ? "Nothing on the team's page yet." : "Your page is empty. Press Edit to add a widget."}</p>}
           {editing && !team && <button type="button" className={`mt-4 text-sm underline ${muted}`} onClick={() => setOpen({ k: "reset" })}>Start over with the page for my role</button>}
           {!editing && !team && !page.phone && all.some(buzzes) && <p className={`mt-4 text-xs ${muted}`}>Timers ring on this screen only. To have your phone buzz too, turn on phone alerts in <Link href="/portal/settings">Settings</Link>.</p>}
@@ -317,33 +343,17 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
       }}>Your widgets, their ticks and your notes are removed, and the page your role starts with comes back.</Confirm>}
       {open?.k === "discard" && <Confirm title="Discard your changes?" confirmLabel="Discard" onCancel={() => setOpen(null)} onConfirm={() => { setLocal(null); setPast([]); setEditing(false); setOpen(null); }}>The team keeps seeing the page as it was.</Confirm>}
       {open?.k === "versions" && <Versions onClose={() => setOpen(null)} onBack={() => { setOpen(null); sendAlerts(); load(); toast({ text: "Put back. Everyone sees it now." }); }} />}
+      {open?.k === "tv" && <Tvs canEdit={canEdit} onClose={() => setOpen(null)} />}
+      {open?.k === "poll" && <NewPoll onClose={() => setOpen(null)} onDone={() => need(["polls"], true)} />}
+      {open?.k === "shout" && <NewShout onClose={() => setOpen(null)} onDone={() => need(["shouts"], true)} />}
+      {open?.k === "poll-del" && <Confirm title="Delete this poll?" confirmLabel="Delete" onCancel={() => setOpen(null)} onConfirm={async () => { const id = open.id; setOpen(null); try { await rpc("dash_poll_set", { p_poll: id, p_do: "delete" }); need(["polls"], true); } catch (e) { toast({ text: errMsg(e), bad: true }); } }}>&quot;{open.name}&quot; and its votes are gone for everyone.</Confirm>}
       {open?.k === "task" && <QuickTask onClose={() => setOpen(null)} onDone={() => need(["tasks", ...taskKeys()].filter((k) => k in (page?.data ?? {})), true)} />}
       {open?.k === "help" && <AskHelp onClose={() => setOpen(null)} onDone={() => need(taskKeys(), true)} />}
     </DashProvider>
   );
 }
-const SETTABLE = new Set<WidgetType>(["cd", "timer", "btns", "chart", "hours", "todo", "news", "note"]);
-const buzzes = (i: Item) => i.type === "timer" || (i.type === "cd" && !!i.cfg.phone) || (i.type === "custom" && !!(i.cfg.alert?.phone || i.cfg.blocks?.some((b) => b.type === "timer" || (b.type === "count" && b.phone))));
-
-// ------------------------------------------------------------------ one widget's card
-function Frame({ item, size, table, onTable, onCopy }: { item: Item; size: Size; table: boolean; onTable: () => void; onCopy?: () => void }) {
-  const info = WIDGETS[item.type] ?? WIDGETS.custom, alarm = useAlarm(item), href = homeOf(item), title = titleOf(item);
-  const color = item.type === "custom" ? item.cfg.color ?? info.color : info.color;
-  const small = "grid size-[1.9em] shrink-0 place-items-center rounded text-[color:var(--p-text-muted)] hover:bg-[color:var(--p-hint-bg)]";
-  return (
-    <div className={`${box} flex h-full flex-col overflow-hidden text-[color:var(--p-text)] ${alarm ? "border-2! border-[#dc2626]!" : ""}`} style={{ padding: SIZES[size].pad }}>
-      <div className="mb-[0.45em] flex shrink-0 items-center gap-[0.5em]">
-        <span className="grid size-[1.7em] shrink-0 place-items-center rounded-md text-white" style={{ background: color }}><WidgetIcon name={info.icon} className="size-[1.1em]" /></span>
-        <h2 className="m-0! min-w-0 flex-1 truncate text-[1.05em]! font-bold leading-tight text-[color:var(--p-text)]!">{href ? <Link href={href} prefetch={false} className="text-[color:var(--p-text)]! no-underline hover:underline">{title}</Link> : title}</h2>
-        {hasGraph(item) && <button type="button" className={small} aria-pressed={table} title={table ? "Show the graph" : "Show the numbers"} aria-label={table ? `${title}: show the graph` : `${title}: show the numbers`} onClick={onTable}>
-          <svg viewBox="0 0 24 24" className="size-[1.2em]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d={table ? "M4 4v16h16M8 16v-4M12 16V8M16 16v-6" : "M4 6h16M4 12h16M4 18h16M10 6v12"} /></svg></button>}
-        {onCopy && <button type="button" className={small} title="Add to my dashboard" aria-label={`Add ${title} to my dashboard`} onClick={onCopy}><span aria-hidden className="text-[1.3em] leading-none">+</span></button>}
-      </div>
-      {alarm && <p role="status" className="mb-[0.45em] shrink-0 rounded bg-[#b91c1c] px-[0.6em] py-[0.25em] font-bold text-white">{alarm}</p>}
-      <div className="min-h-0 flex-1"><WidgetBody item={item} table={table} /></div>
-    </div>
-  );
-}
+const SETTABLE = new Set<WidgetType>(["cd", "timer", "btns", "chart", "hours", "todo", "news", "note", "match", "season", "trip"]);
+const buzzes = (i: Item) => i.type === "timer" || (i.type === "match" && !!i.cfg.phone) || (i.type === "cd" && !!i.cfg.phone) || (i.type === "custom" && !!(i.cfg.alert?.phone || i.cfg.blocks?.some((b) => b.type === "timer" || (b.type === "count" && b.phone))));
 
 /** Which widgets some of the team won't get, because they can't open the app behind them. */
 function Audience({ items }: { items: Item[] }) {

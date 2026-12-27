@@ -16,6 +16,7 @@ export type FormTarget =
   | {
       kind: "edit";
       event: CalendarEventRow;
+      countdown: boolean;
       groupIds: string[];
       scope: EditScope;
       occurrence: string;
@@ -48,6 +49,7 @@ function initial(ctx: CalendarContext, target: FormTarget): EventInput {
       forStudent: null,
       groupIds: allMembers ? [allMembers.id] : [],
       makePublic: false,
+      countdown: false,
       recurrence: { ...EMPTY_RECURRENCE },
     };
   }
@@ -81,6 +83,7 @@ function initial(ctx: CalendarContext, target: FormTarget): EventInput {
     forStudent: ev.on_behalf_of,
     groupIds: target.groupIds.filter((g) => g !== pub?.id),
     makePublic: Boolean(pub && target.groupIds.includes(pub.id)),
+    countdown: target.countdown,
     recurrence: parseRRule(ev.rrule),
   };
 }
@@ -258,6 +261,14 @@ export default function EventForm({
               <input type="checkbox" checked={v.allDay} onChange={(e) => set("allDay", e.target.checked)} /> All day
             </label>
             <span className={`text-xs ${muted}`}>Times are Central (CT).</span>
+            {!onlyThisDate && (
+              <label className="flex w-full items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={Boolean(v.countdown)} onChange={(e) => set("countdown", e.target.checked)} />
+                <span>Add a countdown
+                  <span className={`block text-xs ${muted}`}>{v.mode === "team" ? "Shows in the Season countdown on My Dashboard and the Team Dashboard, for everyone who can see this event." : "Shows in the Season countdown on your own dashboard."}</span>
+                </span>
+              </label>
+            )}
           </div>
 
           {/* Repeat */}

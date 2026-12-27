@@ -100,6 +100,13 @@ async function setGroups(sb: Awaited<ReturnType<typeof createClient>>, eventId: 
   return null;
 }
 
+/** The dashboards' countdown. Its own call, so an event still saves where 0098 hasn't been run. */
+async function setCountdown(sb: Awaited<ReturnType<typeof createClient>>, id: string, on: boolean | undefined) {
+  if (on === undefined) return;
+  const { error } = await sb.rpc("cal_set_countdown", { p_event: id, p_on: on });
+  if (error) console.error("[calendar] countdown", error.message);
+}
+
 function revalidate(meetings = false) {
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/calendar/requests");
@@ -182,6 +189,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     const id = data.id as string;
     const gErr = await setGroups(sb, id, groupIds);
     if (gErr) return { error: `Saved, but the groups didn't: ${gErr}`, id };
+    if (input.countdown) await setCountdown(sb, id, true);
     if (status === "pending") alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
     revalidate(true);
     return {
@@ -258,6 +266,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
       .single();
     if (error || !data) return { error: error?.message ?? "Couldn't split the series." };
     await setGroups(sb, data.id as string, groupsToSet);
+    if (input.countdown) await setCountdown(sb, data.id as string, true);
     // Single-date changes, RSVPs, away notices and sign-up sheets move to the new series (0063).
     const { error: moveErr } = rrule
       ? await sb.rpc("cal_split_dates", { p_old: ev.id, p_new: data.id, p_since: input.occurrence })
@@ -278,6 +287,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
   if (gErr) return { error: gErr };
   const { error } = await sb.from("calendar_events").update({ ...fields, is_private, status }).eq("id", ev.id);
   if (error) return { error: error.message };
+  await setCountdown(sb, ev.id, input.countdown);
   if (status === "pending" && ev.status !== "pending") {
     alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
   }

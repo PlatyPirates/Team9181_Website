@@ -2,6 +2,8 @@
 
 1. In Supabase → SQL editor, run `supabase/migrations/0097_dashboard.sql` (after 0096) **before** the code goes live.
    Safe to run twice. If 0085 or 0092 is ever run again, run 0097 again after it.
+   Then run `0098_dashboard_live.sql` (competition, polls, shout-outs, countdowns, TV, weather). Also safe to run twice.
+   If 0097 is ever run again, run 0098 again after it.
 2. No new packages and no new environment variables. Phone alerts use ntfy and email uses Resend, as in the other apps.
 3. Commit and push. Open the portal and click the left edge, or swipe right on a phone.
 
@@ -19,6 +21,23 @@
 A widget only shows what the person looking at it may already see in that app. The Team Dashboard says so in Edit,
 for example when a money graph won't show for students.
 
+## Competition, TV, polls and the rest (0098)
+
+- **Event day page.** The Team Dashboard has two sides, Every day and Event day. During the current event in Competition
+  it opens on Event day by itself. Editors can change that side, or turn the switch off, in Edit.
+- **Next match** uses Nexus when the event has a Nexus code, and our own estimates (marked ~) when it doesn't. Its phone alert
+  needs Nexus: it goes out when Nexus queues us, through the webhook or while someone has a match page open.
+- **Scores** come from The Blue Alliance, checked at most every 2 minutes, while someone has a dashboard or Competition open.
+- **TV.** Team Dashboard → TV. Open `/team-tv` on a signed-in screen, or press Add a TV and type the code on the TV.
+  TVs never show money, anyone's personal data, or our scouting numbers on other teams.
+- **Polls.** Anyone who can edit the team page can start one. Results show after you vote.
+- **Shout-outs.** Anyone who can see the team page can post, 10 a day. The giver, the person thanked and editors can take one down.
+- **Countdowns.** Tick "Add a countdown" on a calendar event. The Season countdown widget shows every one you can see.
+  A personal event's countdown is only on your own dashboard.
+- **Weather and drive.** An editor types the shop's address in the widget's settings. The event needs a street address or a city
+  and state. The address goes to the US Census geocoder, Open-Meteo (weather) and the OpenStreetMap routing server (drive).
+  No keys needed. Personal calendar events are never sent. Drive times don't include traffic; the widget links to directions that do.
+
 ## Alerts
 
 - A running timer or a countdown is handed to ntfy ahead of time, so it buzzes on time with the portal closed.
@@ -32,3 +51,6 @@ for example when a money graph won't show for students.
 2. Change S / M / L. Phones start on Small, computers on Medium; each device type keeps its own size and layout.
 3. As a captain: Team → Edit → add an Announcement marked important → Publish.
 4. On a real phone: start a one-minute timer with "Alert my phone" on, lock the phone, and wait.
+5. As a captain: Team → Every day → New poll, then vote as a student.
+6. Edit an event in the Calendar, tick "Add a countdown", and look at the Season countdown.
+7. Pair a TV at `/team-tv`, then remove it.

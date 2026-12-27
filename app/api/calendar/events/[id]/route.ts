@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!evData) return NextResponse.json({ error: "This event was removed, or you can't see it." }, { status: 404 });
   const ev = evData as CalendarEventRow;
 
-  const [groups, rsvps, comments, activity, exc, canEdit, canDelete] = await Promise.all([
+  const [groups, rsvps, comments, activity, exc, canEdit, canDelete, countdown] = await Promise.all([
     sb.from("calendar_event_groups").select("group_id").eq("event_id", id),
     sb.from("calendar_rsvps").select("user_id, response, set_by, updated_at").eq("event_id", id).eq("occurrence", occurrence),
     sb.from("calendar_comments").select("id, author_id, posted_by, body, created_at, edited_at, deleted_at").eq("event_id", id).order("created_at"),
@@ -26,6 +26,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       : Promise.resolve({ data: null }),
     sb.rpc("cal_can_edit", { eid: id }),
     sb.rpc("cal_can_delete", { eid: id }),
+    sb.rpc("cal_countdown", { p_event: id }),
   ]);
 
   const peopleIds = new Set<string>();
@@ -51,6 +52,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       names,
       canEdit: Boolean(canEdit.data),
       canDelete: Boolean(canDelete.data),
+      countdown: countdown.data === true,
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

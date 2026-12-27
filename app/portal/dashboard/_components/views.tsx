@@ -1,8 +1,7 @@
 "use client";
 // What's inside each widget. The same pieces make up custom widgets: a block is one of these with its own settings.
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import { expandEvent } from "@/lib/calendar/recurrence";
+import { useEffect, useState } from "react";
 import { chime, rpc } from "@/lib/dashboard-client";
 import {
   amount, blockOk, chartKey, CHARTS, clockTime, countKey, EVENTS, hms, LISTS, NUMS, appName, needsOf, safeHref, uid, whenText,
@@ -10,14 +9,14 @@ import {
 } from "@/lib/dashboard";
 import { SUBTEAMS } from "@/lib/profile";
 import { toast } from "@/app/portal/inventory/_components/ui";
+import dynamic from "next/dynamic";
 import { useDash, useNow } from "./ctx";
+import { dim, Gate, Meter, press, Row, Rows, scroll, solid, upcoming, useSource } from "./parts";
 import Chart from "./Chart";
+import { BatteryBoard, EventSoFar, NextMatch, Polls, ScoutingProgress, Season, Shouts, Trip } from "./live";
 
-const dim = "text-[color:var(--p-text-muted)]";
-/** Scrolls up and down without stealing a sideways swipe. */
-const scroll = "h-full min-h-0 overflow-y-auto touch-pan-y touch-pinch-zoom [scrollbar-width:thin]";
-const press = "rounded-lg border border-[color:var(--p-border-strong)] px-[0.8em] py-[0.45em] font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)] disabled:opacity-50";
-const solid = "rounded-lg bg-[color:var(--p-cta-bg)] px-[0.9em] py-[0.45em] font-bold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)] disabled:opacity-50";
+// Brings the scouting math with it, so it loads only where it's used.
+const Compare = dynamic(() => import("./Compare"), { ssr: false });
 
 const today = (now: number) => new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
@@ -27,43 +26,7 @@ function dueText(due: string | null, now: number): { text: string; late: boolean
   return { late: n < 0, text: n < -1 ? `${-n} days late` : n === -1 ? "1 day late" : n === 0 ? "Due today" : n === 1 ? "Due tomorrow" : `Due ${new Date(`${due}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...(n < 7 ? { weekday: "short" } : { month: "short", day: "numeric" }) })}` };
 }
 
-/** Data for a source: still loading, not open to this person, or ready. */
-function useSource<T>(key: string | null): { v: T | null; wait: boolean } {
-  const { data } = useDash();
-  return { v: key && key in data ? (data[key] as T) : null, wait: !!key && !(key in data) };
-}
-function Gate<T>({ of, empty, children }: { of: { v: T | null; wait: boolean }; empty?: string | false; children: (v: T) => ReactNode }) {
-  if (of.wait) return <div className="grid gap-2 py-1" role="status" aria-label="Loading"><span className="h-[1em] w-4/5 animate-pulse rounded bg-[color:var(--p-hint-bg)]" /><span className="h-[1em] w-3/5 animate-pulse rounded bg-[color:var(--p-hint-bg)]" /></div>;
-  if (of.v === null) return <p className={`m-0! ${dim}`}>This isn&apos;t open to you.</p>;
-  if (empty) return <p className={`m-0! ${dim}`}>{empty}</p>;
-  return children(of.v);
-}
-
-export function Rows({ children }: { children: ReactNode }) {
-  return <ul className="m-0! divide-y divide-[color:var(--p-border)]">{children}</ul>;
-}
-function Row({ href, title, note, late, right, dot }: { href?: string | null; title: string; note?: ReactNode; late?: boolean; right?: ReactNode; dot?: string }) {
-  const body = (
-    <>
-      {dot && <span className="mt-[0.45em] size-[0.55em] shrink-0 rounded-full" style={{ background: dot }} aria-hidden />}
-      <span className="min-w-0 flex-1"><span className="block break-words font-medium leading-snug [overflow-wrap:anywhere]">{title}</span>
-        {note && <span className={`block text-[0.88em] ${late ? "font-semibold text-[color:var(--p-error-text)]" : dim}`}>{note}</span>}</span>
-      {right}
-    </>
-  );
-  const cls = "flex items-start gap-[0.6em] py-[0.45em]";
-  return <li>{href ? <Link href={href} prefetch={false} className={`${cls} text-[color:var(--p-text)]! no-underline hover:underline`}>{body}</Link> : <div className={cls}>{body}</div>}</li>;
-}
-
 // ------------------------------------------------------------------ events
-interface Next { id: string; occ: string; title: string; start: string; end: string; allDay: boolean; location: string | null }
-export function upcoming(d: EventsData, now: number, span = 45): Next[] {
-  const from = new Date(now).toISOString(), to = new Date(now + span * 86400000).toISOString();
-  return d.rows.flatMap((e) => {
-    try { return expandEvent(e, d.ex.filter((x) => x.event_id === e.id), from, to); } catch { return []; }
-  }).map((o) => ({ id: o.eventId, occ: o.occurrence, title: o.title, start: o.start, end: o.end, allDay: o.allDay, location: o.location }))
-    .sort((a, b) => a.start.localeCompare(b.start));
-}
 function Events({ count }: { count?: number }) {
   const s = useSource<EventsData>(EVENTS), now = useNow(60_000);
   const list = s.v ? upcoming(s.v, now).slice(0, count ?? 12) : [];
@@ -183,17 +146,6 @@ function Boards() {
 }
 
 // ------------------------------------------------------------------ numbers
-function Meter({ label, value, goal, color, money }: { label: string; value: number; goal: number; color?: string; money?: boolean }) {
-  const pct = goal > 0 ? Math.min(100, (value / goal) * 100) : 0;
-  return (
-    <div>
-      <div className="flex items-baseline justify-between gap-2"><span className="truncate font-medium">{label}</span><span className={`shrink-0 tabular-nums ${dim}`}>{amount(value, money)} of {amount(goal, money)}</span></div>
-      <div className="mt-[0.25em] h-[0.65em] overflow-hidden rounded-full border border-[color:var(--p-border-strong)] bg-[color:var(--p-hint-bg)]" role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color ?? "var(--p-cta-bg)" }} />
-      </div>
-    </div>
-  );
-}
 function Num({ cfg }: { cfg: Cfg }) {
   const n = NUMS[cfg.src ?? ""], s = useSource<number>(`num|${cfg.src}`);
   return <Gate of={s}>{(v) => <p className="m-0! flex flex-wrap items-baseline gap-x-[0.5em] leading-tight"><b className="font-display text-[2.3em] leading-none tabular-nums">{amount(v, n?.money)}</b><span className={dim}>{cfg.label || n?.short}</span></p>}</Gate>;
@@ -238,7 +190,7 @@ function Countdown({ cfg, label }: { cfg: Cfg; label?: boolean }) {
 
 const rung = new Set<string>();
 function Timer({ cfg, item, k }: { cfg: Cfg; item: Item; k: string }) {
-  const { state, put, runs, sound, team, skew } = useDash();
+  const { state, put, runs, sound, team, skew, tv } = useDash();
   const v = (state.get(`${item.id}|${k}`) ?? null) as TimerValue | null;
   const up = cfg.mode === "up", dur = cfg.secs ?? 600;
   const running = !!(up ? v?.from : v?.end), now = useNow(500, running);
@@ -277,7 +229,7 @@ function Timer({ cfg, item, k }: { cfg: Cfg; item: Item; k: string }) {
             </>
           )}
         </div>
-      ) : team && !v && <span className={dim}>Not started</span>}
+        ) : (team || tv) && !v && <span className={dim}>Not started</span>}
     </div>
   );
 }
@@ -389,6 +341,15 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
       case "events": case "tasks": case "training": case "buys": case "help": case "deck": case "low": return <List src={item.type} />;
       case "news": return <News cfg={c} />;
       case "todo": return <Checklist cfg={c} item={item} pre="" onAdd={team ? undefined : (list) => patch(item.id, { list })} />;
+      case "match": return <NextMatch />;
+      case "sofar": return <EventSoFar />;
+      case "scouted": return <ScoutingProgress />;
+      case "batteries": return <BatteryBoard />;
+      case "compare": return <Compare item={item} table={table} />;
+      case "poll": return <Polls />;
+      case "shouts": return <Shouts />;
+      case "season": return <Season cfg={c} />;
+      case "trip": return <Trip cfg={c} />;
       case "custom": {
         const blocks = (c.blocks ?? []).filter((b) => blockOk(b, ok));
         return <div className="grid gap-[0.8em]">{blocks.map((b) => <BlockView key={b.id} b={b} item={item} table={table} />)}{!blocks.length && <p className={`m-0! ${dim}`}>Nothing in here yet.</p>}</div>;
@@ -397,8 +358,8 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
     }
   };
   // A graph fits its box, so it never scrolls.
-  return <div className={item.type === "chart" ? "h-full min-h-0" : scroll}>{inner()}</div>;
+  return <div className={item.type === "chart" || item.type === "compare" ? "h-full min-h-0" : scroll}>{inner()}</div>;
 }
-export const hasGraph = (i: Item) => i.type === "chart" || !!i.cfg.blocks?.some((b) => b.type === "chart");
+export const hasGraph = (i: Item) => i.type === "chart" || i.type === "compare" || !!i.cfg.blocks?.some((b) => b.type === "chart");
 /** Where a widget's title leads. */
-export const homeOf = (i: Item): string | null => ({ tasks: "/portal/tasks", training: "/portal/training", meet: "/portal/attendance", hours: "/portal/attendance", buys: "/portal/purchases", events: "/portal/calendar", boards: "/portal/tasks/boards", help: "/portal/tasks/blocked", deck: "/portal/attendance", low: "/portal/inventory/parts" } as Record<string, string>)[i.type] ?? null;
+export const homeOf = (i: Item): string | null => ({ tasks: "/portal/tasks", training: "/portal/training", meet: "/portal/attendance", hours: "/portal/attendance", buys: "/portal/purchases", events: "/portal/calendar", boards: "/portal/tasks/boards", help: "/portal/tasks/blocked", deck: "/portal/attendance", low: "/portal/inventory/parts", match: "/portal/scouting", sofar: "/portal/scouting", scouted: "/portal/scouting", compare: "/portal/scouting/dashboard", batteries: "/pit" } as Record<string, string>)[i.type] ?? null;

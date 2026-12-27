@@ -1,15 +1,38 @@
 "use client";
-// Browser data layer for the dashboards: one call to Supabase opens a page (dash_load), so looking at it costs Vercel nothing.
+// Browser data layer for the dashboards: one call to Supabase opens a page (dash_open), so looking at it costs Vercel nothing.
 // Only sending phone and email alerts goes through the website (/api/dashboard/alerts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
-import { layoutOf, type Item, type Loaded } from "@/lib/dashboard";
+import { layoutOf, teamLayout, type Item, type Loaded, type TeamPages } from "@/lib/dashboard";
 
 export { errMsg, rpc };
 const EVERY = 5 * 60_000;
 
 /** Has the website send what the database queued: timers, countdowns and urgent announcements. */
 export const sendAlerts = () => { fetch("/api/dashboard/alerts", { method: "POST", keepalive: true }).catch(() => {}); };
+
+// One live channel per topic, shared by everything on the page that listens to it.
+type Ears = Set<(event: string) => void>;
+const hubs = new Map<string, { ch: ReturnType<ReturnType<typeof sb>["channel"]>; ears: Ears }>();
+/** Calls back when the database says something changed. The message has no data in it, only what kind of change it was. */
+export function usePing(topic: "dashboard" | "scouting", on: boolean, cb: (event: string) => void) {
+  const f = useRef(cb);
+  useEffect(() => { f.current = cb; }, [cb]);
+  useEffect(() => {
+    if (!on) return;
+    let hub = hubs.get(topic);
+    if (!hub) {
+      const ears: Ears = new Set(), tell = (event: string) => () => ears.forEach((e) => e(event));
+      let ch = sb().channel(topic);
+      for (const event of topic === "dashboard" ? ["changed", "polls", "shouts"] : ["changed"]) ch = ch.on("broadcast", { event }, tell(event));
+      hub = { ch: ch.subscribe(), ears };
+      hubs.set(topic, hub);
+    }
+    const mine = hub, ear = (e: string) => f.current(e);
+    mine.ears.add(ear);
+    return () => { mine.ears.delete(ear); if (!mine.ears.size) { hubs.delete(topic); sb().removeChannel(mine.ch); } };
+  }, [topic, on]);
+}
 
 export interface Page extends Loaded {
   /** Server clock minus this device's clock, so everyone's timers end together. */
@@ -29,7 +52,7 @@ export function usePage(team: boolean, on: boolean) {
     const mine = ++seq.current;
     try {
       const at = Date.now();
-      const r = await rpc<Loaded | null>("dash_load", { p_team: team });
+      const r = await rpc<Loaded | null>("dash_open", { p_team: team });
       if (mine !== seq.current) return;
       if (!r) { setError("Sign in again to see your dashboard."); return; }
       last.current = Date.now();
@@ -37,7 +60,7 @@ export function usePage(team: boolean, on: boolean) {
       setPage((old) => ({ ...r, data: { ...(old?.data ?? {}), ...r.data }, skew: Date.parse(r.now) - (at + (Date.now() - at) / 2) }));
       setError(null);
     } catch (e) {
-      if (mine === seq.current) setError(/dash_load/.test(errMsg(e)) ? "The dashboard isn't set up yet. A Lead needs to run migration 0097 in Supabase." : errMsg(e));
+      if (mine === seq.current) setError(/dash_open/.test(errMsg(e)) ? "The dashboard isn't set up yet. A Lead needs to run migrations 0097 and 0098 in Supabase." : errMsg(e));
     }
   }, [team]);
 
@@ -50,17 +73,23 @@ export function usePage(team: boolean, on: boolean) {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", due); };
   }, [on, load]);
 
-  useEffect(() => {
-    if (!on || !team) return;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const client = sb();
-    const ch = client.channel("dashboard").on("broadcast", { event: "changed" }, () => {
-      clearTimeout(t);
-      // Spread out a little, so a whole team's screens don't all ask in the same instant.
-      t = setTimeout(() => { if (document.visibilityState === "visible") load(); else last.current = 0; }, 200 + Math.random() * 600);
-    }).subscribe();
-    return () => { clearTimeout(t); client.removeChannel(ch); };
-  }, [on, team, load]);
+  // Spread out a little, so a whole team's screens don't all ask in the same instant.
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const bits = useRef<{ want: Set<string>; t?: ReturnType<typeof setTimeout> }>({ want: new Set() }), needRef = useRef<(k: string[], again?: boolean) => Promise<void>>(async () => {});
+  useEffect(() => { const b = bits.current; return () => clearTimeout(b.t); }, []);
+  usePing("dashboard", on, (event) => {
+    if (event === "changed") {
+      if (!team) return;
+      clearTimeout(wait.current);
+      wait.current = setTimeout(() => { if (document.visibilityState === "visible") load(); else last.current = 0; }, 200 + Math.random() * 600);
+      return;
+    }
+    // Votes come in bursts: the first one starts a short wait, and the answer covers the rest.
+    const b = bits.current;
+    b.want.add(event);
+    b.t ??= setTimeout(() => { b.t = undefined; const k = [...b.want]; b.want.clear(); needRef.current(k, true); }, 500 + Math.random() * 900);
+  });
 
   /** Data for widgets that were just added or changed. `again` also asks for what's already here. */
   const data = page?.data;
@@ -72,17 +101,18 @@ export function usePage(team: boolean, on: boolean) {
       setPage((p) => p && { ...p, data: { ...p.data, ...d } });
     } catch { /* the next reload fills it in */ }
   }, [data]);
+  useEffect(() => { needRef.current = async (k, again) => { const have = k.filter((x) => data && x in data); if (have.length) await need(have, again); }; }, [need, data]);
 
   return { page, setPage, error, load, need };
 }
 
 export const saveMine = (items: Item[] | null) => rpc<string>("dash_save", { p_layout: items && layoutOf(items) });
-export const publishTeam = (items: Item[], base: number) => rpc<number>("dash_publish", { p_layout: layoutOf(items), p_base: base });
+export const publishTeam = (p: TeamPages, base: number) => rpc<number>("dash_publish", { p_layout: teamLayout(p), p_base: base });
 
 /** The parts of a page that send alerts, to tell whether a save changed any. */
 export const alertPart = (items: Item[]) => JSON.stringify(items.flatMap((i): unknown[] =>
   i.type === "cd" ? [[i.id, i.cfg.title, i.cfg.at, i.cfg.event, i.cfg.occ, i.cfg.phone, i.cfg.email]]
-    : i.type === "timer" ? [i.id] : i.type === "news" ? [[i.id, i.cfg.text, i.cfg.urgent]]
+    : i.type === "timer" ? [i.id] : i.type === "match" ? [[i.id, i.cfg.phone]] : i.type === "news" ? [[i.id, i.cfg.text, i.cfg.urgent]]
       : i.type === "custom" ? [[i.id, i.cfg.name, i.cfg.alert, i.cfg.blocks?.filter((b) => b.type === "count" || b.type === "timer")]] : []));
 
 /** A short two-note chime, made in the browser so there's no sound file to load. */

@@ -1,7 +1,7 @@
 "use client";
 // The windows on a dashboard: the widget list, one widget's settings, the custom widget builder, versions, and the two quick forms.
-import { useEffect, useState } from "react";
-import { errMsg, rpc } from "@/lib/dashboard-client";
+import { useCallback, useEffect, useState } from "react";
+import { errMsg, rpc, sendAlerts } from "@/lib/dashboard-client";
 import { change } from "@/lib/tasks-client";
 import {
   BLOCKS, COLORS, CHARTS, MAX_BLOCKS, NUMS, WIDGETS, titleOf, uid,
@@ -39,14 +39,14 @@ export function Library({ onPick, onBuild, onClose, canShare }: { onPick: (t: Wi
       <button type="button" onClick={onBuild} className={`${tile} mt-3 border-2! border-dashed! border-[color:var(--p-accent)]!`}>
         {badge("star", "#6b1e2a")}<span><b className="block">Make your own</b><span className={`block text-sm leading-snug ${muted}`}>Pick blocks: numbers, graphs, lists, timers, buttons and alerts.</span></span>
       </button>
-      {(["My work", "Team", "Basics"] as const).map((g) => {
+      {(["My work", "Team", "Competition", "Basics"] as const).map((g) => {
         const l = list.filter((k) => WIDGETS[k].group === g && k !== "chart");
         return !!l.length && <section key={g} className="mt-4"><h3 className={monoLabel}>{g}</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">
           {l.map((k) => <button key={k} type="button" className={tile} onClick={() => onPick(k, WIDGETS[k].cfg ?? {})}>{badge(WIDGETS[k].icon, WIDGETS[k].color)}<span className="min-w-0"><b className="block">{WIDGETS[k].name}</b><span className={`block text-xs leading-snug ${muted}`}>{WIDGETS[k].about}</span></span></button>)}
         </div></section>;
       })}
       {!!graphs.length && <section className="mt-4"><h3 className={monoLabel}>Graphs</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">
-        {graphs.map(([k, m]) => <button key={k} type="button" className={`${tile} items-center`} onClick={() => onPick("chart", { metric: k, range: m.by === "time" || !m.now ? "8" : undefined })}>{badge("chart", "#1e40af")}<span className="min-w-0 text-sm font-bold">{m.label}</span></button>)}
+        {graphs.map(([k, m]) => <button key={k} type="button" className={`${tile} items-center`} onClick={() => onPick("chart", { metric: k, range: !m.now ? "8" : undefined })}>{badge("chart", "#1e40af")}<span className="min-w-0 text-sm font-bold">{m.label}</span></button>)}
       </div></section>}
       {!!others.length && <section className="mt-4"><h3 className={monoLabel}>Made by the team</h3><div className="mt-2 grid gap-2">
         {others.map((s) => <div key={s.id} className="flex items-center gap-2"><button type="button" className={tile} onClick={() => onPick("custom", freshIds(s.def))}>{badge("star", s.def.color ?? "#6b1e2a")}<span className="min-w-0"><b className="block">{s.name}</b><span className={`block text-xs leading-snug ${muted}`}>By {s.by ?? "a past member"}</span></span></button>
@@ -248,6 +248,80 @@ export function AskHelp({ onClose, onDone }: { onClose: () => void; onDone: () =
           <button type="submit" disabled={busy || !id} className={solidBtn}>{busy ? "Asking…" : "Ask for help"}</button>
         </form>
       )}
+    </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------ polls, shout-outs and TVs
+export function NewPoll({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [q, setQ] = useState(""), [o, setO] = useState(["", ""]), [multi, setMulti] = useState(false), [named, setNamed] = useState(false), [phone, setPhone] = useState(false), [closes, setCloses] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  return (
+    <Sheet title="New poll" onClose={onClose}>
+      <form className="grid gap-4" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true); setErr("");
+        try { await rpc("dash_poll_new", { p: { q, o, multi, named, phone, closes: closes ? new Date(closes).toISOString() : null } }); if (phone) sendAlerts(); toast({ text: "The poll is up." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
+      }}>
+        <F label="Question"><input value={q} onChange={(e) => setQ(e.target.value)} required maxLength={200} placeholder="What's for lunch on Saturday?" className={field} /></F>
+        <fieldset className="grid gap-2"><legend className={`mb-1.5 ${monoLabel}`}>Answers</legend>
+          {o.map((x, i) => <div key={i} className="flex gap-2"><input value={x} onChange={(e) => setO(o.map((y, n) => (n === i ? e.target.value : y)))} required={i < 2} maxLength={80} aria-label={`Answer ${i + 1}`} className={field} />{o.length > 2 && <button type="button" className={btnSmall} aria-label={`Remove answer ${i + 1}`} onClick={() => setO(o.filter((_, n) => n !== i))}>×</button>}</div>)}
+          {o.length < 8 && <button type="button" className={`${btnSmall} w-fit`} onClick={() => setO([...o, ""])}>+ Add an answer</button>}
+        </fieldset>
+        <F label="Closes (optional)"><input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} className={field} /></F>
+        <div className="grid gap-2">
+          <Tick on={multi} set={setMulti}>People can pick more than one</Tick>
+          <Tick on={named} set={setNamed} note="Good for food orders. Voters are told.">Show who picked what</Tick>
+          <Tick on={phone} set={setPhone} note="To members who left Team Dashboard alerts on.">Send it to phones</Tick>
+        </div>
+        {err && <p className={errorBox}>{err}</p>}
+        <button type="submit" disabled={busy} className={solidBtn}>{busy ? "Starting…" : "Start the poll"}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+export function NewShout({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [people, setPeople] = useState<{ id: string; n: string }[] | null>(null), [to, setTo] = useState<string[]>([]), [find, setFind] = useState(""), [text, setText] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => { let live = true; rpc<NonNullable<typeof people>>("dash_people").then((d) => { if (live) setPeople(d ?? []); }).catch((e) => { if (live) { setPeople([]); setErr(errMsg(e)); } }); return () => { live = false; }; }, []);
+  const f = find.trim().toLowerCase(), nameOf = (id: string) => people?.find((p) => p.id === id)?.n ?? "";
+  const list = (people ?? []).filter((p) => !to.includes(p.id) && (!f || p.n.toLowerCase().includes(f)));
+  return (
+    <Sheet title="Thank someone" onClose={onClose}>
+      <form className="grid gap-4" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true); setErr("");
+        try { await rpc("dash_shout", { p_to: to, p_text: text }); sendAlerts(); toast({ text: "Posted. They'll get a message if their phone alerts are on." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
+      }}>
+        <div className="grid gap-2"><F label="Who"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (f && list[0] && to.length < 8) { setTo([...to, list[0].id]); setFind(""); } } }} placeholder="Type a name" className={field} /></F>
+          {!!to.length && <div className="flex flex-wrap gap-1.5">{to.map((id) => <button key={id} type="button" className={`${btnSmall} font-semibold`} aria-label={`Take ${nameOf(id)} off`} onClick={() => setTo(to.filter((x) => x !== id))}>{nameOf(id)} ×</button>)}</div>}
+          {to.length < 8 && <ul className="max-h-40 overflow-y-auto rounded-lg border border-[color:var(--p-border)]">{people === null ? <li className={`px-3 py-2 text-sm ${muted}`}>Loading…</li> : list.map((p) => <li key={p.id}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-[color:var(--p-hint-bg)]" onClick={() => { setTo([...to, p.id]); setFind(""); }}>{p.n}</button></li>)}{people && !list.length && <li className={`px-3 py-2 text-sm ${muted}`}>Nobody by that name.</li>}</ul>}</div>
+        <F label="What for" note={`${200 - text.length} letters left. Everyone on the team can read it.`}><textarea value={text} onChange={(e) => setText(e.target.value)} required rows={3} maxLength={200} placeholder="Stayed late to fix the intake before Saturday" className={field} /></F>
+        {err && <p className={errorBox}>{err}</p>}
+        <button type="submit" disabled={busy || !to.length || !text.trim()} className={solidBtn}>{busy ? "Posting…" : "Post it"}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Open the page on this screen, or pair TVs that nobody is signed in on. */
+export function Tvs({ canEdit, onClose }: { canEdit: boolean; onClose: () => void }) {
+  const [list, setList] = useState<{ id: string; name: string; paired: boolean; seen: string | null }[] | null>(null), [name, setName] = useState(""), [code, setCode] = useState<{ id: string; code: string } | null>(null), [err, setErr] = useState(""), [gone, setGone] = useState<{ id: string; name: string } | null>(null);
+  const load = useCallback(() => rpc<{ id: string; name: string; paired: boolean; seen: string | null }[]>("dash_screens_list").then((d) => setList(d ?? [])).catch((e) => setErr(errMsg(e))), []);
+  useEffect(() => { if (canEdit) load(); }, [canEdit, load]);
+  const pair = async (id: string | null, n?: string) => { setErr(""); try { const c = await rpc<{ id: string; code: string }>("dash_screen_code", { p_id: id, p_name: n ?? null }); setCode(c); setName(""); load(); } catch (e) { setErr(errMsg(e)); } };
+  return (
+    <Sheet title="Team Dashboard on a TV" onClose={onClose}>
+      <div className="grid gap-4 text-sm">
+        <div><a href="/team-tv" target="_blank" rel="noopener" className={`${solidBtn} inline-block no-underline`}>Show it on this screen ↗</a><p className={`mt-2 text-xs ${muted}`}>Fits the whole page on the screen and keeps itself up to date. Money, graphs of other teams, and anything personal are left out, because anyone walking by can read it.</p></div>
+        {canEdit && <section className="grid gap-2 border-t border-[color:var(--p-border)] pt-4"><h3 className={monoLabel}>TVs with nobody signed in</h3>
+          {code && <div className="rounded-xl border-2 border-[color:var(--p-accent)] p-3"><p>On the TV&apos;s browser, open <b>{window.location.host}/team-tv</b> and type this code. It works for 15 minutes.</p><p className="mt-2 text-center font-mono text-4xl font-extrabold tracking-[0.2em] text-[color:var(--p-accent)]">{code.code}</p></div>}
+          <ul className="divide-y divide-[color:var(--p-border)]">{list?.map((x) => (
+            <li key={x.id} className="flex flex-wrap items-center gap-2 py-2"><span className="min-w-0 flex-1"><b className="break-words">{x.name}</b><span className={`block text-xs ${muted}`}>{x.paired ? `Paired${x.seen ? `, last seen ${new Date(x.seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}` : "Not paired"}</span></span>
+              <button type="button" className={btnSmall} onClick={() => pair(x.id)}>New code</button><button type="button" className={btnSmall} aria-label={`Remove ${x.name}`} onClick={() => setGone(x)}>×</button></li>
+          ))}</ul>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); pair(null, name); }}><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} aria-label="Name for a new TV" placeholder="Pit TV" className={field} /><button type="submit" className={`${btnGhost} shrink-0`}>Add a TV</button></form>
+        </section>}
+        {err && <p className={errorBox}>{err}</p>}
+      </div>
+      {gone && <Confirm title={`Remove ${gone.name}?`} confirmLabel="Remove" onCancel={() => setGone(null)} onConfirm={async () => { const g = gone; setGone(null); try { await rpc("dash_screen_delete", { p_id: g.id }); if (code?.id === g.id) setCode(null); load(); } catch (e) { setErr(errMsg(e)); } }}>That TV goes back to asking for a code.</Confirm>}
     </Sheet>
   );
 }

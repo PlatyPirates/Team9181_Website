@@ -24,6 +24,7 @@ interface Detail {
   names: Record<string, string>;
   canEdit: boolean;
   canDelete: boolean;
+  countdown?: boolean;
 }
 
 const ACTION_LABEL: Record<string, string> = {
@@ -116,7 +117,7 @@ export default function EventPanel({
     // made to this one date (a later start, "CANCELLED") doesn't spread.
     const regular = sc === "following" && recurring && occurrence;
     onEdit({
-      kind: "edit", event: ev, groupIds: d.groupIds, scope: sc, occurrence,
+      kind: "edit", event: ev, countdown: d.countdown ?? false, groupIds: d.groupIds, scope: sc, occurrence,
       occStart: regular ? occurrence : occStart,
       occEnd: regular ? new Date(Date.parse(occurrence) + dur).toISOString() : occEnd,
       occText: { title, location: location ?? "", description: description ?? "", notes: notes ?? "" },

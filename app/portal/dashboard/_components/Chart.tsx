@@ -2,14 +2,15 @@
 // The graph widget: columns or a line over time, or bars side by side for names. Plain SVG, sized to its box.
 // Colors were checked for color blindness on all three themes. The numbers are always one press away, and in the page for screen readers.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { matchName } from "@/lib/scouting";
 import { amount, CHARTS, type Cfg, type ChartData } from "@/lib/dashboard";
 
 const COLORS = "[--c1:#257de0] [--c2:#f47230] [[data-portal-theme=dark]_&]:[--c1:#338ced] [[data-portal-theme=dark]_&]:[--c2:#e76624]";
 const muted = "var(--p-text-muted)";
 
 const date = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...o });
-const short = (d: string, k: ChartData["kind"]) => (k === "month" ? date(d, { month: "short" }) : date(d, { month: "short", day: "numeric" }));
-const long = (d: string, k: ChartData["kind"]) => (k === "name" ? d : k === "month" ? date(d, { month: "long", year: "numeric" }) : k === "week" ? `Week of ${date(d, { month: "short", day: "numeric" })}` : date(d, { weekday: "short", month: "short", day: "numeric" }));
+const short = (d: string, k: ChartData["kind"]) => (k === "match" ? (/^e/.test(d) ? matchName(d).replace(/^(.)\w* /, "$1") : d.toUpperCase()) : k === "month" ? date(d, { month: "short" }) : date(d, { month: "short", day: "numeric" }));
+const long = (d: string, k: ChartData["kind"]) => (k === "name" ? d : k === "match" ? matchName(d) : k === "month" ? date(d, { month: "long", year: "numeric" }) : k === "week" ? `Week of ${date(d, { month: "short", day: "numeric" })}` : date(d, { weekday: "short", month: "short", day: "numeric" }));
 
 /** Round numbers for the axis: 0, 5, 10, 15. */
 function ticks(max: number, want: number, whole: boolean): number[] {
@@ -50,8 +51,8 @@ function Names({ data, money }: { data: ChartData; money?: boolean }) {
     <ul aria-hidden className="grid h-full content-start gap-[0.55em] overflow-y-auto pr-1 touch-pan-y touch-pinch-zoom">
       {data.x.map((x, i) => (
         <li key={x} title={`${x}: ${amount(v[i] ?? 0, money)}`}>
-          <div className="flex items-baseline justify-between gap-2"><span className="truncate">{x}</span><span className="shrink-0 font-semibold tabular-nums">{amount(v[i] ?? 0, money)}</span></div>
-          <div className="mt-[0.2em] h-[0.6em]"><div className="h-full rounded-r-[4px]" style={{ width: `${((v[i] ?? 0) / max) * 100}%`, minWidth: v[i] ? 2 : 0, background: "var(--c1)" }} /></div>
+          <div className="flex items-baseline justify-between gap-2"><span className={`truncate ${i === data.mark ? "font-bold" : ""}`}>{x}</span><span className="shrink-0 font-semibold tabular-nums">{amount(v[i] ?? 0, money)}</span></div>
+          <div className="mt-[0.2em] h-[0.6em]"><div className="h-full rounded-r-[4px]" style={{ width: `${((v[i] ?? 0) / max) * 100}%`, minWidth: v[i] ? 2 : 0, background: i === data.mark ? "var(--c2)" : "var(--c1)" }} /></div>
         </li>
       ))}
     </ul>
@@ -81,7 +82,7 @@ function Plot({ data, line, money, name }: { data: ChartData; line: boolean; mon
     const X = (i: number) => (line ? (n === 1 ? left + iw / 2 : left + ((t[i]! - t[0]!) / span) * iw) : left + band * (i + 0.5));
     const Y = (v: number) => up + ih - (v / top) * ih;
     // As many dates as fit without touching, always counting back from the latest.
-    const room = Math.max(1, Math.floor(iw / (px * (data.kind === "month" ? 3.4 : 4.6)))), every = Math.ceil(n / room);
+    const room = Math.max(1, Math.floor(iw / (px * (data.kind === "month" || data.kind === "match" ? 3.4 : 4.6)))), every = Math.ceil(n / room);
     const labels: number[] = [], apart = px * (data.kind === "month" ? 3.4 : 4.6);
     for (let i = n - 1; i >= 0; i -= line ? 1 : every) if (!labels.length || !line || X(labels.at(-1)!) - X(i) >= Math.max(apart, iw / 9)) labels.push(i);
     return { n, ys, left, right, up, ih, iw, band, X, Y, labels, base: up + ih };
@@ -152,8 +153,8 @@ function Table({ data, money }: { data: ChartData; money?: boolean }) {
   return (
     <div className="h-full overflow-y-auto touch-pan-y touch-pinch-zoom">
       <table className="w-full text-left">
-        <thead><tr className="text-[color:var(--p-text-muted)]"><th className="py-1 font-semibold">{data.kind === "name" ? "Name" : data.kind === "month" ? "Month" : data.kind === "week" ? "Week of" : "Date"}</th>{data.s.map((s) => <th key={s.n} className="py-1 pl-2 text-right font-semibold">{s.n}</th>)}</tr></thead>
-        <tbody>{rows.map(({ x, i }) => <tr key={x} className="border-t border-[color:var(--p-border)]"><td className="py-1">{data.kind === "name" ? x : short(x, data.kind)}</td>{data.s.map((s) => <td key={s.n} className="py-1 pl-2 text-right tabular-nums">{amount(s.v[i] ?? 0, money)}</td>)}</tr>)}</tbody>
+        <thead><tr className="text-[color:var(--p-text-muted)]"><th className="py-1 font-semibold">{data.kind === "name" ? "Name" : data.kind === "match" ? "Match" : data.kind === "month" ? "Month" : data.kind === "week" ? "Week of" : "Date"}</th>{data.s.map((s) => <th key={s.n} className="py-1 pl-2 text-right font-semibold">{s.n}</th>)}</tr></thead>
+        <tbody>{rows.map(({ x, i }) => <tr key={x} className="border-t border-[color:var(--p-border)]"><td className="py-1">{data.kind === "match" ? matchName(x) : data.kind === "name" ? x : short(x, data.kind)}</td>{data.s.map((s) => <td key={s.n} className="py-1 pl-2 text-right tabular-nums">{amount(s.v[i] ?? 0, money)}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );

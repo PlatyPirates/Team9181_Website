@@ -4,8 +4,8 @@ import { siteUrl } from "@/lib/calendar/notify";
 import { topicFor } from "@/lib/alerts";
 import { amount, NUMS } from "@/lib/dashboard";
 
-// Dashboard alerts: timers, countdowns, number limits and urgent team announcements. Postgres works out what to send and to
-// whom (dash_alert_batch); this sends it by phone push (ntfy) and email (Resend). It runs right after a change
+// Dashboard alerts: timers, countdowns, number limits, urgent team announcements, polls, shout-outs and match calls. Postgres works out what to send and to
+// whom (dash_send_batch); this sends it by phone push (ntfy) and email (Resend). It runs right after a change
 // (/api/dashboard/alerts) and in the background job, which also checks the numbers.
 //
 // A timer's phone message is handed to ntfy when the timer starts, with the time to deliver it, so it's on time without this site
@@ -17,15 +17,17 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 interface Msg {
   to: string[]; title?: string; message?: string; phone?: boolean; email?: boolean; team?: boolean; urgent?: boolean;
   at?: string | null; seq?: string; cancel?: boolean;
+  /** An ntfy tag, and where on the dashboard the message leads. */
+  tag?: string; hash?: string;
   src?: string; op?: "below" | "above"; val?: number; now?: number;
 }
 
 /** `numbers`: also check the alerts that watch a number. The background job does. */
 export async function sendDashboardAlerts(numbers = false): Promise<number | "skipped"> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("dash_alert_batch", { p_numbers: numbers });
+  const { data, error } = await admin.rpc("dash_send_batch", { p_numbers: numbers });
   if (error) {
-    if (/dash_alert_batch/.test(error.message)) return "skipped"; // migration 0097 not run yet
+    if (/dash_send_batch/.test(error.message)) return "skipped"; // migration 0098 not run yet
     console.error("[dashboard] alert batch failed", error.message);
     return 0;
   }
@@ -44,7 +46,7 @@ export async function sendDashboardAlerts(numbers = false): Promise<number | "sk
   const jobs: Promise<unknown>[] = [];
   let sent = 0;
   for (const m of list) {
-    const link = `${siteUrl()}/portal/dashboard${m.team || m.urgent ? "#team" : ""}`;
+    const link = `${siteUrl()}/portal/dashboard${m.team || m.urgent ? "#team" : m.hash ?? ""}`;
     const n = m.src ? NUMS[m.src] : undefined;
     const message = n ? `${amount(Number(m.now), n.money)} ${n.short}, ${m.op} your limit of ${amount(Number(m.val), n.money)}.` : m.message ?? "";
     for (const id of m.to) {
@@ -58,8 +60,8 @@ export async function sendDashboardAlerts(numbers = false): Promise<number | "sk
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            topic, title: m.title, message, click: link, tags: [m.urgent ? "loudspeaker" : n ? "chart_with_upwards_trend" : "alarm_clock"],
-            ...(m.urgent ? { priority: 4 } : {}), ...(m.seq ? { sequence_id: m.seq } : {}), ...(m.at ? { delay: String(Math.ceil(Date.parse(m.at) / 1000)) } : {}),
+            topic, title: m.title, message, click: link, tags: [m.tag ? m.tag : m.urgent ? "loudspeaker" : n ? "chart_with_upwards_trend" : "alarm_clock"],
+            ...(m.urgent || m.tag === "rotating_light" ? { priority: 4 } : {}), ...(m.seq ? { sequence_id: m.seq } : {}), ...(m.at ? { delay: String(Math.ceil(Date.parse(m.at) / 1000)) } : {}),
           }),
         }).then((r) => { if (!r.ok) console.error("[dashboard] ntfy failed", r.status); }));
       }

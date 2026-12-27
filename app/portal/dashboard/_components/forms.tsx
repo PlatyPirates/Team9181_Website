@@ -1,12 +1,12 @@
 "use client";
 // The settings of a widget or a block. Each kind asks for a few things in plain words.
 import { useEffect, useState } from "react";
-import { rpc } from "@/lib/dashboard-client";
-import { ACTIONS, CHARTS, LISTS, NUMS, RANGES, safeHref, uid, whenText, type ActionKey, type BlockType, type Button, type Cfg, type EventsData, type Item } from "@/lib/dashboard";
-import { btnSmall, inputCls, muted } from "@/app/portal/inventory/_components/ui";
+import { errMsg, rpc } from "@/lib/dashboard-client";
+import { ACTIONS, CHARTS, LISTS, NUMS, RANGES, safeHref, uid, whenText, type ActionKey, type BlockType, type Button, type Cfg, type EventsData, type Item, type TripData } from "@/lib/dashboard";
+import { btnSmall, inputCls, muted, toast } from "@/app/portal/inventory/_components/ui";
 import { lbl } from "@/components/portal/look";
 import { useDash } from "./ctx";
-import { upcoming } from "./views";
+import { upcoming } from "./parts";
 
 export const field = `${inputCls} min-h-10 text-base md:text-sm`;
 export function F({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
@@ -30,7 +30,7 @@ export function NumPick({ value, set, label = "What to count" }: { value?: strin
   return <F label={label}><select value={value ?? ""} onChange={(e) => set(e.target.value)} className={field}>{!value && <option value="">Pick one</option>}{list.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></F>;
 }
 
-function EventPick({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
+function EventPick({ cfg, set, note = "If the event moves, the countdown moves with it." }: { cfg: Cfg; set: (c: Partial<Cfg>) => void; note?: string }) {
   const [list, setList] = useState<ReturnType<typeof upcoming> | null>(null);
   useEffect(() => {
     let live = true;
@@ -39,7 +39,7 @@ function EventPick({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
   }, []);
   const val = cfg.event ? `${cfg.event}|${cfg.occ ?? ""}` : "";
   return (
-    <F label="Calendar event" note="If the event moves, the countdown moves with it.">
+    <F label="Calendar event" note={note}>
       <select value={val} onChange={(e) => { const [event, occ] = e.target.value.split("|"); set({ event, occ: occ || undefined, at: undefined }); }} className={field}>
         <option value="" disabled>{list ? (list.length ? "Pick an event" : "Nothing on the calendar") : "Loading…"}</option>
         {val && !list?.some((x) => `${x.id}|${x.occ}` === val) && <option value={val}>The event you picked</option>}
@@ -121,6 +121,40 @@ function ChartForm({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
   );
 }
 
+/** The season countdown's own dates, next to the ones that come from the calendar. */
+function Dates({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
+  const list = cfg.dates ?? [], put = (id: string, c: Partial<(typeof list)[number]>) => set({ dates: list.map((x) => (x.id === id ? { ...x, ...c } : x)) });
+  return (
+    <fieldset className="grid gap-2"><legend className={`mb-1.5 ${lbl}`}>Your own dates</legend>
+      <p className={`text-xs ${muted}`}>Calendar events with &quot;Add a countdown&quot; ticked show by themselves. Add anything here that isn&apos;t on the calendar.</p>
+      {list.map((x, i) => (
+        <div key={x.id} className="grid gap-1.5 rounded-lg border border-[color:var(--p-border)] p-2.5">
+          <div className="flex gap-2"><input value={x.t} onChange={(e) => put(x.id, { t: e.target.value })} maxLength={60} aria-label={`Date ${i + 1} name`} placeholder="Robot done" className={field} /><button type="button" className={btnSmall} aria-label={`Remove ${x.t || "date"}`} onClick={() => set({ dates: list.filter((y) => y.id !== x.id) })}>×</button></div>
+          <input type="datetime-local" value={local(x.at)} onChange={(e) => put(x.id, { at: fromLocal(e.target.value) ?? "" })} aria-label={`Date ${i + 1}`} className={field} />
+        </div>
+      ))}
+      {list.length < 12 && <button type="button" className={`${btnSmall} w-fit`} onClick={() => set({ dates: [...list, { id: uid(), t: "", at: "" }] })}>+ Add a date</button>}
+    </fieldset>
+  );
+}
+function TripForm({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
+  const { data, again, canPoll } = useDash(), saved = Object.entries(data).find(([k]) => k.startsWith("trip|"))?.[1] as TripData | null | undefined;
+  const [byEvent, setByEvent] = useState(!!cfg.event), [shop, setShop] = useState<string | null>(null);
+  // Saved as soon as they leave the box: it belongs to the whole team, not to this widget.
+  const save = async () => {
+    if (shop === null || shop.trim() === (saved?.from ?? "")) return;
+    try { await rpc("dash_shop", { p_address: shop ?? "" }); await again(Object.keys(data).filter((k) => k.startsWith("trip|"))); setShop(null); toast({ text: "The shop's address is saved for everyone." }); } catch (e) { toast({ text: errMsg(e), bad: true }); }
+  };
+  return (
+    <>
+      <F label="Which event"><select value={byEvent ? "event" : "next"} onChange={(e) => { const ev = e.target.value === "event"; setByEvent(ev); if (!ev) set({ event: undefined, occ: undefined }); }} className={field}><option value="next">The next one away from the shop</option><option value="event">One I pick</option></select></F>
+      {byEvent && <EventPick cfg={cfg} set={set} note="It needs a street address, or a city and state, as its location." />}
+      <F label="Minutes to be there early"><input type="number" min={0} max={240} value={cfg.early ?? 15} onChange={(e) => set({ early: Math.min(240, Math.max(0, Math.round(Number(e.target.value) || 0))) })} className={field} /></F>
+      {canPoll && <div className="grid gap-1.5"><F label="The shop's address, for everyone" note="Used only to work out the drive. It's sent to the map service along with the event's address."><input value={shop ?? saved?.from ?? ""} onChange={(e) => setShop(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} maxLength={300} placeholder="123 Main St, Houston, TX" className={field} /></F></div>}
+    </>
+  );
+}
+
 /** Everything one kind of widget or block can be set to. `timer`: a button may start a timer next to it. */
 export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | Item["type"]; cfg: Cfg; set: (c: Partial<Cfg>) => void; timer?: boolean }) {
   const lists = useChoices(LISTS, cfg.src);
@@ -157,6 +191,9 @@ export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | 
           <Tick on={!!cfg.urgent} set={(urgent) => set({ urgent })} note="Sent once when you publish, to members who left Team Dashboard alerts on.">Important: also send it to phones and email</Tick></>}
       </>
     );
+    case "match": return <Tick on={!!cfg.phone} set={(phone) => set({ phone })} note={`Comes from Nexus, so the event needs its Nexus code in Competition.${team ? " Goes to members who left Team Dashboard alerts on in Settings." : " Uses your phone alerts from Settings, My Notifications."}`}>Buzz {team ? "everyone's phones" : "my phone"} when we&apos;re called to the queue</Tick>;
+    case "season": return <Dates cfg={cfg} set={set} />;
+    case "trip": return <TripForm cfg={cfg} set={set} />;
     case "note": return team ? <F label="Note"><textarea value={cfg.text ?? ""} onChange={(e) => set({ text: e.target.value })} rows={6} maxLength={4000} className={field} /></F> : null;
     default: return null;
   }
