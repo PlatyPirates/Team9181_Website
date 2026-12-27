@@ -1,9 +1,10 @@
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireMember, roleLabel } from "@/lib/auth";
 import { myMissingFields } from "@/lib/profile-server";
 import { appsFor } from "@/lib/app-access";
-import PortalTile from "@/components/PortalTile";
+import PortalTile, { TileAction, TileBadge, TileNote } from "@/components/PortalTile";
 import SnowPlay from "@/components/SnowPlay";
 import HomeDeck from "@/components/HomeDeck";
 import AttTileCheckIn from "@/components/AttTileCheckIn";
@@ -60,7 +61,7 @@ async function trainingNote(memberId: string): Promise<string | null> {
 }
 
 /** Attendance tile: a Check in button while a meeting's check-in window is open (or opens today). */
-async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; ok?: boolean; action: React.ReactNode } | null> {
+async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; ok?: boolean; action: ReactNode } | null> {
   try {
     const sb = await createClient();
     const [{ data: win }, { data: open }, { data: s }] = await Promise.all([
@@ -130,19 +131,18 @@ async function safe(f: () => Promise<number>): Promise<number> {
   try { return await f(); } catch { return 0; }
 }
 
-/** Things waiting on this person in each app, for the red badges on the tiles. */
-async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, number>> {
-  const has = (k: string) => keys.has(k);
-  const [attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events, documentation] = await Promise.all([
-    has("attendance") ? attendanceWaiting(m.id, m.role) : 0,
-    has("admin") ? pendingAccounts() : 0,
-    has("calendar") ? safe(async () => {
+/** Things waiting on this person in one app, for the red badge on its tile. */
+function waitingIn(key: string, m: Member): Promise<number> {
+  const count: Record<string, () => Promise<number>> = {
+    attendance: () => attendanceWaiting(m.id, m.role),
+    admin: () => pendingAccounts(),
+    calendar: () => safe(async () => {
       const ctx = await getCalendarContext(m);
       if (!ctx.perms.includes("approve_requests")) return 0;
       const { count } = await (await createClient()).from("calendar_events").select("id", { count: "exact", head: true }).eq("status", "pending");
       return count ?? 0;
-    }) : 0,
-    has("training") ? safe(async () => {
+    }),
+    training: () => safe(async () => {
       const ctx = await getTrnContext(m);
       const sb = await createClient();
       const [q, r] = await Promise.all([
@@ -152,55 +152,82 @@ async function tileBadges(m: Member, keys: Set<string>): Promise<Record<string, 
       const signoffs = Array.isArray(q.data) ? q.data.length : 0;
       const reviews = ((r.data ?? []) as { areas: string[]; owner_id: string | null }[]).filter((x) => editRights(ctx, x).publish).length;
       return signoffs + reviews;
-    }) : 0,
-    has("purchases") ? safe(async () => {
+    }),
+    purchases: () => safe(async () => {
       await getPurContext(m);
       const w = await waitingCounts();
       return w.approvals + w.to_order + w.to_receive + w.to_pay;
-    }) : 0,
-    has("finances") ? safe(async () => {
+    }),
+    finances: () => safe(async () => {
       const ctx = await getFinContext(m);
       const [req, subs] = await Promise.all([pendingRequests(ctx), subsNeedingAttention(ctx, await createClient())]);
       return req + subs;
-    }) : 0,
-    has("sponsors") ? safe(async () => {
+    }),
+    sponsors: () => safe(async () => {
       const c = await pendingCounts(await getFundingContext(m));
       return c.suggestions + c.requests + c.listings;
-    }) : 0,
-    has("recruiting") ? safe(async () => {
+    }),
+    recruiting: () => safe(async () => {
       const { count } = await (await createClient()).from("recruiting_inquiries").select("id", { count: "exact", head: true }).eq("status", "new");
       return count ?? 0;
-    }) : 0,
-    has("events") ? safe(async () => {
+    }),
+    events: () => safe(async () => {
       const n = await needsMe(await getEvtContext(m));
       return n.parentOks + n.reflections + n.pitches + n.wrapups + n.orders;
-    }) : 0,
-    has("documentation") ? safe(async () => Number((await (await createClient()).rpc("doc_inbox_count")).data ?? 0)) : 0,
-  ]);
-  return { attendance, admin, calendar, training, purchases, finances, sponsors, recruiting, events, documentation };
+    }),
+    documentation: () => safe(async () => Number((await (await createClient()).rpc("doc_inbox_count")).data ?? 0)),
+  };
+  return count[key]?.() ?? Promise.resolve(0);
+}
+
+// The tiles show right away. Each of these fills in when its own answer arrives, so one slow count only delays itself.
+async function Badge({ count }: { count: Promise<number> }) {
+  return <TileBadge count={await count} />;
+}
+async function Note({ note }: { note: Promise<{ note: string | null; ok?: boolean } | null> }) {
+  const n = await note;
+  return n?.note ? <TileNote ok={n.ok}>{n.note}</TileNote> : null;
+}
+async function CheckIn({ tile }: { tile: ReturnType<typeof attendanceTile> }) {
+  const action = (await tile)?.action;
+  return action ? <TileAction>{action}</TileAction> : null;
+}
+
+/** Food orders to put in, above the tiles. */
+async function FoodOrders({ memberId }: { memberId: string }) {
+  const orders = await ordersDue(memberId).catch(() => []);
+  return orders.map((o) => (
+    <Link key={o.slot_id} href={`/portal/events/${o.event_id}#lists`}
+      className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-2 border-[#c2410c] bg-[color:var(--p-surface)] px-4 py-3 text-[color:var(--p-text)] no-underline hover:bg-[color:var(--p-hint-bg)]">
+      <span className="text-2xl" aria-hidden>🍽</span>
+      <span className="min-w-0 flex-1">
+        <b>Put in your food order: {o.event_title}</b>
+        <span className="block text-sm text-[color:var(--p-text-muted)]">{o.label}{o.close_at ? ` · closes ${atLabel(o.close_at)}` : ""}</span>
+      </span>
+      <span className="font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--p-accent)]">Order →</span>
+    </Link>
+  ));
 }
 
 export const metadata: Metadata = { title: "Portal" };
 
 export default async function PortalDashboard() {
   const m = await requireMember("/portal");
-  const apps = await appsFor(m);
-  const r = await myMissingFields(m);
+  const [apps, r, isFirst] = await Promise.all([appsFor(m), myMissingFields(m), firstVisit(m.id)]);
   const locked = m.role !== "lead" && !!r && r.missing.length > 0;
-  const trnNote = apps.some((a) => a.key === "training") ? await trainingNote(m.id) : null;
-  const hasAtt = apps.some((a) => a.key === "attendance") && !locked;
-  // Locked apps show no badge, so only count the open ones.
+  // Locked apps show no badge, so only ask about the open ones. None of these are awaited here, and none of them throw.
   const open = new Set(apps.filter((a) => !a.soon && !locked).map((a) => a.key));
-  const [att, badges, isFirst, foodOrders, tasks] = await Promise.all([
-    hasAtt ? attendanceTile(m.id, m.role) : null,
-    tileBadges(m, open),
-    firstVisit(m.id),
-    open.has("events") ? ordersDue(m.id).catch(() => []) : [],
-    open.has("tasks") ? tasksTile() : null,
-  ]);
-  // Profile: required items still to fill in.
-  badges.profile = r?.missing.length ?? 0;
-  badges.tasks = tasks?.badge ?? 0;
+  const att = open.has("attendance") ? attendanceTile(m.id, m.role) : null;
+  const tasks = open.has("tasks") ? tasksTile() : null;
+  const notes: Record<string, Promise<{ note: string | null; ok?: boolean } | null> | null> = {
+    training: open.has("training") ? trainingNote(m.id).then((note) => ({ note })) : null,
+    attendance: att,
+    tasks,
+  };
+  const badge = (key: string): Promise<number> | null =>
+    key === "profile" ? Promise.resolve(r?.missing.length ?? 0) // required items still to fill in
+      : key === "tasks" ? tasks?.then((t) => t.badge) ?? null
+      : open.has(key) ? waitingIn(key, m) : null;
   return (
     <HomeDeck start="apps" locked={locked}>
     <main className="mx-auto max-w-[1200px] px-4 pb-24 pt-8 sm:px-6 sm:pt-10 md:pb-10">
@@ -216,28 +243,21 @@ export default async function PortalDashboard() {
         </p>
       </div>
       {r && r.missing.length > 0 ? <ProfileNudge missing={r.missing} total={r.total} locked={locked} /> : null}
-      {foodOrders.map((o) => (
-        <Link key={o.slot_id} href={`/portal/events/${o.event_id}#lists`}
-          className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-2 border-[#c2410c] bg-[color:var(--p-surface)] px-4 py-3 text-[color:var(--p-text)] no-underline hover:bg-[color:var(--p-hint-bg)]">
-          <span className="text-2xl" aria-hidden>🍽</span>
-          <span className="min-w-0 flex-1">
-            <b>Put in your food order: {o.event_title}</b>
-            <span className="block text-sm text-[color:var(--p-text-muted)]">{o.label}{o.close_at ? ` · closes ${atLabel(o.close_at)}` : ""}</span>
-          </span>
-          <span className="font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--p-accent)]">Order →</span>
-        </Link>
-      ))}
+      {open.has("events") && <Suspense fallback={null}><FoodOrders memberId={m.id} /></Suspense>}
       <div className="mb-4 flex items-center gap-3">
         <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Your apps</span>
         <span className="h-px flex-1 bg-[color:var(--p-border)]" />
       </div>
       <SnowPlay className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-        {apps.map((app) => (
-          <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"} note={app.key === "training" ? trnNote : app.key === "attendance" ? att?.note ?? null : app.key === "tasks" ? tasks?.note ?? null : null}
-            noteTone={app.key === "attendance" && att?.ok ? "ok" : undefined}
-            action={app.key === "attendance" ? att?.action : undefined}
-            badge={badges[app.key]} />
-        ))}
+        {apps.map((app) => {
+          const count = badge(app.key), note = notes[app.key];
+          return (
+            <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"}
+              note={note && <Suspense fallback={null}><Note note={note} /></Suspense>}
+              action={app.key === "attendance" && att && <Suspense fallback={null}><CheckIn tile={att} /></Suspense>}
+              badge={count && <Suspense fallback={null}><Badge count={count} /></Suspense>} />
+          );
+        })}
       </SnowPlay>
     </main>
     </HomeDeck>

@@ -11,6 +11,8 @@ If you ever run 0044, 0066 or 0075 again, run 0084 again after it. They share th
 
 **v1.1:** run `supabase/migrations/0086_documentation_more.sql` after 0085. It is safe to run twice.
 If 0084 is ever run again, run 0086 again after it.
+
+**Faster inbox count:** run `supabase/migrations/0099_doc_inbox_speed.sql` after 0098. The portal home, My Dashboard and Documentation all wait for that count. If 0084 is ever run again, run 0099 again after it.
 Run it before the v1.1 code goes live: until then the Notebook, the Wanted list, docs attached in other apps and saving in Documentation can fail.
 
 It adds the `doc_*` tables and functions, a private `documentation` storage bucket for page pictures and photo previews,

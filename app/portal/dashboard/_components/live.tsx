@@ -7,10 +7,11 @@ import { BLUE_BG, RED_BG, batteryFacts, callFor, dayRows, isRed, until, type Bat
 import type { Live } from "@/lib/nexus";
 import { errMsg, rpc } from "@/lib/dashboard-client";
 import { OUR_TEAM, STATIONS, matchName } from "@/lib/scouting";
-import { clockTime, hms, tripKey, whenText, type Cfg, type FlaggedData, type Item, type PollData, type Scouted, type ShoutData, type SoFar, type TripData } from "@/lib/dashboard";
+import { clockTime, lookFor, tripKey, whenText, type Cfg, type FlaggedData, type Item, type PollData, type Scouted, type ShoutData, type SoFar, type TripData } from "@/lib/dashboard";
 import { toast } from "@/app/portal/inventory/_components/ui";
+import Big from "./Big";
 import { useDash, useNow } from "./ctx";
-import { dim, Gate, Meter, press, Row, Rows, solid, upcoming, useSource } from "./parts";
+import { dim, Gate, Meter, press, Row, Rows, scroll, solid, upcoming, useSource } from "./parts";
 
 // ------------------------------------------------------------------ our matches
 const LiveCtx = createContext<{ live: Live | null; now: number }>({ live: null, now: 0 });
@@ -182,7 +183,7 @@ export function Shouts() {
 
 // ------------------------------------------------------------------ season countdown
 interface Ahead { id: string; t: string; at: number; allDay: boolean }
-/** Calendar events with a countdown, then the widget's own dates. The same thing in both shows once. */
+/** Calendar events with a countdown, and the widget's own dates. The same thing in both shows once. */
 function ahead(d: FlaggedData | null, own: Cfg["dates"], now: number, shared: boolean): Ahead[] {
   const seen = new Set<string>(), out: Ahead[] = [];
   for (const e of d ? upcoming({ ...d, rows: shared ? d.rows.filter((r) => !r.private) : d.rows }, now, 400) : []) {
@@ -190,24 +191,29 @@ function ahead(d: FlaggedData | null, own: Cfg["dates"], now: number, shared: bo
     seen.add(e.id); out.push({ id: e.id, t: e.title, at: Date.parse(e.start), allDay: e.allDay });
   }
   const day = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
-  for (const x of own ?? []) { const at = Date.parse(x.at); if (at > now && x.t && !out.some((o) => day(o.at) === day(at) && (o.t.toLowerCase().includes(x.t.toLowerCase()) || x.t.toLowerCase().includes(o.t.toLowerCase())))) out.push({ id: x.id, t: x.t, at, allDay: false }); }
+  // The same day and a word in common means the same thing. The widget's own words win, so an event can be called something shorter here.
+  const words = (t: string) => t.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3);
+  for (const x of own ?? []) {
+    const at = Date.parse(x.at);
+    if (!(at > now) || !x.t) continue;
+    const same = out.find((o) => day(o.at) === day(at) && words(o.t).some((w) => words(x.t).includes(w)));
+    if (same) same.t = x.t; else out.push({ id: x.id, t: x.t, at, allDay: false });
+  }
   return out.sort((a, b) => a.at - b.at);
 }
 const daysTo = (at: number, now: number) => Math.round((Date.parse(new Date(at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" })) - Date.parse(new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }))) / 864e5);
 const dayWords = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} days`);
 export function Season({ cfg }: { cfg: Cfg }) {
-  const s = useSource<FlaggedData>("flagged"), { team, tv } = useDash(), slow = useNow(30_000), list = ahead(s.v, cfg.dates, slow, team || !!tv);
-  const first = list[0], close = !!first && first.at - slow < 864e5 && !first.allDay, fast = useNow(1000, close), left = first ? (first.at - (close ? fast : slow)) / 1000 : 0, n = first ? daysTo(first.at, slow) : 0;
+  const s = useSource<FlaggedData>("flagged"), { team, tv } = useDash(), now = useNow(1000), look = lookFor("season", cfg), list = ahead(s.v, cfg.dates, now, team || !!tv), first = list[0];
   if (s.wait) return <Gate of={s}>{() => null}</Gate>;
   if (!first) return <p className={`m-0! ${dim}`}>Nothing to count down to. Tick &quot;Add a countdown&quot; on a calendar event, or add a date in this widget&apos;s settings.</p>;
+  const rest = look.rest ? list.slice(1, 12) : [];
   return (
-    <div className="grid gap-[0.4em]">
-      <div><span className="font-medium">{first.t}</span>
-        <b className="block font-display text-[2em] leading-tight tabular-nums">{left <= 0 ? "It's time!" : close ? hms(left) : <>{n} <span className="text-[0.6em]">{n === 1 ? "day" : "days"}</span></>}</b>
-        <span className={dim}>{whenText(new Date(first.at).toISOString(), first.allDay, slow)}</span></div>
-      {list.length > 1 && <ol className="m-0! grid gap-0 border-l-2 border-[color:var(--p-border-strong)] pl-[0.9em]" aria-label="After that">{list.slice(1, 12).map((x) => (
-        <li key={x.id} className="relative flex items-baseline gap-[0.6em] py-[0.25em]"><span aria-hidden className="absolute -left-[1.22em] top-[0.65em] size-[0.55em] rounded-full bg-[color:var(--p-accent)]" />
-          <span className="min-w-0 flex-1 truncate">{x.t}</span><span className={`shrink-0 ${dim}`}>{new Date(x.at).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" })}</span><b className="min-w-[4.2em] shrink-0 text-right tabular-nums">{dayWords(daysTo(x.at, slow))}</b></li>
+    <div className="flex h-full min-h-0 flex-col gap-[0.6em]">
+      <div className={rest.length ? "min-h-0 flex-[3_1_0]" : "min-h-0 flex-1"}><Big key={first.id} look={look} name={first.t} at={first.at} now={now} allDay={first.allDay} note={whenText(new Date(first.at).toISOString(), first.allDay, now)} /></div>
+      {!!rest.length && <ol className={`m-0! max-h-[45%] shrink-0 border-t border-[color:var(--p-border)] pt-[0.3em] ${scroll} h-auto!`} aria-label="After that">{rest.map((x) => (
+        <li key={x.id} className="flex items-baseline gap-[0.6em] py-[0.2em]">
+          <span className="min-w-0 flex-1 truncate">{x.t}</span><span className={`shrink-0 ${dim}`}>{new Date(x.at).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" })}</span><b className="min-w-[4.2em] shrink-0 text-right tabular-nums">{dayWords(daysTo(x.at, now))}</b></li>
       ))}</ol>}
     </div>
   );

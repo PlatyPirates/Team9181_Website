@@ -34,6 +34,9 @@ for example when a money graph won't show for students.
 - **Shout-outs.** Anyone who can see the team page can post, 10 a day. The giver, the person thanked and editors can take one down.
 - **Countdowns.** Tick "Add a countdown" on a calendar event. The Season countdown widget shows every one you can see.
   A personal event's countdown is only on your own dashboard.
+- **How countdowns and timers look.** Edit → the settings button on a Countdown, Timer or Season countdown. Pick the units (months to
+  seconds, one or several), how the numbers are written, the font, both sizes, the place in the widget, and where the name goes.
+  For a wide widget: name on the left, "Hide the title bar" on. They sit in the middle as one group, with sliders for the space around and between them. No migration needed.
 - **Weather and drive.** An editor types the shop's address in the widget's settings. The event needs a street address or a city
   and state. The address goes to the US Census geocoder, Open-Meteo (weather) and the OpenStreetMap routing server (drive).
   No keys needed. Personal calendar events are never sent. Drive times don't include traffic; the widget links to directions that do.

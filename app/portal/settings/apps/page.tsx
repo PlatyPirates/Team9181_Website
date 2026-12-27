@@ -20,6 +20,8 @@ import EventSettings from "@/app/portal/events/admin/settings/Sections";
 import RecruitingSettings from "@/app/portal/recruiting/settings/Sections";
 import SiteSettings from "@/app/portal/admin/site/Sections";
 import SeasonSettings from "@/app/portal/admin/seasons/Sections";
+import LoadingForm from "@/app/portal/admin/loading/LoadingForm";
+import { getLoadingSetting } from "@/lib/loading-art-server";
 import TeamStatsTiles from "@/app/portal/roster/_components/TeamStatsTiles";
 import { InvProvider } from "@/app/portal/inventory/_components/shell";
 import { SettingsSections as InventorySettings } from "@/app/portal/inventory/_components/Settings";
@@ -57,6 +59,10 @@ async function Body({ app, me, access, q }: { app: string; me: Member; access: A
     case "website": return (
       <>
         <SiteSettings />
+        <section id="loading-screen" className="mt-8 scroll-mt-24">
+          <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">Loading screen</h3>
+          <LoadingForm saved={await getLoadingSetting()} />
+        </section>
         <section id="seasons" className="mt-8 scroll-mt-24">
           <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">Seasonal themes</h3>
           <SeasonSettings saved={{ key: q.key, done: q.done, error: q.error }} back="settings" />

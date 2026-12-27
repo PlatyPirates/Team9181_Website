@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { chime, rpc } from "@/lib/dashboard-client";
 import {
-  amount, blockOk, chartKey, CHARTS, clockTime, countKey, EVENTS, hms, LISTS, NUMS, appName, needsOf, safeHref, uid, whenText,
+  amount, blockOk, chartKey, CHARTS, clockTime, countKey, EVENTS, LISTS, lookFor, NUMS, appName, needsOf, safeHref, uid, whenText,
   type Block, type Cfg, type ChartData, type EventsData, type Item, type MeetData, type TimerValue, type WaitRow,
 } from "@/lib/dashboard";
+import { partsOf } from "@/lib/countdown";
 import { SUBTEAMS } from "@/lib/profile";
 import { toast } from "@/app/portal/inventory/_components/ui";
 import dynamic from "next/dynamic";
 import { useDash, useNow } from "./ctx";
 import { dim, Gate, Meter, press, Row, Rows, scroll, solid, upcoming, useSource } from "./parts";
+import Big from "./Big";
 import Chart from "./Chart";
 import { BatteryBoard, EventSoFar, NextMatch, Polls, ScoutingProgress, Season, Shouts, Trip } from "./live";
 
@@ -171,25 +173,20 @@ function Graph({ cfg, table, name }: { cfg: Cfg; table: boolean; name: string })
 }
 
 // ------------------------------------------------------------------ time
-function Countdown({ cfg, label }: { cfg: Cfg; label?: boolean }) {
+function Countdown({ cfg, block, title }: { cfg: Cfg; block?: boolean; title?: string }) {
   const key = countKey(cfg), s = useSource<{ title: string; at: string | null; all_day: boolean }>(key);
-  const at = key ? s.v?.at ?? null : cfg.at ?? null, end = at ? Date.parse(at) : 0, now = useNow(1000, !!at);
+  const at = key ? s.v?.at ?? null : cfg.at ?? null, now = useNow(1000, !!at), look = lookFor(block ? "count" : "cd", cfg, block);
   if (key && s.wait) return <Gate of={s}>{() => null}</Gate>;
   if (!at) return <p className={`m-0! ${dim}`}>{key ? (s.v ? "This event was called off." : "This event isn't on your calendar.") : "Pick a date in Edit."}</p>;
-  const left = (end - now) / 1000, d = Math.floor(left / 86400);
-  const allDay = !!s.v?.all_day;
-  return (
-    <div className="flex h-full flex-col [justify-content:safe_center]">
-      {label && <span className="font-medium">{cfg.label || s.v?.title || "Countdown"}</span>}
-      {left <= 0 ? <b className="font-display text-[1.9em] leading-tight">It&apos;s time!</b>
-        : <b className="font-display text-[2em] leading-tight tabular-nums">{d >= 1 ? <>{d} <span className="text-[0.6em]">{d === 1 ? "day" : "days"}</span>{!allDay && <> {Math.floor((left % 86400) / 3600)} <span className="text-[0.6em]">h</span></>}</> : hms(left)}</b>}
-      <span className={dim}>{!label && key && s.v?.title ? `${s.v.title} · ` : ""}{whenText(at, allDay, now)}</span>
-    </div>
-  );
+  const end = Date.parse(at), allDay = !!s.v?.all_day, event = s.v?.title, name = look.text ?? (cfg.label || title || event || "Countdown");
+  // Says which event it is when nothing else on the widget does.
+  return <Big look={look} name={name} at={end} now={now} allDay={allDay} words={end <= now ? "It's time!" : undefined} flow={block}
+    note={`${event && look.name === "none" && event !== title ? `${event} · ` : ""}${whenText(at, allDay, now)}`} />;
 }
 
 const rung = new Set<string>();
-function Timer({ cfg, item, k }: { cfg: Cfg; item: Item; k: string }) {
+function Timer({ cfg, item, k, block }: { cfg: Cfg; item: Item; k: string; block?: boolean }) {
+  const look = lookFor("timer", cfg, block);
   const { state, put, runs, sound, team, skew, tv } = useDash();
   const v = (state.get(`${item.id}|${k}`) ?? null) as TimerValue | null;
   const up = cfg.mode === "up", dur = cfg.secs ?? 600;
@@ -214,11 +211,8 @@ function Timer({ cfg, item, k }: { cfg: Cfg; item: Item; k: string }) {
   const pause = () => save(up ? { from: null, base: Math.round(left) } : { end: null, left: Math.max(1, Math.round((end - clock()) / 1000)) });
   const add = (s: number) => save(running ? { end: iso(end + s * 1000) } : { end: null, left: Math.max(60, (v?.left ?? dur) + s) });
   return (
-    <div className="flex h-full flex-col [justify-content:safe_center] gap-[0.5em]">
-      <div className="flex flex-wrap items-baseline gap-x-[0.6em]">
-        <b className={`font-display text-[2.4em] leading-none tabular-nums ${done ? "text-[color:var(--p-error-text)]" : ""}`} role="timer">{done ? "Time's up" : hms(up ? Math.floor(left) : Math.ceil(left))}</b>
-        {cfg.label && <span className={dim}>{cfg.label}</span>}
-      </div>
+    <div className={`flex flex-col gap-[0.5em] ${block ? "" : "h-full"}`} style={{ alignItems: ["flex-start", "center", "flex-end"][look.pos % 3] }}>
+      <div className="min-h-0 w-full flex-1"><Big look={look} name={look.text ?? (cfg.label || cfg.title || null)} parts={partsOf(up ? Math.floor(left) : Math.ceil(left), look.style === "clock")} words={done ? "Time's up" : undefined} alert={done} flow={block} /></div>
       {runs ? (
         <div className="flex flex-wrap gap-[0.4em]">
           {done ? <button type="button" disabled={busy} className={solid} onClick={() => save(null)}>Reset</button> : (
@@ -314,8 +308,8 @@ function BlockView({ b, item, table }: { b: Block; item: Item; table: boolean })
     case "list": return <div><p className="m-0! font-semibold">{b.label || LISTS[b.src ?? ""]?.label}</p><List src={b.src} count={b.count ?? 3} /></div>;
     case "check": return <div>{b.label && <p className="m-0! font-semibold">{b.label}</p>}<Checklist cfg={b} item={item} pre={`${b.id}:`}
       onAdd={team ? undefined : (list) => patch(item.id, { blocks: item.cfg.blocks?.map((x) => (x.id === b.id ? { ...x, list } : x)) })} /></div>;
-    case "count": return <Countdown cfg={b} label />;
-    case "timer": return <Timer cfg={b} item={item} k={`t:${b.id}`} />;
+    case "count": return <Countdown cfg={b} block />;
+    case "timer": return <Timer cfg={b} item={item} k={`t:${b.id}`} block />;
     case "btns": return <Buttons cfg={b} item={item} />;
     case "text": return <p className="m-0! whitespace-pre-wrap [overflow-wrap:anywhere]">{b.text || <span className={dim}>Empty text.</span>}</p>;
   }
@@ -329,7 +323,7 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
     const lack = item.type === "custom" ? null : needsOf(item).find((n) => !ok.has(n));
     if (lack) return <p className={`m-0! ${dim}`}>Needs {appName(lack)}, which isn&apos;t open to you.</p>;
     switch (item.type) {
-      case "cd": return <Countdown cfg={c} />;
+      case "cd": return <Countdown cfg={c} title={c.title?.trim()} />;
       case "timer": return <Timer cfg={c} item={item} k="t:main" />;
       case "btns": return <Buttons cfg={c} item={item} />;
       case "note": return <Note item={item} />;
@@ -357,8 +351,8 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
       default: return <p className={`m-0! ${dim}`}>This widget is from a newer version. Reload the page.</p>;
     }
   };
-  // A graph fits its box, so it never scrolls.
-  return <div className={item.type === "chart" || item.type === "compare" ? "h-full min-h-0" : scroll}>{inner()}</div>;
+  // A graph and a big time fit their box, so they never scroll.
+  return <div className={["chart", "compare", "cd", "timer", "season"].includes(item.type) ? "h-full min-h-0" : scroll}>{inner()}</div>;
 }
 export const hasGraph = (i: Item) => i.type === "chart" || i.type === "compare" || !!i.cfg.blocks?.some((b) => b.type === "chart");
 /** Where a widget's title leads. */

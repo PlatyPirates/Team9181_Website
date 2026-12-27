@@ -1,16 +1,17 @@
 "use client";
 // The windows on a dashboard: the widget list, one widget's settings, the custom widget builder, versions, and the two quick forms.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errMsg, rpc, sendAlerts } from "@/lib/dashboard-client";
 import { change } from "@/lib/tasks-client";
 import {
-  BLOCKS, COLORS, CHARTS, MAX_BLOCKS, NUMS, WIDGETS, titleOf, uid,
-  type Block, type BlockType, type Cfg, type CustomDef, type Item, type NumAlert, type WidgetType,
+  BLOCKS, COLORS, CHARTS, LOOKS, MAX_BLOCKS, NUMS, SIZES, WIDGETS, titleOf, uid,
+  type Block, type BlockType, type Cfg, type CustomDef, type Item, type NumAlert, type Size, type WidgetType,
 } from "@/lib/dashboard";
 import { Confirm, Sheet, btnGhost, btnSmall, errorBox, monoLabel, muted, toast } from "@/app/portal/inventory/_components/ui";
 import { box, solidBtn } from "@/components/portal/look";
 import { DashProvider, useDash } from "./ctx";
 import { F, field, KindForm, NumPick, Tick } from "./forms";
+import Frame from "./Frame";
 import WidgetIcon from "./Icon";
 import WidgetBody from "./views";
 
@@ -65,13 +66,42 @@ export function Library({ onPick, onBuild, onClose, canShare }: { onPick: (t: Wi
 export const freshIds = (d: CustomDef): Cfg => ({ name: d.name, color: d.color, alert: d.alert ?? null, blocks: d.blocks?.map((b) => ({ ...b, id: uid(), ...(b.list ? { list: b.list.map((x) => ({ ...x, id: uid() })) } : {}) })) });
 
 // ------------------------------------------------------------------ one widget's settings
-export function WidgetSettings({ item, isNew, onSave, onRemove, onClose }: { item: Item; isNew: boolean; onSave: (c: Cfg) => void; onRemove: () => void; onClose: () => void }) {
-  const [cfg, setCfg] = useState<Cfg>(item.cfg);
+/** The widget as it will look, at its own size on the page and shrunk to fit the window. */
+function Preview({ item, size }: { item: Item; size: Size }) {
+  const box = useRef<HTMLDivElement>(null), dash = useDash();
+  const [fit, setFit] = useState<{ w: number; h: number; k: number } | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const go = () => {
+      const real = document.querySelector<HTMLElement>(`[data-w="${item.id}"]`), s = SIZES[size], phone = window.innerWidth < 640, b = WIDGETS[item.type][phone ? "p" : "d"];
+      const w = real?.offsetWidth || b[0] * (phone ? (window.innerWidth - 24) / 2 : 110), h = real?.offsetHeight || b[1] * (s.row + s.gap) - s.gap;
+      setFit({ w, h, k: Math.min(1, el.clientWidth / w, 230 / h) });
+    };
+    const r = new ResizeObserver(go);
+    r.observe(el);
+    return () => r.disconnect();
+  }, [item.id, item.type, size]);
+  return (
+    <div className="sticky top-[-1rem] z-10 -mx-4 border-b border-[color:var(--p-border)] bg-[color:var(--p-surface)] px-4 py-3">
+      <div ref={box} inert aria-hidden className="flex justify-center overflow-hidden" style={{ height: fit ? fit.h * fit.k : 120 }}>
+        {fit && <div className="shrink-0" style={{ width: fit.w * fit.k }}><div className="origin-top-left" style={{ width: fit.w, height: fit.h, transform: `scale(${fit.k})`, fontSize: SIZES[size].px }}>
+          {/* Its own id, so a running timer isn't rung twice. */}
+          <DashProvider value={{ ...dash, editing: false }}><Frame item={{ ...item, id: "preview" }} size={size} table={false} onTable={() => {}} /></DashProvider></div></div>}
+      </div>
+    </div>
+  );
+}
+export function WidgetSettings({ item, size, isNew, onNeed, onSave, onRemove, onClose }: { item: Item; size: Size; isNew: boolean; onNeed: (c: Cfg) => void; onSave: (c: Cfg) => void; onRemove: () => void; onClose: () => void }) {
+  const [cfg, setCfg] = useState<Cfg>(item.cfg), looks = item.type in LOOKS;
+  // The preview counts to the real event, so ask for one that was just picked.
+  useEffect(() => { if (looks) onNeed(cfg); }, [looks, cfg.event, cfg.occ]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Sheet title={isNew ? `New: ${WIDGETS[item.type].name}` : `${WIDGETS[item.type].name} settings`} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); onSave(cfg); }} className="grid gap-4">
+        {looks && <Preview item={{ ...item, cfg }} size={size} />}
         <KindForm type={item.type} cfg={cfg} set={(c) => setCfg((o) => ({ ...o, ...c }))} />
-        <F label="Name (optional)"><input value={cfg.title ?? ""} onChange={(e) => setCfg({ ...cfg, title: e.target.value })} maxLength={60} placeholder={titleOf({ type: item.type, cfg: { ...cfg, title: "" } })} className={field} /></F>
+        <F label={looks ? "Title bar (optional)" : "Name (optional)"}><input value={cfg.title ?? ""} onChange={(e) => setCfg({ ...cfg, title: e.target.value })} maxLength={60} placeholder={titleOf({ type: item.type, cfg: { ...cfg, title: "" } })} className={field} /></F>
         <div className="flex flex-wrap justify-between gap-2"><button type="button" className={btnGhost} onClick={onRemove}>{isNew ? "Don't add it" : "Remove widget"}</button><button type="submit" className={solidBtn}>{isNew ? "Add to page" : "Done"}</button></div>
       </form>
     </Sheet>
@@ -132,7 +162,7 @@ export function Builder({ start, isNew, canShare, onNeed, onSave, onRemove, onCl
                   <button type="button" className={btnSmall} aria-label={`Remove ${BLOCKS[b.type].name}`} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}>×</button>
                 </div>
                 {open === b.id && <div className="grid gap-3 border-t border-[color:var(--p-border)] p-3">
-                  <KindForm type={b.type} cfg={b} timer={blocks.some((x) => x.type === "timer")} set={(c) => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, ...c } : x)))} />
+                  <KindForm type={b.type} cfg={b} block timer={blocks.some((x) => x.type === "timer")} set={(c) => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, ...c } : x)))} />
                   {b.type !== "text" && b.type !== "btns" && <F label="Label (optional)"><input value={b.label ?? ""} onChange={(e) => setBlocks(blocks.map((x) => (x.id === b.id ? { ...x, label: e.target.value } : x)))} maxLength={60} className={field} /></F>}
                 </div>}
               </div>

@@ -125,7 +125,7 @@ function Form({ s, reload }: { s: Full; reload: () => Promise<void> }) {
       </Part>
       <Part {...part("log")} about="Each entry is a page in Documentation. Open one to edit it, preview it, or approve it with Show on website.">
         {s.log.length > 0 ? <ul className="!m-0 !list-none overflow-hidden rounded-[10px] border border-[color:var(--t-line)] !p-0">{s.log.map((l) => <DocLine key={l.id} d={l} star={false} sub={`${shortDay(l.on)}${l.subteam ? ` · ${l.subteam}` : ""}`} right={<span className={`text-sm font-semibold ${l.site ? (l.newer ? waitText : okText) : muted}`}>{l.site ? (l.newer ? "Changed since approved" : "✓ Approved") : "Draft"}</span>} />)}</ul> : <Empty>No entries yet.</Empty>}
-        <Link href={`/portal/documentation/new?as=log&season=${s.year}`} onClick={(e) => { if (dirty && !window.confirm("Leave without saving your changes to the season page?")) e.preventDefault(); }} className={`${btnGhost} inline-block`}>+ New log entry</Link>
+        <Link data-asks="1" href={`/portal/documentation/new?as=log&season=${s.year}`} onClick={(e) => { if (dirty && !window.confirm("Leave without saving your changes to the season page?")) e.preventDefault(); }} className={`${btnGhost} inline-block`}>+ New log entry</Link>
       </Part>
       <Part {...part("photos")} about={<>{media(s.counts.photos, "photo or video", "photos and videos")} with the season {s.year}. To add more, <Link href={`/portal/documentation/media?season=${s.year}`}>open them in Media</Link>, then use Select and Show on website.</>} />
       <Part {...part("outreach")} about={`Events you list here, and ${media(s.counts.outreach, "doc", "docs")} with the section Outreach.`}>{listed("outreach", "What you did")}</Part>

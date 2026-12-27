@@ -2,9 +2,10 @@
 // The settings of a widget or a block. Each kind asks for a few things in plain words.
 import { useEffect, useState } from "react";
 import { errMsg, rpc } from "@/lib/dashboard-client";
-import { ACTIONS, CHARTS, LISTS, NUMS, RANGES, safeHref, uid, whenText, type ActionKey, type BlockType, type Button, type Cfg, type EventsData, type Item, type TripData } from "@/lib/dashboard";
+import { ACTIONS, CHARTS, LISTS, lookFor, NUMS, RANGES, safeHref, uid, whenText, type ActionKey, type BlockType, type Button, type Cfg, type EventsData, type Item, type TripData } from "@/lib/dashboard";
 import { btnSmall, inputCls, muted, toast } from "@/app/portal/inventory/_components/ui";
 import { lbl } from "@/components/portal/look";
+import { FONTS, GAP_MAX, NAME_AT, PAD_MAX, SIZE_MAX, SIZE_MIN, STYLES, UNITS, type Look, type Unit } from "@/lib/countdown";
 import { useDash } from "./ctx";
 import { upcoming } from "./parts";
 
@@ -155,8 +156,46 @@ function TripForm({ cfg, set }: { cfg: Cfg; set: (c: Partial<Cfg>) => void }) {
   );
 }
 
+const PLACES = ["Top left", "Top", "Top right", "Left", "Middle", "Right", "Bottom left", "Bottom", "Bottom right"];
+const chip = (on: boolean) => `min-h-10 rounded-lg border px-3 text-sm font-semibold ${on ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "border-[color:var(--p-border-strong)] text-[color:var(--p-text)] hover:bg-[color:var(--p-hint-bg)]"}`;
+/** How the time looks. `block`: inside a custom widget, where the blocks around it decide the height. */
+function LookForm({ type, cfg, set, block }: { type: "cd" | "count" | "timer" | "season"; cfg: Cfg; set: (c: Partial<Cfg>) => void; block: boolean }) {
+  const look = lookFor(type, cfg, block), put = (l: Partial<Look>) => set({ look: { ...cfg.look, ...l } }), side = look.name === "left" || look.name === "right", timer = type === "timer";
+  const toggle = (u: Unit) => { const now = look.units ?? [], next = now.includes(u) ? now.filter((x) => x !== u) : [...now, u]; put({ units: next.length ? next : undefined }); };
+  const slider = (label: string, k: "ts" | "ns") => <label className="grid gap-1.5"><span className={`flex justify-between ${lbl}`}><span>{label}</span><span>{look[k]}</span></span><input type="range" min={SIZE_MIN} max={SIZE_MAX} step={0.5} value={look[k]} onChange={(e) => put({ ts: look.ts, ns: look.ns, [k]: Number(e.target.value) })} className="h-8 w-full accent-[#6b1e2a]" /></label>;
+  return (
+    <fieldset className="grid gap-4 border-t border-[color:var(--p-border)] pt-4"><legend className="sr-only">Look</legend>
+      <div className="flex items-center justify-between gap-2"><b className="text-base">How it looks</b>{cfg.look && <button type="button" className={btnSmall} onClick={() => set({ look: undefined })}>Start over</button>}</div>
+      {!timer && <fieldset className="grid gap-1.5"><legend className={`mb-1.5 ${lbl}`}>Count in</legend>
+        <div className="flex flex-wrap gap-1.5"><button type="button" aria-pressed={!look.units} className={chip(!look.units)} onClick={() => put({ units: undefined })}>Automatic</button>
+          {(Object.keys(UNITS) as Unit[]).map((u) => <button key={u} type="button" aria-pressed={!!look.units?.includes(u)} className={chip(!!look.units?.includes(u))} onClick={() => toggle(u)}>{UNITS[u]}</button>)}</div>
+        <span className={`text-xs ${muted}`}>{look.units ? "Pick one, or as many as you like together." : "Days, hours, minutes and seconds, or fewer where there's little room."}</span></fieldset>}
+      <F label="Numbers"><select value={look.style} onChange={(e) => put({ style: e.target.value as Look["style"] })} className={field}>{Object.entries(STYLES).map(([k, l]) => <option key={k} value={k}>{timer ? l.replace("13d 15h 36m", "9m 30s").replace("13d 15:36:45", "9:30") : l}</option>)}</select></F>
+      <F label="Its name goes"><select value={look.name} onChange={(e) => put({ name: e.target.value as Look["name"] })} className={field}>{Object.entries(NAME_AT).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></F>
+      {look.name !== "none" && type !== "season" && <F label="What the name says"><input value={cfg.look?.text ?? ""} onChange={(e) => put({ text: e.target.value || undefined })} maxLength={60} placeholder={cfg.label || cfg.title || (cfg.event ? "The event's name" : "2027 Kickoff")} className={field} /></F>}
+      {look.name !== "none" && type === "season" && <p className={`-mt-2 text-xs ${muted}`}>The name comes from the date or the calendar event. To call an event something else here, add your own date on the same day, sharing a word with it.</p>}
+      {side && <Tick on={look.apart} set={(apart) => put({ apart })} note={`${look.apart ? "" : "Off: they stay together as one group, placed by the spot you pick below. "}On a phone, or anywhere narrow, the name goes above.`}>Push them apart: name at one edge, time at the other</Tick>}
+      {side && !look.apart && <label className="grid gap-1.5"><span className={`flex justify-between ${lbl}`}><span>Space between name and time</span><span>{look.gap}</span></span><input type="range" min={0} max={GAP_MAX} step={0.5} value={look.gap} onChange={(e) => put({ gap: Number(e.target.value) })} className="h-8 w-full accent-[#6b1e2a]" /></label>}
+      <Tick on={look.fill} set={(fill) => put({ fill })} note={look.fill ? (look.name === "none" ? undefined : "The two sizes below set how big each is next to the other.") : "Anything too big for the widget is made smaller, never cut off."}>{block ? "Fill the widget's width" : "Make it as big as the widget allows"}</Tick>
+      {!(look.fill && look.name === "none") && <div className={look.name === "none" ? "" : "grid grid-cols-2 gap-4"}>{slider("Time size", "ts")}{look.name !== "none" && slider("Name size", "ns")}</div>}
+      <F label="Font"><select value={look.font} onChange={(e) => put({ font: e.target.value })} className={field}>{Object.entries(FONTS).map(([k, f]) => <option key={k} value={k}>{f.name}</option>)}</select></F>
+      <div className="flex flex-wrap gap-1.5"><button type="button" aria-pressed={!look.light} className={chip(!look.light)} onClick={() => put({ light: !look.light })}>Bold</button><button type="button" aria-pressed={look.italic} className={`${chip(look.italic)} italic`} onClick={() => put({ italic: !look.italic })}>Italic</button>
+        <button type="button" aria-pressed={look.color === "accent"} className={chip(look.color === "accent")} onClick={() => put({ color: look.color === "accent" ? "text" : "accent" })}>Theme&apos;s accent color</button></div>
+      <fieldset><legend className={`mb-1.5 ${lbl}`}>Where in the widget</legend>
+        <div className="grid w-fit grid-cols-3 gap-1">{PLACES.map((l, i) => <button key={l} type="button" aria-label={l} title={l} aria-pressed={look.pos === i} onClick={() => put({ pos: i })} className={`grid h-9 w-12 place-items-center rounded border ${look.pos === i ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)]" : "border-[color:var(--p-border-strong)] hover:bg-[color:var(--p-hint-bg)]"}`}><span aria-hidden className={`size-2 rounded-full ${look.pos === i ? "bg-[color:var(--p-cta-text)]" : "bg-[color:var(--p-text-muted)]"}`} /></button>)}</div></fieldset>
+      <div className={block ? "" : "grid grid-cols-2 gap-4"}>{([["px", "Space at the sides"], ["py", "Space above and below"]] as const).filter(([k]) => !block || k === "px").map(([k, l]) => (
+        <label key={k} className="grid gap-1.5"><span className={`flex justify-between gap-2 ${lbl}`}><span>{l}</span><span>{look[k]}%</span></span><input type="range" min={0} max={PAD_MAX} value={look[k]} onChange={(e) => put({ [k]: Number(e.target.value) })} className="h-8 w-full self-end accent-[#6b1e2a]" /></label>))}</div>
+      <div className="grid gap-2">
+        {!timer && <Tick on={look.date} set={(date) => put({ date })}>Show the date under it</Tick>}
+        {type === "season" && <Tick on={look.rest} set={(rest) => put({ rest })}>List what comes after it</Tick>}
+        {!block && <Tick on={look.bare} set={(bare) => put({ bare })} note="Leaves the whole widget for the countdown. The bar still shows while you edit the page.">Hide the title bar</Tick>}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Everything one kind of widget or block can be set to. `timer`: a button may start a timer next to it. */
-export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | Item["type"]; cfg: Cfg; set: (c: Partial<Cfg>) => void; timer?: boolean }) {
+export function KindForm({ type, cfg, set, timer = false, block = false }: { type: BlockType | Item["type"]; cfg: Cfg; set: (c: Partial<Cfg>) => void; timer?: boolean; block?: boolean }) {
   const lists = useChoices(LISTS, cfg.src);
   const [byEvent, setByEvent] = useState(!!cfg.event);
   const { team } = useDash();
@@ -173,6 +212,7 @@ export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | 
         <F label="Count down to"><select value={byEvent ? "event" : "date"} onChange={(e) => { const ev = e.target.value === "event"; setByEvent(ev); set(ev ? { at: undefined } : { event: undefined, occ: undefined }); }} className={field}><option value="date">A date and time</option><option value="event">A calendar event</option></select></F>
         {byEvent ? <EventPick cfg={cfg} set={set} /> : <F label="Date and time"><input type="datetime-local" value={local(cfg.at)} onChange={(e) => set({ at: fromLocal(e.target.value) })} className={field} /></F>}
         <Phones cfg={cfg} set={set} email />
+        <LookForm type={type} cfg={cfg} set={set} block={block} />
       </>
     );
     case "timer": return (
@@ -181,6 +221,7 @@ export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | 
         {cfg.mode !== "up" && <><F label="Minutes"><input type="number" min={1} max={4300} step="any" value={+((cfg.secs ?? 600) / 60).toFixed(2)} onChange={(e) => set({ secs: Math.min(258000, Math.max(5, Math.round((Number(e.target.value) || 1) * 60))) })} className={field} /></F>
           <Phones cfg={cfg} set={set} /></>}
         {team && <p className={`text-xs ${muted}`}>Everyone sees the same timer. People who can edit this page start and stop it.</p>}
+        <LookForm type="timer" cfg={cfg} set={set} block={block} />
       </>
     );
     case "btns": return <Buttons cfg={cfg} set={set} timer={timer} />;
@@ -192,7 +233,7 @@ export function KindForm({ type, cfg, set, timer = false }: { type: BlockType | 
       </>
     );
     case "match": return <Tick on={!!cfg.phone} set={(phone) => set({ phone })} note={`Comes from Nexus, so the event needs its Nexus code in Competition.${team ? " Goes to members who left Team Dashboard alerts on in Settings." : " Uses your phone alerts from Settings, My Notifications."}`}>Buzz {team ? "everyone's phones" : "my phone"} when we&apos;re called to the queue</Tick>;
-    case "season": return <Dates cfg={cfg} set={set} />;
+    case "season": return <><Dates cfg={cfg} set={set} /><LookForm type="season" cfg={cfg} set={set} block={block} /></>;
     case "trip": return <TripForm cfg={cfg} set={set} />;
     case "note": return team ? <F label="Note"><textarea value={cfg.text ?? ""} onChange={(e) => set({ text: e.target.value })} rows={6} maxLength={4000} className={field} /></F> : null;
     default: return null;

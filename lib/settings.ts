@@ -138,6 +138,7 @@ const APPS: Entry[] = [
   { label: "Background schedule", words: "cron job run now website", app: "website", hash: "schedule" },
   { label: "Public calendar refresh", words: "cache website", app: "website", hash: "public-refresh" },
   { label: "Calendar view-only", words: "freeze lock website", app: "website", hash: "calendar-view-only" },
+  { label: "Loading screen picture", words: "gif animation image mascot video website portal", app: "website", hash: "loading-screen" },
   { label: "Seasonal themes", words: "christmas snow decorations website dates", app: "website", hash: "seasons" },
 ];
 

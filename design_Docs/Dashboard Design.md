@@ -26,6 +26,7 @@ Setup: `DASHBOARD-SETUP.md`.
 | Page, grid, widgets, graphs, builder | `app/portal/dashboard/_components/` |
 | Sending alerts | `lib/dashboard-notify.ts`, `app/api/dashboard/alerts/route.ts`, `lib/background-jobs.ts` |
 | Competition, polls, shout-outs, countdown and weather widgets | `_components/live.tsx`, `_components/Compare.tsx` |
+| How countdowns and timers look | `lib/countdown.ts` (units, fonts, settings), `_components/Big.tsx` (layout, sizes to fit) |
 | TV page | `app/team-tv/` |
 | Weather, address and drive lookups | `lib/dashboard-trip.ts`, `app/api/dashboard/trip/route.ts` |
 | Tables and rules | `supabase/migrations/0097_dashboard.sql`, then `0098_dashboard_live.sql` (redefines `dash_data`, `dash_src_ok`, `dash_check`) |

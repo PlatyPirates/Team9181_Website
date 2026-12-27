@@ -321,9 +321,9 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
       )}
 
       {open?.k === "add" && <Library canShare={!!page?.can.share} onPick={add} onBuild={() => setOpen({ k: "build" })} onClose={() => setOpen(null)} />}
-      {open?.k === "new" && <WidgetSettings key={open.item.id} item={open.item} isNew onClose={() => setOpen(null)} onRemove={() => setOpen(null)}
+      {open?.k === "new" && <WidgetSettings key={open.item.id} item={open.item} size={size} onNeed={(c) => need(keysOf({ type: open.item.type, cfg: c }))} isNew onClose={() => setOpen(null)} onRemove={() => setOpen(null)}
         onSave={(cfg) => { const next = addItem(all, open.item.type, cfg, size); change(next); setFlash(next.at(-1)!.id); setOpen(null); }} />}
-      {open?.k === "set" && <WidgetSettings key={open.item.id} item={open.item} isNew={false} onClose={() => setOpen(null)} onRemove={() => remove(open.item.id)} onSave={(cfg) => { setCfg(open.item.id, cfg); setOpen(null); }} />}
+      {open?.k === "set" && <WidgetSettings key={open.item.id} item={open.item} size={size} onNeed={(c) => need(keysOf({ type: open.item.type, cfg: c }))} isNew={false} onClose={() => setOpen(null)} onRemove={() => remove(open.item.id)} onSave={(cfg) => { setCfg(open.item.id, cfg); setOpen(null); }} />}
       {open?.k === "build" && <Builder start={open.item?.cfg ?? {}} isNew={!open.item} canShare={!!page?.can.share} onNeed={(c) => need(keysOf({ type: "custom", cfg: c }))} onClose={() => setOpen(null)}
         onRemove={open.item && (() => remove(open.item!.id))} onSave={(cfg) => { if (open.item) { setCfg(open.item.id, cfg); setOpen(null); } else add("custom", cfg); }} />}
       {open?.k === "layout" && (

@@ -1,6 +1,7 @@
 // My Dashboard and the Team Dashboard: what a page is made of, the widgets to pick from, and the grid's arithmetic.
 // Safe in the browser. The database side is supabase/migrations/0097_dashboard.sql and 0098_dashboard_live.sql; source names here
 // match dash_src() and dash_live_src() there.
+import { lookOf, type Look } from "./countdown";
 import type { IconName } from "@/components/PortalIcon";
 import type { ExceptionRow } from "@/lib/calendar/types";
 
@@ -25,6 +26,7 @@ export interface Cfg {
   metric?: string; form?: "bars" | "line"; range?: string; board?: string;              // graph
   name?: string; color?: string; blocks?: Block[]; alert?: NumAlert | null;             // custom widget
   dates?: { id: string; t: string; at: string }[];                                      // season countdown
+  look?: Look;                                                                          // countdowns and timers
   early?: number;                                                                       // weather and drive: minutes to be there before
 }
 export interface Block extends Cfg { id: string; type: BlockType }
@@ -153,7 +155,7 @@ export const WIDGETS: Record<WidgetType, WidgetInfo> = {
   batteries: { name: "Batteries", about: "What's in the robot, resting or bad, and which to use next", icon: "battery", color: "#15803d", d: [4, 5], p: [2, 5], ps: [1, 6], need: "batteries_ready", key: "batteries", group: "Competition" },
   poll: { name: "Quick poll", about: "Ask the team something and watch the answers come in", icon: "poll", color: "#7c3aed", d: [4, 5], p: [2, 5], ps: [2, 5], need: "team_page", key: "polls", group: "Team" },
   shouts: { name: "Shout-outs", about: "Thank someone where everyone sees it", icon: "heart", color: "#be185d", d: [4, 5], p: [2, 5], ps: [2, 5], need: "team_page", key: "shouts", group: "Team" },
-  season: { name: "Season countdown", about: "Kickoff and every calendar event with a countdown", icon: "clock", color: "#6b1e2a", d: [4, 4], p: [2, 4], ps: [2, 4], key: "flagged", group: "Team", form: "season", cfg: { dates: [{ id: "kickoff", t: "Kickoff", at: "2027-01-09T17:00:00.000Z" }] } },
+  season: { name: "Season countdown", about: "Kickoff and every calendar event with a countdown", icon: "clock", color: "#6b1e2a", d: [4, 4], p: [2, 4], ps: [2, 4], key: "flagged", group: "Team", form: "season", cfg: { dates: [{ id: "kickoff", t: "2027 Kickoff", at: "2027-01-09T17:00:00.000Z" }] } },
   trip: { name: "Weather and drive", about: "The forecast at the next event, and when to leave the shop", icon: "sun", color: "#b45309", d: [4, 6], p: [2, 5], ps: [2, 5], group: "Team", form: "trip" },
   custom: { name: "Your own widget", about: "Built from blocks", icon: "star", color: "#6b1e2a", d: [4, 5], p: [2, 5], ps: [1, 5] },
 };
@@ -224,6 +226,16 @@ export function showsFor(i: Item, ok: Set<string>): boolean {
   return !b.length || b.some((x) => blockKeys(x).every((k) => { const n = k && needOf(k); return !n || ok.has(n); }));
 }
 export const blockOk = (b: Block, ok: Set<string>) => blockKeys(b).every((k) => { const n = k && needOf(k); return !n || ok.has(n); });
+
+/** Widgets whose settings include how the time looks, and what each starts from. */
+export const LOOKS: Partial<Record<WidgetType | BlockType, Look>> = {
+  cd: { name: "none" }, timer: { name: "none", style: "clock" }, season: { name: "top" }, count: { name: "top", fill: false, ts: 2, ns: 1, pos: 3 },
+};
+/** Without the title bar, the name moves in next to the time. */
+export const lookFor = (type: WidgetType | BlockType, cfg: Cfg, block = false) => {
+  const d = block && type === "timer" ? { name: "top", style: "clock", fill: false, ts: 2.4, ns: 1, pos: 3 } as const : LOOKS[type] ?? {};
+  return lookOf(cfg.look, cfg.look?.bare && d.name === "none" ? { ...d, name: "top" } : d);
+};
 
 export const titleOf = (i: Pick<Item, "type" | "cfg">) =>
   (i.type === "custom" ? i.cfg.name : i.cfg.title)?.trim() || (i.type === "chart" ? CHARTS[i.cfg.metric ?? "my_hours"]?.short : null) || WIDGETS[i.type]?.name || "Widget";
