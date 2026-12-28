@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTucked } from "./useTucked";
@@ -18,8 +18,44 @@ export interface SidebarApp {
   locked?: boolean;
 }
 
+const HOME = "/portal", DASH = "/portal/dashboard";
 // Pages that aren't inside an app: no side panel there.
-const NO_PANEL = new Set(["/portal", "/portal/pending", "/portal/dashboard"]);
+const NO_PANEL = new Set([HOME, "/portal/pending"]);
+
+interface Panel {
+  apps: SidebarApp[];
+  collapsed: boolean;
+  setCollapsed: (v: boolean) => void;
+  /** Between the portal home and My Dashboard, HomeDeck says which one is on screen. Null: go by the address. */
+  onDash: boolean | null;
+  setOnDash: (v: boolean | null) => void;
+  /** Widgets are being arranged: the panel stays in view, but nothing in it can be clicked. */
+  held: boolean;
+  setHeld: (v: boolean) => void;
+}
+const PanelContext = createContext<Panel | null>(null);
+const usePanel = () => {
+  const p = useContext(PanelContext);
+  if (!p) throw new Error("PortalSidebar needs a SidebarProvider around it");
+  return p;
+};
+/** For HomeDeck, which moves the panel together with My Dashboard. */
+export const useSidebarDeck = () => {
+  const { onDash, setOnDash, setHeld } = usePanel();
+  return { onDash, setOnDash, setHeld };
+};
+
+/** Around the panel and the page, so both know if the panel is open. */
+export function SidebarProvider({ apps, initial, children }: { apps: SidebarApp[]; initial: SidebarState; children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(initial === "collapsed");
+  const [onDash, setOnDash] = useState<boolean | null>(null);
+  const [held, setHeld] = useState(false);
+  const value = useMemo(() => ({ apps, collapsed, setCollapsed, onDash, setOnDash, held, setHeld }), [apps, collapsed, onDash, held]);
+  return <PanelContext value={value}>{children}</PanelContext>;
+}
+
+/** The app you're in. */
+const HERE = "bg-[color:var(--p-hint-bg)] shadow-[inset_3px_0_0_var(--p-accent)] text-[color:var(--p-text)]!";
 
 const inApp = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
@@ -29,10 +65,13 @@ const inApp = (pathname: string, href: string) => pathname === href || pathname.
  * so the server renders it the same way next time (no flash). Hovering the rail (or
  * tabbing into it) slides the names out over the page, without moving the page.
  * Phones: hidden behind an "Apps" button and opens as a drawer, always closed to start.
+ * My Dashboard has it on computers only: on tablets and phones, swiping goes to the apps.
+ * `sliding`: the copy that moves with My Dashboard while it slides in or out (HomeDeck).
  */
-export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; initial: SidebarState }) {
+export default function PortalSidebar({ sliding = false }: { sliding?: boolean }) {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
-  const [collapsed, setCollapsed] = useState(initial === "collapsed");
+  const { apps, collapsed, setCollapsed, onDash, held } = usePanel();
+  const dash = sliding || (pathname === HOME || pathname === DASH ? onDash ?? pathname === DASH : false);
   const [peek, setPeek] = useState(false); // rail only: names are out while hovered / tabbed into
   const [drawer, setDrawer] = useState(false);
   // Tasks, Competition and Settings have their own bar along the bottom of a phone, so there the button is just the icon, above the bar.
@@ -53,7 +92,11 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
 
-  if (NO_PANEL.has(pathname) || !pathname.startsWith("/portal/")) return null;
+  // Clicking the left edge slides My Dashboard in, which puts the panel under the mouse. That isn't hovering it.
+  const slidIn = useRef(0);
+  useEffect(() => { if (onDash) slidIn.current = Date.now(); }, [onDash]);
+
+  if (!dash && (NO_PANEL.has(pathname) || pathname === DASH || !pathname.startsWith("/portal/"))) return null;
   const current = apps.find((a) => inApp(pathname, a.href))?.key;
 
   const toggle = () => {
@@ -64,7 +107,7 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
   };
 
   // Names are showing: pinned open, or slid out over the page.
-  const wide = !collapsed || peek;
+  const wide = !collapsed || (peek && !held);
 
   // Names stay in place and only fade, so the icons never move while the panel slides.
   const list = (names: boolean) => {
@@ -85,14 +128,21 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
       </li>
       <li className="mb-2 border-b border-[color:var(--p-border)] pb-2">
         <Link
-          href="/portal/dashboard"
+          href={DASH}
           prefetch={false}
-          className="flex items-center gap-3 rounded-lg p-1.5 text-[color:var(--p-text-muted)]! no-underline transition-colors hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]!"
+          aria-current={dash ? "page" : undefined}
+          onClick={(e) => {
+            if (!dash || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            // Already here: from the team's page, go to your own.
+            e.preventDefault();
+            if (window.location.hash) window.location.hash = "";
+          }}
+          className={`flex items-center gap-3 rounded-lg p-1.5 no-underline transition-colors ${dash ? HERE : "text-[color:var(--p-text-muted)]! hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]!"}`}
         >
           <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]">
             <PortalIcon name="dashboard" className="size-[18px]" />
           </span>
-          <span className={`min-w-0 flex-1 truncate text-sm font-medium ${fade}`}>My Dashboard</span>
+          <span className={`min-w-0 flex-1 truncate text-sm ${dash ? "font-bold" : "font-medium"} ${fade}`}>My Dashboard</span>
         </Link>
       </li>
       {apps.map((a) => {
@@ -105,7 +155,7 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
               aria-current={on ? "page" : undefined}
               className={`flex items-center gap-3 rounded-lg p-1.5 no-underline transition-colors ${
                 on
-                  ? "bg-[color:var(--p-hint-bg)] shadow-[inset_3px_0_0_var(--p-accent)] text-[color:var(--p-text)]!"
+                  ? HERE
                   : "text-[color:var(--p-text-muted)]! hover:bg-[color:var(--p-hint-bg)] hover:text-[color:var(--p-text)]!"
               }`}
             >
@@ -135,20 +185,22 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
           can grow past it, so sliding out never pushes the page. */}
       <aside
         aria-label="Apps"
-        className={`sticky top-[61px] z-[35] hidden shrink-0 self-start transition-[width] duration-200 md:block motion-reduce:transition-none ${
+        // While widgets are being arranged it's dimmed and off, so a stray click can't leave the page.
+        inert={held}
+        className={`sticky top-[61px] z-[35] hidden shrink-0 self-start transition-[width] duration-200 ${dash ? "lg:pointer-fine:block" : "md:block"} motion-reduce:transition-none ${
           collapsed ? "w-[60px]" : "w-60"
         }`}
       >
         <div
           // Mouse only: a tap on a touch screen should just open the app.
-          onPointerEnter={(e) => e.pointerType === "mouse" && setPeek(true)}
+          onPointerEnter={(e) => e.pointerType === "mouse" && Date.now() - slidIn.current > 400 && setPeek(true)}
           onPointerLeave={() => setPeek(false)}
           // Keyboard: open while tabbing through. A mouse click also focuses, but must not hold it open.
           onFocus={(e) => e.target.matches(":focus-visible") && setPeek(true)}
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover") && setPeek(false)}
           className={`max-h-[calc(100dvh-61px)] overflow-x-hidden overflow-y-auto rounded-r-xl border-2 border-l-0 border-[color:var(--p-border-strong)] bg-[color:var(--p-bg)] bg-[linear-gradient(var(--p-surface-strong),var(--p-surface-strong))] px-2 py-3 transition-[width,box-shadow] duration-200 motion-reduce:transition-none ${
             wide ? "w-60" : "w-[60px] [scrollbar-width:none]"
-          } ${collapsed && peek ? "shadow-[8px_4px_24px_rgba(0,0,0,0.3)]" : ""}`}
+          } ${collapsed && wide ? "shadow-[8px_4px_24px_rgba(0,0,0,0.3)]" : ""} ${held ? "[&>*]:opacity-45" : ""}`}
         >
           <div className="mb-2 flex items-center gap-3 pl-1.5">
             <button
@@ -174,7 +226,7 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
       </aside>
 
       {/* Phones: button + slide-out drawer */}
-      <button
+      {!dash && <button
         type="button"
         onClick={() => setDrawer(true)}
         aria-label="Open apps list"
@@ -188,8 +240,8 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
       >
         <AppsGlyph className={small ? "size-5" : "size-4"} />
         {!small && "Apps"}
-      </button>
-      <div className={`fixed inset-0 z-50 md:hidden ${drawer ? "" : "pointer-events-none"}`} aria-hidden={!drawer}>
+      </button>}
+      {!dash && <div className={`fixed inset-0 z-50 md:hidden ${drawer ? "" : "pointer-events-none"}`} aria-hidden={!drawer}>
         <div
           onClick={() => setDrawer(false)}
           className={`absolute inset-0 bg-black/45 transition-opacity duration-200 ${drawer ? "opacity-100" : "opacity-0"}`}
@@ -214,7 +266,7 @@ export default function PortalSidebar({ apps, initial }: { apps: SidebarApp[]; i
           </div>
           {list(true)}
         </aside>
-      </div>
+      </div>}
     </>
   );
 }

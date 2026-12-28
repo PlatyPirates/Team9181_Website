@@ -121,7 +121,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       )}
       {ev.status === "declined" && <p className={`${hintBox} mt-5`}>This pitch was declined{ev.decided_by ? ` by ${name(ev.decided_by)}` : ""}.{ev.decision_note ? ` “${ev.decision_note}”` : ""}</p>}
       {ev.status === "cancelled" && <p className={`${hintBox} mt-5`}>This event was cancelled.</p>}
-      {ev.status === "draft" && manages && <p className={`${hintBox} mt-5`}>This is a Draft: only organizers see it. Set up shifts and roles with Edit, then open sign-ups.</p>}
+      {ev.status === "draft" && manages && <p className={`${hintBox} mt-5`}>This is a Draft: only organizers see it. Set up shifts and roles with Edit, then publish it by opening sign-ups.</p>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
@@ -262,7 +262,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <section className={panel}>
             <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Organizers</h2>
             <p className="text-sm">{organizers.map(name).join(", ") || "None yet"}</p>
-            {ev.calendar_event_id && <p className={`mt-2 text-sm`}><Link className="underline" href="/portal/calendar">On the team Calendar</Link></p>}
+            {ev.calendar_event_id && <p className={`mt-2 text-sm`}><Link className="underline" href={`/portal/calendar?event=${ev.calendar_event_id}${ev.occurrence ? `&occ=${encodeURIComponent(ev.occurrence)}` : ""}`}>See it on the team Calendar</Link></p>}
           </section>
 
           {scouting && (scouting.event || scouting.manage) && (

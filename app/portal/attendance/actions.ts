@@ -392,18 +392,59 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
   }
 }
 
-export async function addSeason(_: ActionState, fd: FormData): Promise<ActionState> {
+/** A new season, or a leaderboard for set dates or one that repeats. `type` says which. */
+export async function addLeaderboard(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const { me, sb } = await need("settings");
-    const name = str(fd, "name");
+    const { sb } = await need("settings");
+    const type = str(fd, "type");
+    const name = str(fd, "name").slice(0, 60);
     const starts = str(fd, "starts_on");
     const ends = str(fd, "ends_on");
     if (!name || !YMD.test(starts)) return { error: "Give it a name and a start date." };
     if (ends && (!YMD.test(ends) || ends < starts)) return { error: "The end date must be after the start." };
-    const { error } = await sb.from("att_seasons").insert({ name: name.slice(0, 60), starts_on: starts, ends_on: ends || null, created_by: me.id });
-    if (error) return fail(error);
+    const row = { name, starts_on: starts, ends_on: ends || null };
+    if (type === "season") {
+      const { error } = await sb.from("att_seasons").insert(row);
+      if (error) return fail(error);
+    } else {
+      if (type === "dates" && !ends) return { error: "Give it an end date." };
+      const unit = type === "dates" ? null : type === "week" || type === "month" ? type : str(fd, "unit");
+      const every = type === "dates" ? null : type === "custom" ? Number(str(fd, "every")) : 1;
+      if (unit !== null && !["day", "week", "month"].includes(unit)) return { error: "Pick how often it repeats." };
+      if (every !== null && !(Number.isInteger(every) && every >= 1 && every <= 365)) return { error: "Repeat every 1 to 365 days, weeks or months." };
+      const { error } = await sb.from("att_boards").insert({ ...row, every, unit });
+      if (error) return fail(error);
+    }
     refresh(true);
     return { ok: true, message: "Added.", savedAt: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteBoard(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need("settings");
+    const { error } = await sb.from("att_boards").delete().eq("id", id);
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Show or hide a leaderboard on the Attendance home. `id` is "season" for the current season. */
+export async function setOnHome(id: string, on: boolean): Promise<ActionState> {
+  try {
+    const { sb } = await need("settings");
+    if (id !== "season" && !UUID.test(id)) return { error: "Couldn't find that leaderboard." };
+    const { error } = id === "season"
+      ? await sb.from("att_settings").update({ home_season: on }).eq("id", true)
+      : await sb.from("att_boards").update({ on_home: on }).eq("id", id);
+    if (error) return fail(error);
+    refresh();
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

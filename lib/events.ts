@@ -260,3 +260,85 @@ export interface LibraryDoc {
   id: string; event_id: string; event_title: string; event_starts: string; type_key: string;
   name: string; kind: DocKind; url: string; drive_file_id: string | null; about: string | null; same_type: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// New team event: what's already on the Calendar around its date
+// ---------------------------------------------------------------------------
+/** How many days before and after count as "around" a date. */
+export const NEAR_DAYS = 3;
+/** Start times this close count as "about the same time". */
+const NEAR_MS = 3 * 3600_000;
+
+export interface NearEvent {
+  id: string; occurrence: string; title: string; start: string; end: string; allDay: boolean;
+  location: string | null; description: string | null; recurring: boolean; color: string;
+  /** Its team event, when that date already has one. */
+  teamEventId: string | null;
+}
+/** A team event near a date, for the Calendar form. */
+export interface NearTeamEvent {
+  id: string; title: string; status: EvtStatus; start: string; end: string; allDay: boolean;
+  location: string | null; description: string | null;
+  /** They may link it. */
+  manages: boolean;
+  /** Where it already is on the Calendar. */
+  calendarId: string | null; occurrence: string;
+}
+export type NearMatch = "exact" | "close" | null;
+export interface RankedNear<T = NearEvent> { ev: T; match: NearMatch; similar: boolean; sameDay: boolean }
+
+/** How far away an event with a similar name is still suggested. */
+export const SIMILAR_DAYS = 30;
+const COMMON_WORDS = new Set(["the", "a", "an", "and", "at", "for", "of", "in", "on", "to", "with", "team", "event", "our", "cancelled", "canceled"]);
+
+/** Names that look like the same thing: most of their words match, small typos and endings aside. */
+export function similarTitles(a: string, b: string): boolean {
+  const words = (t: string) => [...new Set(t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter((w) => w && !COMMON_WORDS.has(w)))];
+  const pairs = (w: string) => Array.from({ length: Math.max(0, w.length - 1) }, (_, i) => w.slice(i, i + 2));
+  const same = (x: string, y: string) => {
+    if (x === y) return true;
+    if (x.length < 4 || y.length < 4) return false;
+    const p = pairs(x), q = pairs(y);
+    return (2 * p.filter((k) => q.includes(k)).length) / (p.length + q.length) >= 0.7;
+  };
+  const x = words(a), y = words(b);
+  if (!x.length || !y.length) return false;
+  const shared = x.filter((w) => y.some((z) => same(w, z))).length;
+  return (2 * shared) / (x.length + y.length) >= 0.6;
+}
+
+/**
+ * Sort events for a date (and a start time, once there is one): same start first, then
+ * a similar name (when `title` is given), then the nearest within a few hours, then the rest
+ * of the day in order. `around` holds the days before and after, nearest day first.
+ */
+export function rankNear<T extends { title: string; start: string; end: string; allDay: boolean }>(
+  events: T[], date: string, time: string | null, allDay: boolean, title = "",
+): { day: RankedNear<T>[]; around: RankedNear<T>[] } {
+  const dayNo = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86400_000);
+  const target = dayNo(date);
+  const at = Date.parse(fromWall(date, allDay ? "00:00" : time ?? "00:00") ?? "");
+  const timed = allDay || time !== null;
+  const rows = events.map((ev) => {
+    const first = dayNo(wallParts(ev.start).date);
+    const last = Math.max(first, dayNo(wallParts(new Date(Date.parse(ev.end) - 1).toISOString()).date));
+    const days = target < first ? first - target : target > last ? target - last : 0;
+    const diff = timed && ev.allDay === allDay ? Math.abs(Date.parse(ev.start) - at) : Infinity;
+    const match: NearMatch = diff === 0 ? "exact" : !allDay && diff <= NEAR_MS ? "close" : null;
+    const similar = days <= SIMILAR_DAYS && similarTitles(ev.title, title);
+    const rank = match === "exact" ? 0 : similar ? 1 : match === "close" ? 2 : 3;
+    return { ev, match, similar, sameDay: days === 0, days, rank, gap: match ? diff : Infinity };
+  });
+  type Row = (typeof rows)[number];
+  const byStart = (a: Row, b: Row) => Date.parse(a.ev.start) - Date.parse(b.ev.start);
+  const strip = ({ ev, match, similar, sameDay }: Row): RankedNear<T> => ({ ev, match, similar, sameDay });
+  const top = rows.filter((r) => r.sameDay || r.match || r.similar)
+    .sort((a, b) => a.rank - b.rank || a.days - b.days || (a.gap === b.gap ? 0 : a.gap - b.gap) || byStart(a, b));
+  // A name used every week would fill the list: the nearest few are enough.
+  const far = new Set(top.filter((r) => !r.sameDay && !r.match).slice(3));
+  return {
+    day: top.filter((r) => !far.has(r)).map(strip),
+    around: rows.filter((r) => !r.sameDay && !r.match && (!r.similar || far.has(r)) && r.days <= NEAR_DAYS)
+      .sort((a, b) => a.days - b.days || byStart(a, b)).map(strip),
+  };
+}

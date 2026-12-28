@@ -12,6 +12,7 @@ import { decrypt, encrypt, newFeedToken, sha256 } from "@/lib/calendar/crypto";
 import { deleteTeamCalendar, refreshAccessToken, revokeToken } from "@/lib/calendar/google";
 import { queueGoogleSync } from "@/lib/calendar/google-sync";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { calendarDate, calendarToTeamEvent, dropDraftTeamEvent, linkedTeamEvent, rekeyTeamEvent, repointTeamEvent, teamEventFromCalendar } from "@/lib/events-link";
 import type { CalendarEventRow, EditScope, EventInput, RsvpResponse } from "@/lib/calendar/types";
 
 export interface ActionResult {
@@ -19,6 +20,8 @@ export interface ActionResult {
   error?: string;
   message?: string;
   id?: string;
+  /** The draft team event that was just made from this event. */
+  teamEventId?: string;
 }
 
 const clip = (s: string | null | undefined, n: number) => {
@@ -107,6 +110,43 @@ async function setCountdown(sb: Awaited<ReturnType<typeof createClient>>, id: st
   if (error) console.error("[calendar] countdown", error.message);
 }
 
+/** Keep the linked team event's title, time and place the same as the Calendar's. */
+async function followTeamEvent(id: string, occurrence: string, now: Parameters<typeof calendarToTeamEvent>[3], me: string) {
+  await calendarToTeamEvent(createAdminClient(), id, occurrence, now, me).catch((e) => console.error("[calendar] team event", e));
+}
+
+/** The "Make it a team event" box, once the Calendar event itself is saved. Problems go in the message: the save stands. */
+async function applyTeamEvent(
+  sb: Awaited<ReturnType<typeof createClient>>, me: string, eventId: string, occurrence: string, want: EventInput["teamEvent"], res: ActionResult,
+): Promise<ActionResult> {
+  if (!want) return res;
+  const admin = createAdminClient();
+  const linked = await linkedTeamEvent(admin, eventId, occurrence);
+  if (want.on && want.linkId) {
+    if (linked) return linked.id === want.linkId ? res : { ...res, message: `${res.message} It already has another team event, so nothing was linked.` };
+    const now = await calendarDate(sb, eventId, occurrence);
+    if (!now) return { ...res, message: `${res.message} It isn't linked, though: it has to be approved first.` };
+    const r = await repointTeamEvent(admin, want.linkId, eventId, occurrence);
+    if ("error" in r) return { ...res, message: `${res.message} It isn't linked, though: ${r.error}` };
+    await followTeamEvent(eventId, occurrence, { title: now.title, location: now.location, starts_at: now.start, ends_at: now.end, all_day: now.allDay }, me);
+    let extra = "";
+    if (want.dropOther && r.old && !r.old.occurrence && r.old.id !== eventId) {
+      // Their own rights decide whether it may go.
+      const { count } = await sb.from("calendar_events").delete({ count: "exact" }).eq("id", r.old.id);
+      extra = count ? " Its other calendar entry is deleted." : " Its other calendar entry is still there: you don't have permission to delete it.";
+    }
+    return { ...res, message: `${res.message} Linked to its team event.${extra}`, teamEventId: r.status === "draft" ? want.linkId : undefined };
+  }
+  if (want.on === Boolean(linked)) return res;
+  if (want.on) {
+    const r = await teamEventFromCalendar(admin, eventId, occurrence, want.type, me);
+    return "error" in r ? { ...res, message: `${res.message} It isn't in Team Events, though: ${r.error}` } : { ...res, teamEventId: r.id };
+  }
+  const { data: manages } = await sb.rpc("evt_manages", { e: linked!.id });
+  const problem = manages === true ? await dropDraftTeamEvent(admin, linked!.id) : "only its organizers can take it out of Team Events.";
+  return { ...res, message: problem ? `${res.message} Still in Team Events: ${problem}` : `${res.message} Taken out of Team Events.` };
+}
+
 function revalidate(meetings = false) {
   revalidatePath("/portal/calendar");
   revalidatePath("/portal/calendar/requests");
@@ -120,7 +160,7 @@ function alertApprovers(title: string, when: string, who: string) {
     const approvers = await membersWithPermission("approve_requests");
     await notifyMembers(approvers, {
       title: `Calendar request: ${title}`,
-      message: `${who} asked to add "${title}" (${when}) as a team event.`,
+      message: `${who} asked to add "${title}" (${when}) to the team calendar.`,
       path: "/portal/calendar/requests",
     });
   });
@@ -168,6 +208,26 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     tags: cleanTags(input.tags),
   };
 
+  // Making it a team event: check before anything is saved.
+  if (input.mode !== "team") input.teamEvent = undefined;
+  if (input.teamEvent?.on && input.teamEvent.linkId) {
+    const { data: manages } = await sb.rpc("evt_manages", { e: input.teamEvent.linkId });
+    if (manages !== true) return { error: "Only that team event's organizers can link it." };
+    if (rrule && !(input.id && input.scope === "this")) return { error: "A team event is for one date. Save the repeating event first, then pick the date." };
+  } else if (input.teamEvent?.on) {
+    const [{ data: may }, { data: type }] = await Promise.all([
+      sb.rpc("evt_can", { want: "create" }),
+      sb.from("evt_types").select("category_id").eq("key", input.teamEvent.type).eq("archived", false).maybeSingle(),
+    ]);
+    // An event that's already linked sends no type; applyTeamEvent leaves it alone.
+    if (input.teamEvent.type || !input.id) {
+      if (may !== true) return { error: "You don't have permission to create team events." };
+      if (!type) return { error: "Pick what kind of team event it is." };
+      if (rrule && !(input.id && input.scope === "this")) return { error: "A team event is for one date. Save the repeating event first, then pick the date." };
+      fields.category_id ??= (type.category_id as string | null) ?? null;
+    }
+  }
+
   // ---- create ---------------------------------------------------------
   if (!input.id) {
     let status: "approved" | "pending" = "approved";
@@ -192,11 +252,11 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     if (input.countdown) await setCountdown(sb, id, true);
     if (status === "pending") alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
     revalidate(true);
-    return {
+    return applyTeamEvent(sb, me.id, id, "", input.teamEvent, {
       ok: true,
       id,
       message: status === "pending" ? "Sent for approval. It shows on the calendar once an approver says yes." : "Event added.",
-    };
+    });
   }
 
   // ---- edit -----------------------------------------------------------
@@ -224,7 +284,9 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     );
     if (error) return { error: error.message };
     revalidate(true);
-    return { ok: true, id: ev.id, message: "Updated this date only." };
+    const key = new Date(input.occurrence).toISOString();
+    await followTeamEvent(ev.id, key, { title, location: fields.location, ...times, all_day: ev.all_day }, me.id);
+    return applyTeamEvent(sb, me.id, ev.id, key, input.teamEvent, { ok: true, id: ev.id, message: "Updated this date only." });
   }
 
   // Status + privacy when switching between personal and team.
@@ -238,14 +300,19 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
     is_private = false;
     const behalf = ev.on_behalf_of !== null;
     status = perms.has("create_team_event") && !behalf ? "approved" : "pending";
-    if (status === "pending") message = "Sent for approval as a team event.";
+    if (status === "pending") message = "Sent for approval. It goes on the team calendar once an approver says yes.";
   }
   const groupsToSet = input.mode === "personal" ? [] : groupIds;
 
   const iAmOwner = ev.created_by === me.id || ev.on_behalf_of === me.id
     || students.some((st) => st.id === ev.created_by || st.id === ev.on_behalf_of);
   if (input.mode === "personal" && !ev.is_private && !iAmOwner) {
-    return { error: "Only the person who created this team event can turn it into a personal one." };
+    return { error: "Only the person who created this event can turn it into a personal one." };
+  }
+  if (input.mode === "personal" && !ev.is_private) {
+    const { count } = await createAdminClient().from("evt_events").select("id", { count: "exact", head: true })
+      .eq("calendar_event_id", ev.id).not("status", "in", "(declined,cancelled)");
+    if (count) return { error: "This is also in Team Events, so it can't be personal. Take it out of Team Events first." };
   }
 
   if (scope === "following" && ev.rrule && input.occurrence && Date.parse(input.occurrence) > Date.parse(ev.starts_at)) {
@@ -291,8 +358,12 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
   if (status === "pending" && ev.status !== "pending") {
     alertApprovers(title, formatRange(times.starts_at, times.ends_at, fields.all_day), me.full_name || me.username);
   }
+  await rekeyTeamEvent(createAdminClient(), ev.id, ev, { rrule, starts_at: times.starts_at });
+  if (!rrule || !ev.rrule) {
+    await followTeamEvent(ev.id, rrule ? new Date(times.starts_at).toISOString() : "", { title, location: fields.location, ...times, all_day: fields.all_day }, me.id);
+  }
   revalidate(true);
-  return { ok: true, id: ev.id, message };
+  return applyTeamEvent(sb, me.id, ev.id, "", rrule ? undefined : input.teamEvent, { ok: true, id: ev.id, message });
 }
 
 // ---------------------------------------------------------------------------
@@ -410,7 +481,7 @@ export async function decideRequest(formData: FormData): Promise<void> {
       message:
         decision === "approved"
           ? `"${ev.title}" (${formatRange(ev.starts_at as string, ev.ends_at as string, Boolean(ev.all_day))}) is now on the team calendar.${note ? `\n\nNote: ${note}` : ""}`
-          : `"${ev.title}" wasn't approved as a team event.${note ? `\n\nNote: ${note}` : ""} You can edit it and send it again.`,
+          : `"${ev.title}" wasn't approved for the team calendar.${note ? `\n\nNote: ${note}` : ""} You can edit it and send it again.`,
       path: "/portal/calendar",
     });
   });

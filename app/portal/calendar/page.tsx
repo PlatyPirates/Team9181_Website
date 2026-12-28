@@ -8,7 +8,10 @@ import { eyebrow, h1, muted, errorBox, hintBox } from "./styles";
 
 export const metadata: Metadata = { title: "Team Calendar" };
 
-export default async function CalendarPage() {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ event?: string; occ?: string }> }) {
+  const q = await searchParams;
+  // ?event= opens that event (the link back from Team Events).
+  const open = /^[0-9a-f-]{36}$/i.test(q.event ?? "") ? { eventId: q.event!, occurrence: typeof q.occ === "string" ? q.occ : "" } : null;
   const member = await requireMember("/portal/calendar");
   let ctx;
   try {
@@ -40,7 +43,7 @@ export default async function CalendarPage() {
                 : "The calendar is view-only for members right now. Leads can still make changes. Turn it off under Admin > Site & server usage."}
             </p>
           )}
-          <CalendarClient ctx={ctx} />
+          <CalendarClient ctx={ctx} open={open} />
         </>
       ) : (
         <p className={`mt-6 ${errorBox}`}>

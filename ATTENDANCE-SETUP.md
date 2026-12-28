@@ -73,6 +73,15 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
   Someone who has the old version open is asked to look again before deciding.
 - Team Admins can keep their own requests quiet in My hours or Settings → My settings.
 
+## Leaderboards (0105)
+
+- Run `0105_attendance_leaderboards.sql` after 0104. Until then the season, Week and Month still work.
+- Attendance → Settings → Leaderboards adds a season, a leaderboard for set dates, or one that starts over every
+  week, every month, or every N days, weeks or months. They show as choices on the Hours tab, with earlier
+  rounds kept behind "← Earlier". Week and Month have the same arrows.
+- Only a **season** changes the season totals in My hours, People, Metrics and the dashboards.
+- "Show on the Attendance home" ticks which ones are on the Attendance home: the season, any others, or several. No hours are ever deleted.
+
 ## How it stays cheap on Vercel
 
 - Check in/out, the on-deck list, the kiosk screen and Find my name call Supabase directly from

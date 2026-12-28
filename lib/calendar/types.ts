@@ -157,6 +157,14 @@ export interface EventInput {
   makePublic: boolean;
   /** Shows in the Season countdown on the dashboards. Undefined: left as it is. */
   countdown?: boolean;
+  /** Also in the Team Events app, as this type. Undefined: left as it is. */
+  teamEvent?: {
+    on: boolean; type: string;
+    /** Use this team event, instead of making one. */
+    linkId?: string;
+    /** Delete the Calendar entry it had before. */
+    dropOther?: boolean;
+  };
   recurrence: Recurrence;
 }
 

@@ -7,9 +7,9 @@ import { whenLabel } from "@/lib/events";
 import { LinkForm } from "../_components/LinkForm";
 import { PageHead, muted, panel } from "../_components/ui";
 
-export const metadata: Metadata = { title: "Sign-up sheet · Team Events" };
+export const metadata: Metadata = { title: "Make it a team event · Team Events" };
 
-// From a Calendar event: go to its team event, or (with Create) add a sign-up sheet to it.
+// From a Calendar event: go to its team event, or (with Create) make it one.
 export default async function LinkPage({ searchParams }: { searchParams: Promise<{ event?: string; occ?: string }> }) {
   const q = await searchParams;
   const ctx = await requireEvt("/portal/events/link");
@@ -31,11 +31,11 @@ export default async function LinkPage({ searchParams }: { searchParams: Promise
       <div className={`${panel} mt-6`}>
         {ctx.can("create") ? (
           <>
-            <p className="mb-3">This Calendar event doesn&apos;t have a sign-up sheet yet. Add one to take sign-ups, check people in and count their hours.</p>
+            <p className="mb-3">This Calendar event isn&apos;t in Team Events yet. Add it to take sign-ups, check people in and count their hours. It starts as a Draft.</p>
             <LinkForm calId={calId} occ={occ} types={types} />
           </>
         ) : (
-          <p className={muted}>This Calendar event doesn&apos;t have a sign-up sheet. <Link className="underline" href="/portal/events">See team events</Link>.</p>
+          <p className={muted}>This Calendar event isn&apos;t in Team Events. <Link className="underline" href="/portal/events">See team events</Link>.</p>
         )}
       </div>
     </main>

@@ -9,7 +9,10 @@ import { describeRecurrence, parseRRule } from "@/lib/calendar/recurrence";
 import { wallToUtc } from "@/lib/calendar/time";
 import { saveEvent } from "./actions";
 import { createCategory } from "./admin/actions";
-import { btnCta, btnGhost, chip, errorBox, hintBox, inputBase, inputCls, labelCls, muted } from "./styles";
+import TeamMatches from "./TeamMatches";
+import { wallParts, type NearTeamEvent } from "@/lib/events";
+import { fetchTeamEvent, type TeamEventInfo } from "./EventSignup";
+import { btnCta, btnGhost, btnSmall, chip, errorBox, hintBox, inputBase, inputCls, labelCls, muted } from "./styles";
 
 export type FormTarget =
   | { kind: "new"; date: string; time: string | null }
@@ -90,17 +93,27 @@ function initial(ctx: CalendarContext, target: FormTarget): EventInput {
 
 export default function EventForm({
   ctx, target, onClose, onDone,
-}: { ctx: CalendarContext; target: FormTarget; onClose: () => void; onDone: (message?: string) => void }) {
+}: { ctx: CalendarContext; target: FormTarget; onClose: () => void; onDone: (message?: string, teamEventId?: string) => void }) {
   const [v, setV] = useState<EventInput>(() => initial(ctx, target));
   const [tagDraft, setTagDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [cats, setCats] = useState<CalendarCategory[]>(ctx.categories);
+  const [team, setTeam] = useState<TeamEventInfo | null>(null);
+  /** The team event picked from the suggestions, linked when this is saved. */
+  const [picked, setPicked] = useState<NearTeamEvent | null>(null);
+  // The time on a new event is only a placeholder until they pick one.
+  const [timed, setTimed] = useState(target.kind === "edit" || target.time !== null);
   const [newCat, setNewCat] = useState<{ name: string; color: string } | null>(null);
 
   const has = (p: (typeof ctx.perms)[number]) => ctx.perms.includes(p);
   const isEdit = target.kind === "edit";
   const onlyThisDate = isEdit && target.scope === "this" && Boolean(target.event.rrule);
+  // A team event is one date: a one-off, or one date of a series.
+  const oneDate = onlyThisDate || v.recurrence.freq === "none";
+  const linked = team?.event ?? null;
+  const teamOn = v.teamEvent?.on ?? Boolean(linked);
+  const showTeam = v.mode === "team" && Boolean(team && (linked || team.canCreate));
   const canTeam = has("create_team_event") || has("request_team_event") || (v.forStudent !== null && has("create_for_student"));
   const canPersonal = has("create_personal") || (v.forStudent !== null && has("create_for_student"));
   const willNeedApproval = v.mode === "team" && (!has("create_team_event") || v.forStudent !== null)
@@ -116,6 +129,16 @@ export default function EventForm({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // Is this date already in Team Events, and may I add it? (A whole series can't be.)
+  const calId = target.kind === "edit" ? target.event.id : null;
+  const occ = target.kind === "edit" ? target.occurrence : "";
+  const wholeSeries = target.kind === "edit" && Boolean(target.event.rrule) && target.scope !== "this";
+  useEffect(() => {
+    let alive = true;
+    fetchTeamEvent(wholeSeries ? null : calId, occ).then((j) => alive && setTeam(j)).catch(() => {});
+    return () => { alive = false; };
+  }, [calId, occ, wholeSeries]);
 
   const set = <K extends keyof EventInput>(k: K, val: EventInput[K]) => setV((p) => ({ ...p, [k]: val }));
   const setRec = <K extends keyof Recurrence>(k: K, val: Recurrence[K]) => setV((p) => ({ ...p, recurrence: { ...p.recurrence, [k]: val } }));
@@ -140,12 +163,31 @@ export default function EventForm({
     e.preventDefault();
     setError(null);
     const payload = { ...v, tags: tagDraft.trim() ? [...v.tags, ...tagDraft.split(",").map((t) => t.trim()).filter(Boolean)] : v.tags };
+    if (!showTeam || !oneDate || wholeSeries) payload.teamEvent = undefined;
+    else if (picked) payload.teamEvent = { on: true, type: "", linkId: picked.id, dropOther: v.teamEvent?.dropOther };
     startTransition(async () => {
       const res = await saveEvent(payload);
       if (res.error) setError(res.error);
-      else onDone(res.message);
+      else onDone(res.message, res.teamEventId);
     });
   };
+
+  // Link to a team event: take its time, and its title, place and details where nothing is typed yet.
+  const linkTo = (ev: NearTeamEvent) => {
+    const s = wallParts(ev.start);
+    const e = wallParts(ev.allDay ? new Date(Date.parse(ev.end) - 86400_000).toISOString() : ev.end);
+    setPicked(ev);
+    setTimed(true);
+    setV((p) => ({
+      ...p, allDay: ev.allDay, startDate: s.date, endDate: e.date,
+      startTime: ev.allDay ? p.startTime : s.time, endTime: ev.allDay ? p.endTime : e.time,
+      title: p.title.trim() ? p.title : ev.title,
+      location: p.location.trim() ? p.location : ev.location ?? "",
+      description: p.description.trim() ? p.description : ev.description ?? "",
+      teamEvent: undefined,
+    }));
+  };
+  const otherEntry = picked?.calendarId && picked.calendarId !== calId ? picked : null;
 
   const makeCategory = () => {
     if (!newCat?.name.trim()) return;
@@ -175,7 +217,7 @@ export default function EventForm({
 
         {error && <p className={`mt-3 ${errorBox}`} role="alert">{error}</p>}
 
-        <div className="mt-4 grid gap-4">
+        <div className="mt-4 grid grid-cols-1 gap-4">
           <div>
             <label className={labelCls} htmlFor="ev-title">Title</label>
             <input id="ev-title" className={inputCls} value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={200} required autoFocus />
@@ -203,7 +245,7 @@ export default function EventForm({
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="radio" name="mode" checked={v.mode === "team"} disabled={!canTeam} onChange={() => set("mode", "team")} />
-                  Team event
+                  Team
                 </label>
               </div>
               {v.mode === "team" && (
@@ -239,20 +281,79 @@ export default function EventForm({
             </fieldset>
           )}
 
+          {showTeam && (
+            <div className="grid gap-2 rounded border border-[color:var(--p-border)] p-3 text-sm">
+              {picked && oneDate && !wholeSeries ? (
+                <div className={`${hintBox} grid gap-2`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <p className="min-w-0 flex-1 basis-56"><b>Links to “{picked.title}” in Team Events when you save.</b>
+                      <span className={`block text-xs ${muted}`}>If the title, time or place here is different, the team event changes to match.</span></p>
+                    <button type="button" className={btnSmall} onClick={() => { setPicked(null); set("teamEvent", undefined); }}>Don&apos;t link</button>
+                  </div>
+                  {otherEntry && (otherEntry.occurrence ? (
+                    <p className={`text-xs ${muted}`}>It&apos;s also on the calendar as one date of a repeating event. That date stays: remove it yourself if it&apos;s a copy.</p>
+                  ) : (
+                    <label className="flex items-start gap-2">
+                      <input type="checkbox" className="mt-1" checked={Boolean(v.teamEvent?.dropOther)} onChange={(e) => set("teamEvent", { on: true, type: "", linkId: picked.id, dropOther: e.target.checked })} />
+                      <span>Delete its other calendar entry
+                        <span className={`block text-xs ${muted}`}>It&apos;s on the calendar twice now. This deletes the other one for good, with any RSVPs and comments on it.{" "}
+                          <a href={`/portal/calendar?event=${otherEntry.calendarId}`} target="_blank" rel="noreferrer" className="underline">See it first</a></span></span>
+                    </label>
+                  ))}
+                </div>
+              ) : (<>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox" className="mt-1" checked={(oneDate && !wholeSeries) && teamOn}
+                  disabled={!oneDate || wholeSeries || Boolean(linked && (linked.status !== "draft" || !linked.manages))}
+                  onChange={(e) => set("teamEvent", { on: e.target.checked, type: v.teamEvent?.type ?? "" })}
+                />
+                <span><strong>{linked ? "In Team Events" : "Make it a team event"}</strong>
+                  <span className={`block text-xs ${muted}`}>
+                    {!oneDate || wholeSeries
+                      ? "A team event is for one date. Save this, then click the date you want and choose “Make this a team event”."
+                      : linked
+                        ? "They're linked: changing the title, time or place here changes it there too."
+                        : "Adds it to the Team Events app as a draft, linked to this event, for sign-ups, check-in and hours. You publish it from there."}
+                  </span>
+                </span>
+              </label>
+              {oneDate && !wholeSeries && teamOn && !linked && team && (
+                <div>
+                  <label className={labelCls} htmlFor="ev-team-type">What kind of team event is it?</label>
+                  <select id="ev-team-type" required className={`${inputBase} w-auto`} value={v.teamEvent?.type ?? ""} onChange={(e) => set("teamEvent", { on: true, type: e.target.value })}>
+                    <option value="">Pick one</option>
+                    {team.types.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+                  </select>
+                </div>
+              )}
+              {linked && teamOn && (
+                <a href={`/portal/events/${linked.id}${linked.status === "draft" && linked.manages ? "/edit" : ""}`} target="_blank" rel="noreferrer" className="text-[color:var(--p-accent)] underline">
+                  {linked.status === "draft" ? "It's a draft: finish and publish it" : "Open the team event"} (new tab)
+                </a>
+              )}
+              {linked && !teamOn && <p className={`${hintBox} text-xs`}>Saving takes the draft out of Team Events, with anything filled in there. This Calendar event stays.</p>}
+              {!linked && oneDate && !wholeSeries && (
+                <TeamMatches calId={calId} date={v.startDate} time={timed && v.startTime ? v.startTime : null} allDay={v.allDay} title={v.title} canLink={!willNeedApproval} onLink={linkTo} />
+              )}
+              </>)}
+            </div>
+          )}
+
           {/* When */}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className={labelCls} htmlFor="ev-sd">Starts</label>
               <div className="flex gap-2">
-                <input id="ev-sd" type="date" className={inputCls} value={v.startDate} onChange={(e) => set("startDate", e.target.value)} required />
-                {!v.allDay && <input type="time" aria-label="Start time" className={`${inputBase} w-32`} value={v.startTime} onChange={(e) => set("startTime", e.target.value)} required />}
+                <input id="ev-sd" type="date" className={`${inputCls} min-w-0`} value={v.startDate} onChange={(e) => set("startDate", e.target.value)} required />
+                {!v.allDay && <input type="time" aria-label="Start time" className={`${inputBase} w-28 sm:w-32`} value={v.startTime} onChange={(e) => { set("startTime", e.target.value); setTimed(true); }} required />}
               </div>
             </div>
             <div>
               <label className={labelCls} htmlFor="ev-ed">Ends</label>
               <div className="flex gap-2">
-                <input id="ev-ed" type="date" className={inputCls} value={v.endDate} onChange={(e) => set("endDate", e.target.value)} required />
-                {!v.allDay && <input type="time" aria-label="End time" className={`${inputBase} w-32`} value={v.endTime} onChange={(e) => set("endTime", e.target.value)} required />}
+                <input id="ev-ed" type="date" className={`${inputCls} min-w-0`} value={v.endDate} onChange={(e) => set("endDate", e.target.value)} required />
+                {!v.allDay && <input type="time" aria-label="End time" className={`${inputBase} w-28 sm:w-32`} value={v.endTime} onChange={(e) => set("endTime", e.target.value)} required />}
               </div>
             </div>
           </div>
@@ -335,7 +436,7 @@ export default function EventForm({
             </fieldset>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className={labelCls} htmlFor="ev-loc">Location</label>
               <input id="ev-loc" className={inputCls} value={v.location} onChange={(e) => set("location", e.target.value)} maxLength={300} placeholder="Shop, school, address…" />
@@ -349,7 +450,7 @@ export default function EventForm({
           </div>
 
           {!onlyThisDate && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls} htmlFor="ev-cat">Category</label>
                 <div className="flex items-center gap-2">

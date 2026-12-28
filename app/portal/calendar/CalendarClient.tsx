@@ -26,14 +26,16 @@ const browserZone = () => {
   }
 };
 
-export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
+export default function CalendarClient({ ctx, open = null }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null }) {
   const calRef = useRef<FullCalendar>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(ctx.hiddenGroups));
   const [localTz, setLocalTz] = useState(ctx.showLocalTz);
   const [size, setSize] = useState<CalSize>(ctx.calSize);
-  const [panel, setPanel] = useState<{ eventId: string; occurrence: string } | null>(null);
+  const [panel, setPanel] = useState<{ eventId: string; occurrence: string } | null>(open);
   const [form, setForm] = useState<FormTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /** The team event just made from the form. Stays up until it's closed. */
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const narrow = useNarrowScreen();
@@ -181,8 +183,9 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
     setPanel({ eventId: e.eventId, occurrence: e.occurrence });
   };
 
-  const done = (message?: string) => {
+  const done = (message?: string, teamEventId?: string) => {
     setForm(null);
+    setDraftId(teamEventId ?? null);
     if (message) {
       setToast(message);
       setTimeout(() => setToast(null), 5000);
@@ -277,6 +280,13 @@ export default function CalendarClient({ ctx }: { ctx: CalendarContext }) {
       </div>
 
       {toast && <p className={`mt-3 ${hintBox}`} role="status">{toast}</p>}
+      {draftId && (
+        <div className={`mt-3 flex flex-wrap items-center gap-3 ${hintBox}`} role="status">
+          <span>It&apos;s in Team Events as a draft. Fill in the rest there, then publish it.</span>
+          <a href={`/portal/events/${draftId}/edit`} className={btnCta}>Finish the team event</a>
+          <button type="button" className={`text-xs ${muted} underline`} onClick={() => setDraftId(null)}>Later</button>
+        </div>
+      )}
       {loadError && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{loadError}</p>}
 
       <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 sm:mx-0 sm:p-4`}>

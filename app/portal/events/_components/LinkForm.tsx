@@ -21,7 +21,7 @@ export function LinkForm({ calId, occ, types }: { calId: string; occ: string; ty
         </select>
       </Field>
       <div className="flex flex-wrap items-center gap-3">
-        <button disabled={pending} className={btnCta}>{pending ? "Adding…" : "Add a sign-up sheet"}</button>
+        <button disabled={pending} className={btnCta}>{pending ? "Adding…" : "Make it a team event"}</button>
         <SavedNote state={state} />
       </div>
     </form>

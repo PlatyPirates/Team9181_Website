@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import { SCOPES, wallParts, type EvtEvent, type EvtType } from "@/lib/events";
+import { SCOPES, wallParts, type EvtEvent, type EvtType, type NearEvent } from "@/lib/events";
 import { saveEvent, type ActionState } from "../actions";
+import { CalendarMatches } from "./CalendarMatches";
 import { Field, btnCta, errorBox, inputCls, muted, panel } from "./ui";
 
 export function EventForm({ mode, types, subteams, event, scouting }: {
@@ -15,6 +16,11 @@ export function EventForm({ mode, types, subteams, event, scouting }: {
   const e = wallParts(event?.all_day && event ? new Date(Date.parse(event.ends_at) - 86400_000).toISOString() : event?.ends_at);
   const c = wallParts(event?.closes_at);
   const [allDay, setAllDay] = useState(!!event?.all_day);
+  const [when, setWhen] = useState({ date: s.date, start: s.time || "09:00", end: e.time || "12:00", endDate: e.date !== s.date ? e.date : "" });
+  // 9:00 is only a placeholder: Calendar suggestions go by time once they've picked one.
+  const [timed, setTimed] = useState(!!event);
+  const [linked, setLinked] = useState<NearEvent | null>(null);
+  const form = useRef<HTMLFormElement>(null);
   const [scope, setScope] = useState<string>(event?.signup_scope ?? "everyone");
   // No type picked up front on a new event, so nobody keeps the first one by accident.
   const [type, setType] = useState(event?.type_key ?? "");
@@ -23,8 +29,22 @@ export function EventForm({ mode, types, subteams, event, scouting }: {
     if (state.ok && state.id) router.push(`/portal/events/${state.id}`);
   }, [state, router]);
 
+  // Link to a Calendar event: take its time, and its title, place and details where nothing is typed yet.
+  const link = (ev: NearEvent) => {
+    const a = wallParts(ev.start);
+    const z = wallParts(ev.allDay ? new Date(Date.parse(ev.end) - 86400_000).toISOString() : ev.end);
+    setAllDay(ev.allDay);
+    setWhen((w) => ({ date: a.date, start: ev.allDay ? w.start : a.time, end: ev.allDay ? w.end : z.time, endDate: z.date !== a.date ? z.date : "" }));
+    setTimed(true);
+    for (const [name, value] of [["title", ev.title], ["location", ev.location], ["summary", ev.description]] as const) {
+      const el = form.current?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (el && !el.value.trim() && value) el.value = value;
+    }
+    setLinked(ev);
+  };
+
   return (
-    <form onSubmit={submit} className={`${panel} space-y-5`}>
+    <form ref={form} onSubmit={submit} className={`${panel} space-y-5`}>
       {event && <input type="hidden" name="id" value={event.id} />}
       <input type="hidden" name="mode" value={mode} />
       {state.error && <p className={errorBox} role="alert">{state.error}</p>}
@@ -56,12 +76,19 @@ export function EventForm({ mode, types, subteams, event, scouting }: {
       <Field label="Title"><input name="title" required maxLength={200} defaultValue={event?.title} className={inputCls} placeholder="Food bank packing night" /></Field>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Date"><input type="date" name="date" required defaultValue={s.date} className={inputCls} /></Field>
-        {!allDay && <Field label="Starts"><input type="time" name="start" required defaultValue={s.time || "09:00"} className={inputCls} /></Field>}
-        {!allDay && <Field label="Ends"><input type="time" name="end" required defaultValue={e.time || "12:00"} className={inputCls} /></Field>}
-        <Field label="Ends on (if another day)"><input type="date" name="end_date" defaultValue={e.date !== s.date ? e.date : ""} className={inputCls} /></Field>
+        <Field label="Date"><input type="date" name="date" required value={when.date} onChange={(x) => setWhen({ ...when, date: x.target.value })} className={inputCls} /></Field>
+        {!allDay && <Field label="Starts"><input type="time" name="start" required value={when.start} onChange={(x) => { setWhen({ ...when, start: x.target.value }); setTimed(true); }} className={inputCls} /></Field>}
+        {!allDay && <Field label="Ends"><input type="time" name="end" required value={when.end} onChange={(x) => setWhen({ ...when, end: x.target.value })} className={inputCls} /></Field>}
+        <Field label="Ends on (if another day)"><input type="date" name="end_date" value={when.endDate} onChange={(x) => setWhen({ ...when, endDate: x.target.value })} className={inputCls} /></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="all_day" checked={allDay} onChange={(x) => setAllDay(x.target.checked)} /> All day (or several days, like a competition)</label>
+      {mode === "create" && (
+        <>
+          {linked && <input type="hidden" name="calendar_event_id" value={linked.id} />}
+          {linked && <input type="hidden" name="occurrence" value={linked.occurrence} />}
+          <CalendarMatches date={when.date} time={timed && when.start ? when.start : null} allDay={allDay} linked={linked} onLink={link} onUnlink={() => setLinked(null)} />
+        </>
+      )}
 
       <Field label="Where"><input name="location" maxLength={300} defaultValue={event?.location ?? ""} className={inputCls} placeholder="Harbor Food Bank, 120 Main St" /></Field>
       <Field label="What the crew will do" hint="Shown to everyone on the event page.">
@@ -99,7 +126,7 @@ export function EventForm({ mode, types, subteams, event, scouting }: {
           <span>Needs a parent&apos;s OK for each student <span className={muted}>(overnight trips, off-site events)</span></span></label>
         <label className="flex items-start gap-2"><input type="checkbox" name="reflection_required" defaultChecked={event ? event.reflection_required : !!t?.reflection_required} key={type} className="mt-1" />
           <span>Ask everyone who was there for a short reflection</span></label>
-        {mode === "create" && (
+        {mode === "create" && !linked && (
           <label className="flex items-start gap-2"><input type="checkbox" name="public" className="mt-1" />
             <span>Show it on the public calendar too</span></label>
         )}
@@ -134,10 +161,13 @@ export function EventForm({ mode, types, subteams, event, scouting }: {
             <button name="status" value="open" disabled={pending} className={btnCta}>Create and open sign-ups</button>
           </>
         ) : (
-          <button disabled={pending} className={btnCta}>{pending ? "Saving…" : mode === "pitch" ? "Send pitch" : "Save"}</button>
+          <>
+            <button disabled={pending} className={btnCta}>{pending ? "Saving…" : mode === "pitch" ? "Send pitch" : event?.status === "draft" ? "Save draft" : "Save"}</button>
+            {mode === "edit" && event?.status === "draft" && <button name="status" value="open" disabled={pending} className={btnCta}>Save and publish (open sign-ups)</button>}
+          </>
         )}
       </div>
-      {mode === "create" && <p className={`text-xs ${muted}`}>It goes on the team Calendar right away. Add shifts and roles on the next page.</p>}
+      {mode === "create" && <p className={`text-xs ${muted}`}>{linked ? "It stays linked to the Calendar event." : "It goes on the team Calendar right away."} Add shifts and roles on the next page.</p>}
     </form>
   );
 }

@@ -12,6 +12,7 @@ import { queueGoogleSync } from "@/lib/calendar/google-sync";
 import { crewOf, notifyEvt, organizersOf, parentsOf, withEvtPerm } from "@/lib/events-notify";
 import { eventFolder, getFile, startUpload, trashFile } from "@/lib/events-drive";
 import { ATT_BOARD_TAG } from "@/lib/attendance-server";
+import { calendarDate, linkedTeamEvent, setupNewEvent, teamEventFromCalendar } from "@/lib/events-link";
 
 export type ActionState = { error?: string; ok?: boolean; message?: string; id?: string; savedAt?: number };
 
@@ -81,14 +82,6 @@ async function syncCalendar(admin: ReturnType<typeof createAdminClient>, ev: Evt
   revalidatePath("/portal/calendar");
 }
 
-async function setupNewEvent(admin: ReturnType<typeof createAdminClient>, id: string, ev: Pick<EvtEvent, "starts_at" | "ends_at">, organizers: string[], by: string) {
-  await admin.from("evt_private").upsert({ event_id: id }, { onConflict: "event_id", ignoreDuplicates: true });
-  const { count } = await admin.from("evt_shifts").select("id", { count: "exact", head: true }).eq("event_id", id);
-  if (!count) await admin.from("evt_shifts").insert({ event_id: id, label: "Whole event", starts_at: ev.starts_at, ends_at: ev.ends_at, is_default: true });
-  const rows = Array.from(new Set(organizers)).map((member_id) => ({ event_id: id, member_id, added_by: by }));
-  if (rows.length) await admin.from("evt_organizers").upsert(rows, { onConflict: "event_id,member_id", ignoreDuplicates: true });
-}
-
 // ---------------------------------------------------------------------------
 // Create, pitch, edit
 // ---------------------------------------------------------------------------
@@ -156,6 +149,10 @@ export async function saveEvent(_: ActionState, fd: FormData): Promise<ActionSta
         }));
       }
       refresh(id);
+      if (before.status === "draft" && str(fd, "status", 10) === "open") {
+        const r = await setEventStatus(id, "open");
+        return r.error ? { error: `Saved, but it isn't published: ${r.error}` } : { ok: true, id, message: "Published. It's open for sign-up." };
+      }
       return { ok: true, id, message: "Saved." };
     }
 
@@ -179,11 +176,26 @@ export async function saveEvent(_: ActionState, fd: FormData): Promise<ActionSta
 
     if (!c.can("create")) return { error: "You don't have permission to create events. Pitch it instead." };
     const status = str(fd, "status", 10) === "open" ? "open" : "draft";
-    const calId = await createCalendarEvent(admin, f as EvtEvent, me.id, fd.get("public") === "on");
-    const { data, error } = await admin.from("evt_events").insert({ ...f, status, calendar_event_id: calId, created_by: me.id }).select("id").single();
+    // Linked to an event that's already on the Calendar, or a new one is added for it.
+    const linkId = str(fd, "calendar_event_id", 40);
+    let occurrence = "";
+    let now: Awaited<ReturnType<typeof calendarDate>> = null;
+    if (linkId) {
+      now = UUID.test(linkId) ? await calendarDate(sb, linkId, str(fd, "occurrence", 40)) : null;
+      if (!now) return { error: "That Calendar event isn't there any more. Choose “Don't link”, or pick another one." };
+      occurrence = now.occurrence;
+      if (await linkedTeamEvent(admin, linkId, occurrence)) return { error: "That Calendar event already has a team event. Choose “Don't link”, or pick another one." };
+    }
+    const calId = linkId || await createCalendarEvent(admin, f as EvtEvent, me.id, fd.get("public") === "on");
+    const { data, error } = await admin.from("evt_events").insert({ ...f, status, calendar_event_id: calId, occurrence, created_by: me.id }).select("id").single();
     if (error || !data) {
-      await admin.from("calendar_events").delete().eq("id", calId);
+      if (!linkId) await admin.from("calendar_events").delete().eq("id", calId);
       return { error: error?.message ?? "Couldn't create the event." };
+    }
+    // Whatever they changed while linking goes to the Calendar too.
+    if (now && (now.title !== f.title || (now.location ?? "") !== (f.location ?? "") || now.allDay !== f.all_day
+      || Date.parse(now.start) !== Date.parse(f.starts_at) || Date.parse(now.end) !== Date.parse(f.ends_at))) {
+      await syncCalendar(admin, { ...f, calendar_event_id: calId, occurrence } as EvtEvent, me.id);
     }
     await setupNewEvent(admin, data.id as string, f, [me.id], me.id);
     if (fd.get("scouting") === "on") {
@@ -290,40 +302,16 @@ export async function decidePitch(_: ActionState, fd: FormData): Promise<ActionS
 /** Calendar event → team event (adds a sign-up sheet to it). */
 export async function linkCalendarEvent(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
-    const { me, c, sb, admin } = await ctx();
+    const { me, c, admin } = await ctx();
     if (!c.can("create")) return { error: "You don't have permission to create team events." };
     const calId = str(fd, "calendar_event_id", 40);
     const occ = str(fd, "occurrence", 40);
     const type = str(fd, "type", 40);
     if (!UUID.test(calId)) return { error: "Unknown Calendar event." };
-    const { data: cal } = await admin.from("calendar_events").select("id, title, location, starts_at, ends_at, all_day, description, rrule").eq("id", calId).maybeSingle();
-    if (!cal) return { error: "That Calendar event no longer exists." };
-    const { data: t } = await sb.from("evt_types").select("key").eq("key", type).maybeSingle();
-    if (!t) return { error: "Pick an event type." };
-    let starts = cal.starts_at as string;
-    let ends = cal.ends_at as string;
-    let title = cal.title as string;
-    let location = cal.location as string | null;
-    const occurrence = cal.rrule && occ ? new Date(occ).toISOString() : "";
-    if (occurrence) {
-      const dur = Date.parse(ends) - Date.parse(starts);
-      const { data: ex } = await admin.from("calendar_event_exceptions").select("*").eq("event_id", calId).eq("original_start", occurrence).maybeSingle();
-      starts = (ex?.starts_at as string) ?? occurrence;
-      ends = (ex?.ends_at as string) ?? new Date(Date.parse(occurrence) + dur).toISOString();
-      title = (ex?.title as string) ?? title;
-      location = (ex?.location as string | null) ?? location;
-    }
-    const { data: existing } = await admin.from("evt_events").select("id").eq("calendar_event_id", calId).eq("occurrence", occurrence).not("status", "in", "(declined,cancelled)").maybeSingle();
-    if (existing) return { ok: true, id: existing.id as string };
-    const row = {
-      calendar_event_id: calId, occurrence, type_key: type, status: "draft", title, location, starts_at: starts, ends_at: ends,
-      all_day: !!cal.all_day, summary: (cal.description as string | null) ?? null, created_by: me.id,
-    };
-    const { data, error } = await admin.from("evt_events").insert(row).select("id").single();
-    if (error || !data) return { error: error?.message ?? "Couldn't add the sign-up sheet." };
-    await setupNewEvent(admin, data.id as string, row as unknown as EvtEvent, [me.id], me.id);
+    const r = await teamEventFromCalendar(admin, calId, occ, type, me.id);
+    if ("error" in r) return r;
     refresh();
-    return { ok: true, id: data.id as string, message: "Sign-up sheet added as a Draft." };
+    return { ok: true, id: r.id, message: "Added to Team Events as a Draft." };
   } catch (e) {
     return err(e);
   }
@@ -338,6 +326,11 @@ export async function setEventStatus(id: string, status: "draft" | "open" | "clo
     if (!ev) return { error: "That event no longer exists." };
     if (ev.status === "done") return { error: "This event is Done. A Lead can reopen it first." };
     if (!["draft", "open", "closed", "cancelled"].includes(status)) return { error: "Unknown status." };
+    if (status === "open" && ev.status === "draft" && ev.calendar_event_id) {
+      const { data: cal } = await admin.from("calendar_events").select("status").eq("id", ev.calendar_event_id).maybeSingle();
+      if (cal?.status === "pending") return { error: "Its Calendar event is still waiting for approval." };
+      if (cal?.status === "rejected") return { error: "Its Calendar event wasn't approved. Edit it on the Calendar and send it again." };
+    }
     const now = new Date().toISOString();
     const { error } = await admin.from("evt_events").update({ status, updated_at: now, cancelled_at: status === "cancelled" ? now : null }).eq("id", id);
     if (error) return { error: error.message };

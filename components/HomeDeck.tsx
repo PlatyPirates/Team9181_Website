@@ -1,11 +1,12 @@
 "use client";
 // The portal home and My Dashboard, side by side: the dashboard sits to the left of the apps. Swipe on a touch screen, or click the
 // edge of the page. Going from the apps to the dashboard and back changes the address without asking the server for a page.
-import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import PortalSidebar, { useSidebarDeck } from "./PortalSidebar";
 
 export type DeckPage = "apps" | "dash";
 const DASH = "/portal/dashboard", APPS = "/portal";
@@ -43,6 +44,12 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
     if (here !== page) { setPage(here); if (here === "dash") setSeen(true); }
   }
 
+  // The app panel belongs to the dashboard. At rest the portal's layout shows it; while the pages slide, a copy moves with the dashboard.
+  const { onDash, setOnDash, setHeld } = useSidebarDeck();
+  useLayoutEffect(() => { setOnDash(page === "dash"); }, [page, setOnDash]);
+  useLayoutEffect(() => { setHeld(busy && page === "dash"); }, [busy, page, setHeld]);
+  useLayoutEffect(() => () => { setOnDash(null); setHeld(false); }, [setOnDash, setHeld]);
+
   const pane = (p: DeckPage) => (p === "dash" ? dash.current : apps.current);
 
   /** Puts the page we're heading to beside this one, at the top of the screen. */
@@ -50,11 +57,12 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
     const el = pane(to), from = pane(to === "dash" ? "apps" : "dash"), b = box.current;
     if (!el || !from || !b) return;
     moving.current = true;
-    if (to === "dash") setSeen(true);
+    // Before anything is measured: the panel moves from beside the pages into the dashboard, which looks the same.
+    flushSync(() => { setOnDash(false); if (to === "dash") setSeen(true); });
     b.style.overflowX = "clip";
     Object.assign(el.style, { position: "absolute", top: `${window.scrollY}px`, height: "auto", overflow: "visible", visibility: "visible", transition: "none" });
     from.style.transition = "none";
-  }, []);
+  }, [setOnDash]);
   const place = useCallback((to: DeckPage, dx: number) => {
     const el = pane(to), from = pane(to === "dash" ? "apps" : "dash"), w = box.current?.clientWidth ?? 0;
     if (el) el.style.transform = `translate3d(${dx + (to === "dash" ? -w : w)}px,0,0)`;
@@ -67,7 +75,7 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
       for (const e of [dash.current, apps.current]) e?.removeAttribute("style");
       if (box.current) box.current.style.overflowX = "";
       moving.current = false;
-      if (!go) return;
+      if (!go) { setOnDash(to === "apps"); return; }
       // The new page has to be in place before going to its top.
       flushSync(() => setPage(to));
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -78,7 +86,7 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
     for (const e of [dash.current, apps.current]) if (e) e.style.transition = "transform 260ms cubic-bezier(.22,.8,.3,1)";
     place(to, go ? (to === "dash" ? w : -w) : 0);
     setTimeout(done, 270);
-  }, [place, router, start]);
+  }, [place, router, setOnDash, start]);
 
   const turn = useCallback((to: DeckPage) => {
     if (moving.current || to === page) return;
@@ -138,7 +146,12 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
         className="relative min-h-[calc(100dvh-61px)] touch-pan-y touch-pinch-zoom [overflow-anchor:none]">
         <div ref={dash} inert={page !== "dash"} className={page === "dash" ? "" : hidden}>
           {seen && locked ? <p className="mx-auto max-w-md px-6 py-16 text-center text-[color:var(--p-text)]"><b className="block font-display text-xl">Finish your profile first</b>Your dashboard opens once the required parts are filled in. <Link href="/portal/profile?setup=1">Go to Profile</Link></p>
-            : seen && <Dashboard shown={page === "dash"} onBusy={setBusy} />}
+            : seen && (
+              <div className="flex">
+                {!onDash && <PortalSidebar sliding />}
+                <div className="min-w-0 flex-1"><Dashboard shown={page === "dash"} onBusy={setBusy} /></div>
+              </div>
+            )}
         </div>
         <div ref={apps} inert={page !== "apps"} className={page === "apps" ? "" : hidden}>
           {children ?? <p className="px-6 py-16 text-center text-sm text-[color:var(--p-text-muted)]">Opening your apps…</p>}

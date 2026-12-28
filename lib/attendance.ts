@@ -105,6 +105,8 @@ export interface Settings {
   student_cutoff_minutes: number;
   track_photo: "off" | "optional" | "required";
   hours_format: HoursFormat;
+  /** The Attendance home shows the current season's leaderboard (0105). */
+  home_season: boolean;
   /** Auto check-in and check-out by QR scan (0102). Members also choose for themselves. */
   auto_scan: boolean;
   auto_in_before: number;

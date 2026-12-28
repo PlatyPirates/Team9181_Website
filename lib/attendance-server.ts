@@ -8,7 +8,10 @@ import { requireMember, type Member } from "@/lib/auth";
 import { expandEvent } from "@/lib/calendar/recurrence";
 import { rangeFilter } from "@/lib/calendar/server";
 import type { ExceptionRow } from "@/lib/calendar/types";
+import type { Board } from "@/lib/attendance-boards";
 import { counts, todayYmd, type AttContext, type AttPerm, type Meeting, type Season, type Settings } from "@/lib/attendance";
+
+export { weekStart } from "@/lib/attendance-boards";
 
 export type SB = Awaited<ReturnType<typeof createClient>>;
 
@@ -60,6 +63,7 @@ export async function getSettings(sb: SB): Promise<Settings> {
     auto_in_before: Number(d.auto_in_before ?? 30),
     auto_in_after: Number(d.auto_in_after ?? 15),
     auto_out_before: Number(d.auto_out_before ?? 15),
+    home_season: d.home_season ?? true,
     // Stored as hours_format ('decimal' | 'hm') + hours_decimals (0–3); combined here into one code.
     hours_format: (d as { hours_format?: string }).hours_format === "hm" ? "hm"
       : (`d${Math.min(3, Math.max(0, Number((d as { hours_decimals?: number }).hours_decimals ?? 2)))}` as Settings["hours_format"]),
@@ -69,6 +73,12 @@ export async function getSettings(sb: SB): Promise<Settings> {
 export async function getSeasons(sb: SB): Promise<Season[]> {
   const { data } = await sb.from("att_seasons").select("id, name, starts_on, ends_on").order("starts_on", { ascending: false });
   return (data ?? []) as Season[];
+}
+
+/** Leaderboards besides the seasons. Empty until 0105 has run. */
+export async function getBoards(sb: SB): Promise<Board[]> {
+  const { data } = await sb.from("att_boards").select("id, name, starts_on, ends_on, every, unit, on_home").order("created_at");
+  return (data ?? []) as Board[];
 }
 
 /** The season covering today (latest start on or before today), else the newest. */
@@ -163,17 +173,6 @@ export async function getBoard(from: string, to: string | null, board: "students
     h_meeting: Number(r.h_meeting ?? 0), h_tracked: Number(r.h_tracked ?? 0), h_service: Number(r.h_service ?? 0),
     h_outreach: Number(r.h_outreach ?? 0), h_competition: Number(r.h_competition ?? 0),
   }));
-}
-
-/** Monday of the Chicago week containing ymd. */
-export function weekStart(ymd: string): string {
-  const dow = (new Date(`${ymd}T12:00:00Z`).getUTCDay() + 6) % 7;
-  return addDaysYmd(ymd, -dow);
-}
-function addDaysYmd(ymd: string, n: number) {
-  const d = new Date(`${ymd}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 /**

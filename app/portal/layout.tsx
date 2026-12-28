@@ -9,7 +9,7 @@ import { getAvailableSeason, getSeasonChoice } from "@/lib/portal-seasons-server
 import { seasonCss } from "@/lib/portal-seasons";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
-import PortalSidebar from "@/components/PortalSidebar";
+import PortalSidebar, { SidebarProvider } from "@/components/PortalSidebar";
 import { appsFor } from "@/lib/app-access";
 import { SIDEBAR_COOKIE, type SidebarState } from "@/lib/portal-sidebar";
 import type { PortalTheme } from "@/lib/portal-theme";
@@ -93,14 +93,16 @@ async function SignedIn({ theme, sidebar, season, festive, snowRaw, children }: 
           background reminders are paused. Everything else works as usual.
         </p>
       )}
+      <SidebarProvider apps={apps} initial={sidebar}>
       {/* With decorations on, leave room for the garland at the top and the forest at the bottom. */}
       <div className={`flex${festive ? " pt-16 pb-24" : ""}`}>
-        {active && <PortalSidebar apps={apps} initial={sidebar} />}
+        {active && <PortalSidebar />}
         <PortalPageArea className="min-w-0 flex-1">
           <PortalBackButton />
           {children}
         </PortalPageArea>
       </div>
+      </SidebarProvider>
     </FestiveProvider>
   );
 }

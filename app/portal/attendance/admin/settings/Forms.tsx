@@ -1,9 +1,8 @@
 "use client";
-import { useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import type { Season, Settings } from "@/lib/attendance";
-import { addSeason, deleteSeason, saveSettings, type ActionState } from "../../actions";
-import { Field, btnCta, btnSmall, inputCls, muted, panel, sectionTitle } from "../../_components/ui";
+import type { Settings } from "@/lib/attendance";
+import { saveSettings, type ActionState } from "../../actions";
+import { Field, btnCta, inputCls, muted, panel, sectionTitle } from "../../_components/ui";
 
 const box = "size-4 accent-[color:var(--p-cta-bg)]";
 
@@ -109,32 +108,5 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
       {state.ok && <p className="text-sm text-[color:var(--p-text)]">{state.message}</p>}
       <button type="submit" disabled={pending} className={btnCta}>{pending ? "Saving…" : "Save settings"}</button>
     </form>
-  );
-}
-
-export function Seasons({ seasons }: { seasons: Season[] }) {
-  const [state, submit, pending] = useKeptActionState<ActionState>(addSeason, {});
-  const [busy, start] = useTransition();
-  return (
-    <section className={panel}>
-      <h2 className={sectionTitle}>Leaderboard start dates</h2>
-      <p className={`mt-1 text-sm ${muted}`}>The leaderboard counts from the start of the current season. Add a new one to start fresh; old seasons stay pickable.</p>
-      <ul className="mt-3 space-y-1 text-sm">
-        {seasons.map((x) => (
-          <li key={x.id} className="flex items-center justify-between gap-2 text-[color:var(--p-text)]">
-            <span><b>{x.name}</b> <span className={muted}>{x.starts_on} → {x.ends_on ?? "open"}</span></span>
-            <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Delete ${x.name}? Hours are not deleted.`)) start(async () => { await deleteSeason(x.id); }); }}
-              className={`text-xs underline ${muted}`}>Delete</button>
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={submit} className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
-        <Field label="Name"><input name="name" required placeholder="2027 season" className={inputCls} /></Field>
-        <Field label="Starts"><input type="date" name="starts_on" required className={inputCls} /></Field>
-        <Field label="Ends (optional)"><input type="date" name="ends_on" className={inputCls} /></Field>
-        <button type="submit" disabled={pending} className={btnSmall}>Add</button>
-      </form>
-      {state.error && <p className="mt-2 text-sm text-[color:var(--p-error-text)]">{state.error}</p>}
-    </section>
   );
 }

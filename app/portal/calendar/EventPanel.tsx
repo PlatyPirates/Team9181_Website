@@ -28,11 +28,13 @@ interface Detail {
 }
 
 const ACTION_LABEL: Record<string, string> = {
-  created: "created this", requested: "asked to add this as a team event", approved: "approved this",
+  created: "created this", requested: "asked to add this to the team calendar", approved: "approved this",
   rejected: "didn't approve this", edited: "edited this", deleted: "deleted this",
   cancelled_date: "removed one date", edited_date: "changed one date", rsvp: "answered the RSVP",
   commented: "commented", removed_comment: "removed a comment", edited_comment: "edited a comment",
 };
+
+const KEEPS_TEAM_EVENT = "Its team event stays in Team Events: cancel it there too.";
 
 const ago = (iso: string) => DateTime.fromISO(iso).toRelative() ?? "";
 
@@ -54,6 +56,7 @@ export default function EventPanel({
   const [askScope, setAskScope] = useState<null | "edit" | "delete">(null);
   const [scope, setScope] = useState<EditScope>("this");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [hasTeamEvent, setHasTeamEvent] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const [version, setVersion] = useState(0);
@@ -204,7 +207,7 @@ export default function EventPanel({
                   </dd>
                 </div>
               )}
-              <EventSignup eventId={eventId} occ={occurrence || occStart} />
+              {!ev.is_private && <EventSignup eventId={eventId} occ={occurrence || occStart} onLoaded={setHasTeamEvent} />}
               {notes && (
                 <div>
                   <dt className={labelCls}>Notes</dt>
@@ -230,6 +233,7 @@ export default function EventPanel({
                 {askScope ? (
                   <div className="grid gap-2 text-sm">
                     <p className="font-semibold">{askScope === "edit" ? "Edit which dates?" : "Delete which dates?"}</p>
+                    {askScope === "delete" && hasTeamEvent && <p className={`text-xs ${muted}`}>{KEEPS_TEAM_EVENT}</p>}
                     {(["this", "following", "all"] as EditScope[]).map((sc) => (
                       <label key={sc} className="flex items-center gap-2">
                         <input type="radio" name="scope" checked={scope === sc} onChange={() => setScope(sc)} />
@@ -245,7 +249,7 @@ export default function EventPanel({
                   </div>
                 ) : confirmDelete ? (
                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span>Delete this event for everyone?</span>
+                    <span>Delete this event for everyone?{hasTeamEvent && ` ${KEEPS_TEAM_EVENT}`}</span>
                     <button type="button" className={btnSmall} disabled={pending} onClick={() => doDelete("all")}>Yes, delete</button>
                     <button type="button" className={`text-xs ${muted} underline`} onClick={() => setConfirmDelete(false)}>Cancel</button>
                   </div>

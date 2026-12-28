@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
-import { currentSeason, getBoard, getSeasons, getSettings, requireAtt, weekStart, dayStartIso, sumHours } from "@/lib/attendance-server";
+import { currentSeason, getBoard, getBoards, getSeasons, getSettings, requireAtt, weekStart, dayStartIso, sumHours } from "@/lib/attendance-server";
 import { signPhotos, shownPhotoPath } from "@/lib/profile-server";
 import { awayLabel, timeLabel, hours, isStudent, todayYmd, addDays, type DeckRow, type MeetingWindow } from "@/lib/attendance";
+import { datesLabel, roundOf } from "@/lib/attendance-boards";
 import type { NeedsNote } from "./_components/track";
 import type { AvatarConfig } from "@/lib/profile";
 import { CheckCard } from "./_components/live";
@@ -19,10 +20,11 @@ export default async function AttendanceHome() {
   const sb = await createClient();
   const today = todayYmd();
   const monday = weekStart(today);
-  const [{ data: deck }, settings, seasons, { data: prof }, { data: week }, { data: awayToday }, { data: myAway }, { count: myPending }, { data: win }, { data: notes }] = await Promise.all([
+  const [{ data: deck }, settings, seasons, boards, { data: prof }, { data: week }, { data: awayToday }, { data: myAway }, { count: myPending }, { data: win }, { data: notes }] = await Promise.all([
     sb.rpc("att_on_deck"),
     getSettings(sb),
     getSeasons(sb),
+    getBoards(sb),
     sb.from("profiles").select("avatar_config, avatar_mode, photo_path, photo_status, preferred_name").eq("id", me.id).maybeSingle(),
     sb.from("att_sessions").select("started_at, ended_at, online, excluded, kind, review").eq("member_id", me.id).gte("started_at", dayStartIso(monday)),
     sb.rpc("att_away_between", { p_from: dayStartIso(today), p_to: dayStartIso(addDays(today, 1)) }),
@@ -35,9 +37,15 @@ export default async function AttendanceHome() {
   ]);
   const rows = (deck ?? []) as DeckRow[];
   const season = currentSeason(seasons);
-  const [students, adults] = season
-    ? await Promise.all([getBoard(season.starts_on, season.ends_on, "students", null), getBoard(season.starts_on, season.ends_on, "adults", null)])
-    : [[], []];
+  // Leads tick which leaderboards show here: the season, any of the others, or several.
+  const shown = [
+    ...(season && settings.home_season ? [{ id: "season", name: season.name, from: season.starts_on, to: season.ends_on }] : []),
+    ...boards.filter((b) => b.on_home).map((b) => { const r = roundOf(b, today); return { id: b.id, name: b.name, from: r.from, to: r.to as string | null }; }),
+  ];
+  const tops = await Promise.all(shown.map(async (b) => {
+    const [students, adults] = await Promise.all([getBoard(b.from, b.to, "students", null), getBoard(b.from, b.to, "adults", null)]);
+    return { ...b, students, adults };
+  }));
   const photoPath = prof ? shownPhotoPath(prof as Parameters<typeof shownPhotoPath>[0]) : null;
   const photoUrl = photoPath ? (await signPhotos([photoPath]))[photoPath] ?? null : null;
   const away = (awayToday ?? []) as { id: string; member_id: string; name: string; kind: string; at_time: string | null }[];
@@ -114,17 +122,19 @@ export default async function AttendanceHome() {
             </section>
           )}
 
-          <section className={panel}>
-            <div className="flex items-baseline justify-between">
-              <h2 className={sectionTitle}>Hours</h2>
-              <Link className={`text-sm ${linkCls}`} href="/portal/attendance/board">All →</Link>
-            </div>
-            {season && <p className={`text-xs ${muted}`}>{season.name}, since {season.starts_on}</p>}
-            <h3 className="mb-1 mt-3 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Students</h3>
-            <BoardList rows={students} meId={me.id} limit={5} showDays={false} fmt={settings.hours_format} />
-            <h3 className="mb-1 mt-4 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Mentors &amp; volunteers</h3>
-            <BoardList rows={adults} meId={me.id} limit={3} showDays={false} fmt={settings.hours_format} />
-          </section>
+          {tops.map((b) => (
+            <section key={b.id} className={panel}>
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className={`${sectionTitle} min-w-0 wrap-anywhere`}>{b.name}</h2>
+                <Link className={`shrink-0 text-sm ${linkCls}`} href={`/portal/attendance/board?range=${b.id}`} aria-label={`All of ${b.name}`}>All →</Link>
+              </div>
+              <p className={`text-xs ${muted}`}>Hours, {datesLabel(b.from, b.to, today)}</p>
+              <h3 className="mb-1 mt-3 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Students</h3>
+              <BoardList rows={b.students} meId={me.id} limit={5} showDays={false} fmt={settings.hours_format} />
+              <h3 className="mb-1 mt-4 font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">Mentors &amp; volunteers</h3>
+              <BoardList rows={b.adults} meId={me.id} limit={3} showDays={false} fmt={settings.hours_format} />
+            </section>
+          ))}
         </aside>
       </div>
     </main>
