@@ -84,6 +84,8 @@ and the phone bar. Cards, buttons and pickers come from `_components/kit.tsx`. N
 - Attendance → Settings → Leaderboards adds a season, a leaderboard for set dates, or one that starts over every
   week, every month, or every N days, weeks or months. They show as choices on the Hours tab, with earlier
   rounds kept behind "← Earlier". Week and Month have the same arrows.
+- **Edit** beside each one changes its name, dates and how often it repeats. The first season ("This season") was made by
+  0029, starting on the 1st of the month it was run.
 - Only a **season** changes the season totals in My hours, People, Metrics and the dashboards.
 - "Show on the Attendance home" ticks which ones are on the Attendance home: the season, any others, or several. No hours are ever deleted.
 

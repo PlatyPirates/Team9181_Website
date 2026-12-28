@@ -392,31 +392,31 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
   }
 }
 
-/** A new season, or a leaderboard for set dates or one that repeats. `type` says which. */
-export async function addLeaderboard(_: ActionState, fd: FormData): Promise<ActionState> {
+/** Add or change a season, or a leaderboard for set dates or one that repeats. `type` says which; `id` is set when changing one. */
+export async function saveLeaderboard(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { sb } = await need("settings");
+    const id = str(fd, "id");
     const type = str(fd, "type");
     const name = str(fd, "name").slice(0, 60);
     const starts = str(fd, "starts_on");
     const ends = str(fd, "ends_on");
+    if (id && !UUID.test(id)) return { error: "Couldn't find that leaderboard." };
     if (!name || !YMD.test(starts)) return { error: "Give it a name and a start date." };
     if (ends && (!YMD.test(ends) || ends < starts)) return { error: "The end date must be after the start." };
+    if (type === "dates" && !ends) return { error: "Give it an end date." };
     const row = { name, starts_on: starts, ends_on: ends || null };
-    if (type === "season") {
-      const { error } = await sb.from("att_seasons").insert(row);
-      if (error) return fail(error);
-    } else {
-      if (type === "dates" && !ends) return { error: "Give it an end date." };
-      const unit = type === "dates" ? null : type === "week" || type === "month" ? type : str(fd, "unit");
-      const every = type === "dates" ? null : type === "custom" ? Number(str(fd, "every")) : 1;
-      if (unit !== null && !["day", "week", "month"].includes(unit)) return { error: "Pick how often it repeats." };
-      if (every !== null && !(Number.isInteger(every) && every >= 1 && every <= 365)) return { error: "Repeat every 1 to 365 days, weeks or months." };
-      const { error } = await sb.from("att_boards").insert({ ...row, every, unit });
-      if (error) return fail(error);
-    }
+    const unit = type === "season" || type === "dates" ? null : type === "week" || type === "month" ? type : str(fd, "unit");
+    const every = unit === null ? null : type === "custom" ? Number(str(fd, "every")) : 1;
+    if (unit !== null && !["day", "week", "month"].includes(unit)) return { error: "Pick how often it repeats." };
+    if (every !== null && !(Number.isInteger(every) && every >= 1 && every <= 365)) return { error: "Repeat every 1 to 365 days, weeks or months." };
+    const table = sb.from(type === "season" ? "att_seasons" : "att_boards");
+    const values = type === "season" ? row : { ...row, every, unit };
+    const { data, error } = id ? await table.update(values).eq("id", id).select("id") : await table.insert(values).select("id");
+    if (error) return fail(error);
+    if (!data?.length) return { error: "Couldn't find it. Someone may have deleted it." };
     refresh(true);
-    return { ok: true, message: "Added.", savedAt: Date.now() };
+    return { ok: true, message: id ? "Saved." : "Added.", savedAt: Date.now() };
   } catch (e) {
     return fail(e);
   }
