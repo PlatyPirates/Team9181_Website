@@ -167,7 +167,7 @@ async function peekRateLimit(r: Response): Promise<boolean> {
 export async function createTeamCalendar(accessToken: string): Promise<string> {
   const { data } = await gcal<{ id: string }>(accessToken, "POST", "/calendars", {
     summary: CALENDAR_NAME,
-    description: "Team events from the PlatyPirates (FRC 9181) portal. Edits here are overwritten by the portal.",
+    description: "Team events from the PlatyPirates (FRC 9181) portal. The portal's calendar settings say whether changes you make here are kept.",
     timeZone: CAL_TZ,
   });
   if (!data?.id) throw new GoogleError("Google didn't return the new calendar.", 500);

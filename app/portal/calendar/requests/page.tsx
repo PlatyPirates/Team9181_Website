@@ -6,9 +6,9 @@ import { EVENT_COLS, getCalendarContext } from "@/lib/calendar/server";
 import { describeRecurrence, parseRRule } from "@/lib/calendar/recurrence";
 import { formatRange } from "@/lib/calendar/time";
 import type { CalendarEventRow } from "@/lib/calendar/types";
-import CalendarNav from "../CalendarNav";
+import CalendarPage from "../CalendarPage";
 import { decideRequest } from "../actions";
-import { btnCta, btnGhost, card, chip, eyebrow, h1, inputCls, labelCls, muted } from "../styles";
+import { btnCta, btnGhost, card, chip, inputCls, labelCls, muted } from "../styles";
 
 export const metadata: Metadata = { title: "Calendar requests" };
 
@@ -32,20 +32,14 @@ export default async function RequestsPage() {
   const pub = ctx.groups.find((g) => g.kind === "public");
 
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
-      <span className={eyebrow}>APPROVALS</span>
-      <h1 className={h1}>Event requests</h1>
-      <p className={`mt-3 max-w-2xl ${muted}`}>
-        Members without the &ldquo;Post team events&rdquo; box send their team events here. Check who should see it, then approve or reject. The requester gets an email or phone alert either way.
-      </p>
-      <CalendarNav active="requests" perms={ctx.perms} pendingCount={rows.length} />
-
+    <CalendarPage active="requests" perms={ctx.perms} over="APPROVALS" title="Event requests"
+      sub={<p className="max-w-2xl">Members without the &ldquo;Post team events&rdquo; box send their team events here. Check who should see it, then approve or reject. The requester gets an email or phone alert either way.</p>}>
       {rows.length === 0 ? (
-        <p className="mt-6 rounded border border-dashed border-[color:var(--p-border-strong)] p-8 text-center text-[color:var(--p-text-muted)]">
+        <p className="rounded border border-dashed border-[color:var(--p-border-strong)] p-8 text-center text-[color:var(--p-text-muted)]">
           Nothing waiting. Nice.
         </p>
       ) : (
-        <ul className="mt-6 grid gap-4 lg:grid-cols-2">
+        <ul className="grid gap-4 lg:grid-cols-2">
           {rows.map((r) => {
             const groups = groupsBy.get(r.id) ?? [];
             const cat = ctx.categories.find((c) => c.id === r.category_id);
@@ -98,6 +92,6 @@ export default async function RequestsPage() {
           })}
         </ul>
       )}
-    </main>
+    </CalendarPage>
   );
 }

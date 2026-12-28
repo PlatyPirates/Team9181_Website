@@ -11,6 +11,7 @@ const PARCHMENT = "#f1e6cf";
 export const ICON_APPS = [
   { key: "tab", label: "Browser tab", choice: "badge", background: NO_BACKGROUND, intro: "The small picture on a browser tab and in bookmarks, on every page." },
   { key: "site", label: "Website and portal", choice: "face", background: PARCHMENT, intro: "The Home Screen picture when someone adds or installs the website or the portal." },
+  { key: "calendar", label: "Calendar", choice: "calendar", background: PARCHMENT, intro: "The team calendar, for phones and computers. Install it from any Calendar page." },
   { key: "kiosk", label: "Attendance kiosk", choice: "attendance", background: PARCHMENT, intro: "The check-in screen. Install it from /kiosk on the tablet." },
   { key: "pit", label: "Pit screen", choice: "pit", background: PARCHMENT, intro: "Matches, queue times and batteries. Install it from /pit." },
   { key: "crew", label: "Pit Crew", choice: "crew", background: PARCHMENT, intro: "Robot problems, the checklist and batteries, for phones and tablets. Install it from /pit-crew." },

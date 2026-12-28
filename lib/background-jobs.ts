@@ -17,7 +17,7 @@ import { runSubscriptionAlerts } from "@/lib/finance-subscriptions-notify";
  * Finances' subscription renewal reminders, Tasks' due and late reminders, the dashboards' countdown and number alerts, and Documentation's alerts and its look at Google Drive. Run
  * by /api/calendar/cron on the Lead's schedule, or by a Lead's "Run it now" button. Never throws.
  */
-export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string, unknown>> {
+export async function runBackgroundJobs(tickMinutes = 30, google: { push?: boolean; pull?: boolean } = {}): Promise<Record<string, unknown>> {
   const started = Date.now();
   const result: Record<string, unknown> = {};
   try {
@@ -27,7 +27,7 @@ export async function runBackgroundJobs(tickMinutes = 30): Promise<Record<string
   }
   try {
     await markStaleLinksDirty();
-    result.google = await syncDirtyLinks(Math.max(5_000, 50_000 - (Date.now() - started)));
+    result.google = await syncDirtyLinks(Math.max(5_000, 50_000 - (Date.now() - started)), google);
   } catch (e) {
     result.googleError = e instanceof Error ? e.message : String(e);
   }

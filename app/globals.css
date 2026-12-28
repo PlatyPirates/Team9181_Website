@@ -442,10 +442,10 @@
    fits the screen height, and each event is a one-line clipped pill with no
    start time (tap it for details). Week view uses the same pills. */
 @media (max-width: 640px) {
-  .cal-theme { --cal-day-min: max(4.5rem, calc((100svh - 190px) / 6)); }
+  .cal-theme { --cal-day-min: max(4.5rem, calc((100svh - 190px - var(--cal-bar, 0px)) / 6)); }
   .cal-theme.cal-size-compact {
-    --cal-day-min: max(3.5rem, calc((100svh - 190px) / 7));
-    --cal-slot: min(1.8em, max(0.7rem, calc((100svh - 260px) / 36)));
+    --cal-day-min: max(3.5rem, calc((100svh - 190px - var(--cal-bar, 0px)) / 7));
+    --cal-slot: min(1.8em, max(0.7rem, calc((100svh - 260px - var(--cal-bar, 0px)) / 36)));
   }
   .cal-theme.cal-size-large { --cal-day-min: max(6rem, calc((100svh - 140px) / 5)); }
   .cal-theme.cal-site { --cal-day-min: max(4rem, calc((100svh - 190px) / 6)); }
@@ -497,6 +497,40 @@
   .cal-theme .fc .cal-dh { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
   .cal-theme .fc .cal-dh-num { font-size: 0.8rem; font-weight: 700; letter-spacing: 0; }
 }
+/* The Calendar's new look (CalendarShell): the buttons above the grid are joined and light with the picked one
+   filled, like Tasks. On a phone the grid leaves room for the bar along the bottom. */
+[data-cal-look="new"] .cal-theme .fc {
+  --fc-button-bg-color: var(--p-surface);
+  --fc-button-border-color: var(--t-band-line);
+  --fc-button-text-color: var(--p-accent);
+  --fc-button-hover-bg-color: var(--p-hint-bg);
+  --fc-button-hover-border-color: var(--t-band-line);
+}
+[data-cal-look="new"] .cal-theme .fc .fc-button {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 0.4rem 0.75rem;
+  border-radius: 9px;
+}
+[data-cal-look="new"] .cal-theme .fc .fc-button-group > .fc-button:not(:first-child) { border-start-start-radius: 0; border-end-start-radius: 0; }
+[data-cal-look="new"] .cal-theme .fc .fc-button-group > .fc-button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+[data-cal-look="new"] .cal-theme .fc .fc-button-primary:not(:disabled):is(.fc-button-active, :active) {
+  background: var(--p-cta-bg);
+  border-color: var(--p-cta-bg);
+  color: var(--p-cta-text);
+}
+[data-cal-look="new"] .cal-theme .fc .fc-toolbar { flex-wrap: wrap; gap: 0.5rem; }
+[data-cal-look="new"] .cal-theme .fc .fc-toolbar-title { color: var(--p-text); }
+[data-cal-look="new"] .cal-theme .fc .fc-col-header-cell-cushion { font-family: var(--font-body); font-weight: 600; letter-spacing: 0.06em; color: var(--p-text-muted); }
+/* Without this a line of text in each empty row keeps the compact week from shrinking to fit. */
+[data-cal-look="new"] .cal-theme.cal-size-compact .fc .fc-timegrid-slot { line-height: 1; }
+@media (max-width: 767px) {
+  [data-cal-look="new"] { --cal-bar: 58px; }
+}
+
 /* Public site: parchment palette (no portal vars there). */
 .cal-site .fc { --fc-button-bg-color: var(--color-burgundy); --fc-button-border-color: var(--color-burgundy); color: var(--color-charcoal); }
 

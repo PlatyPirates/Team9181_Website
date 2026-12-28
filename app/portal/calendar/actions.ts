@@ -10,7 +10,7 @@ import { wallToUtc, formatRange } from "@/lib/calendar/time";
 import { membersWithPermission, notifyMembers, parentsOf } from "@/lib/calendar/notify";
 import { decrypt, encrypt, newFeedToken, sha256 } from "@/lib/calendar/crypto";
 import { deleteTeamCalendar, refreshAccessToken, revokeToken } from "@/lib/calendar/google";
-import { queueGoogleSync } from "@/lib/calendar/google-sync";
+import { queueGoogleSync, syncDirtyLinks, twoWayReady } from "@/lib/calendar/google-sync";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { calendarDate, calendarToTeamEvent, dropDraftTeamEvent, linkedTeamEvent, rekeyTeamEvent, repointTeamEvent, teamEventFromCalendar } from "@/lib/events-link";
 import type { CalendarEventRow, EditScope, EventInput, RsvpResponse } from "@/lib/calendar/types";
@@ -555,7 +555,7 @@ export async function saveRemindersForm(formData: FormData): Promise<void> {
   revalidatePath("/portal/calendar/settings");
 }
 
-/** Push my Google calendar again now (also clears a stuck error). */
+/** Sync my Google calendar now, in both directions if it's two-way (also clears a stuck error). */
 export async function syncGoogleNow(): Promise<void> {
   const me = await requireMember("/portal/calendar/settings");
   const admin = createAdminClient();
@@ -564,7 +564,51 @@ export async function syncGoogleNow(): Promise<void> {
     .update({ dirty: true, last_error: null, updated_at: new Date().toISOString() })
     .eq("user_id", me.id)
     .eq("status", "active");
-  queueGoogleSync();
+  // Right here, not in the background job, so the page that comes back shows how it went.
+  await syncDirtyLinks(25_000, { only: me.id });
+  revalidatePath("/portal/calendar/settings");
+}
+
+/** Two-way, or portal → Google only. */
+export async function setGoogleMode(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  const mode = formData.get("mode") === "two_way" ? "two_way" : "push";
+  if (mode === "two_way" && !(await twoWayReady())) return;
+  const admin = createAdminClient();
+  if (mode === "two_way") {
+    // Start from the portal's version: what they changed in Google before this was never meant to stick.
+    await admin.from("google_event_map").update({ pushed: {} }).eq("user_id", me.id);
+  }
+  await admin
+    .from("google_calendar_links")
+    .update({ mode, sync_token: null, dirty: true, updated_at: new Date().toISOString() })
+    .eq("user_id", me.id);
+  await syncDirtyLinks(25_000, { only: me.id });
+  revalidatePath("/portal/calendar/settings");
+}
+
+/** Put events I deleted in Google back on my Google calendar. */
+export async function unhideGoogleEvent(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  const admin = createAdminClient();
+  let q = admin.from("calendar_hidden_events").delete().eq("user_id", me.id);
+  const id = String(formData.get("event") ?? "");
+  if (id) q = q.eq("event_id", id).eq("on_date", String(formData.get("date") ?? ""));
+  const { error } = await q;
+  if (error) throw new Error(error.message);
+  await admin.from("google_calendar_links").update({ dirty: true }).eq("user_id", me.id).eq("status", "active");
+  await syncDirtyLinks(25_000, { only: me.id });
+  revalidatePath("/portal/calendar/settings");
+}
+
+/** Lead: how often each direction runs, for everyone. Empty = with the background job. */
+export async function saveGoogleScheduleForm(formData: FormData): Promise<void> {
+  const me = await requireMember("/portal/calendar/settings");
+  if (me.role !== "lead") throw new Error("Only coaches and team admins can change the schedule.");
+  const minutes = (k: string) => (formData.get(k) ? Number(formData.get(k)) : null);
+  const sb = await createClient();
+  const { error } = await sb.rpc("set_google_schedule", { p_push: minutes("push"), p_pull: minutes("pull") });
+  if (error) throw new Error(error.message);
   revalidatePath("/portal/calendar/settings");
 }
 

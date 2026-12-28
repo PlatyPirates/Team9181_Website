@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireMember } from "@/lib/auth";
 import { getCalendarContext } from "@/lib/calendar/server";
-import CalendarNav from "../../CalendarNav";
+import CalendarPage from "../../CalendarPage";
 import { createCategoryForm, updateCategoryForm } from "../actions";
-import { btnCta, btnSmall, card, eyebrow, h1, inputCls, muted } from "../../styles";
+import { btnCta, btnSmall, card, inputCls, muted } from "../../styles";
 
 export const metadata: Metadata = { title: "Calendar categories" };
 
@@ -13,20 +13,18 @@ export default async function CategoriesPage() {
   const ctx = await getCalendarContext(member);
   if (!ctx.perms.includes("manage_categories")) redirect("/portal/calendar");
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
-      <span className={eyebrow}>CALENDAR ADMIN</span>
-      <h1 className={h1}>Categories</h1>
-      <p className={`mt-3 max-w-2xl ${muted}`}>
-        Rename categories or change their colors any time; events update everywhere. Archiving hides a category from the picker but keeps it on past events.
-        Members can still type a one-off custom label on any event.
-      </p>
-      <p className={`mt-2 max-w-2xl ${muted}`}>
-        <strong>Public Events</strong> categories (like Outreach and Competition) appear in the &ldquo;Upcoming Events&rdquo; list under the
-        calendar on the public site, about a year ahead. Only events that are also on the Public Calendar show up there.
-      </p>
-      <CalendarNav active="categories" perms={ctx.perms} />
-
-      <ul className="mt-6 grid gap-2">
+    <CalendarPage active="categories" perms={ctx.perms} over="CALENDAR ADMIN" title="Categories"
+      sub={<>
+        <p className="max-w-2xl">
+          Rename categories or change their colors any time; events update everywhere. Archiving hides a category from the picker but keeps it on past events.
+          Members can still type a one-off custom label on any event.
+        </p>
+        <p className="max-w-2xl">
+          <strong>Public Events</strong> categories (like Outreach and Competition) appear in the &ldquo;Upcoming Events&rdquo; list under the
+          calendar on the public site, about a year ahead. Only events that are also on the Public Calendar show up there.
+        </p>
+      </>}>
+      <ul className="grid gap-2">
         {ctx.categories.map((c) => (
           <li key={c.id} className={`${card} p-3`}>
             <form action={updateCategoryForm} className="flex flex-wrap items-center gap-3">
@@ -50,6 +48,6 @@ export default async function CategoriesPage() {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="public_list" /> Public Events</label>
         <button className={btnCta}>Add category</button>
       </form>
-    </main>
+    </CalendarPage>
   );
 }

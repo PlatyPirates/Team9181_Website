@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 import { requireMember } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import { getCalendarContext } from "@/lib/calendar/server";
-import CalendarNav from "../../CalendarNav";
+import CalendarPage from "../../CalendarPage";
 import { addGroupMember, removeGroupMember } from "../actions";
-import { btnSmall, card, chip, eyebrow, h1, inputCls, muted } from "../../styles";
+import { btnSmall, card, chip, inputCls, muted } from "../../styles";
 
 export const metadata: Metadata = { title: "Calendar groups" };
 
@@ -29,16 +29,12 @@ export default async function GroupsPage() {
   const groups = ctx.groups.filter((g) => g.kind === "members");
 
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
-      <span className={eyebrow}>CALENDAR ADMIN</span>
-      <h1 className={h1}>Groups</h1>
-      <p className={`mt-3 max-w-2xl ${muted}`}>
+    <CalendarPage active="groups" perms={ctx.perms} over="CALENDAR ADMIN" title="Groups"
+      sub={<p className="max-w-2xl">
         Groups decide who sees a team event. Each group fills itself from roles and titles; add anyone else by hand, or remove someone and they stay removed
         even if their role matches. All Members means everyone in these groups; Public Calendar means the website.
-      </p>
-      <CalendarNav active="groups" perms={ctx.perms} />
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      </p>}>
+      <div className="grid gap-6 lg:grid-cols-2">
         {groups.map((g) => {
           const mem = (rows ?? []).filter((r) => r.group_id === g.id);
           const active = mem.filter((r) => !r.excluded).sort((a, b) => (name.get(a.user_id) ?? "").localeCompare(name.get(b.user_id) ?? ""));
@@ -83,6 +79,6 @@ export default async function GroupsPage() {
           );
         })}
       </div>
-    </main>
+    </CalendarPage>
   );
 }

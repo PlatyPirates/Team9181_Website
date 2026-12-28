@@ -16,6 +16,9 @@ import { createClient } from "@/utils/supabase/client";
 import { savePrefs } from "./actions";
 import EventPanel from "./EventPanel";
 import EventForm, { type FormTarget } from "./EventForm";
+import { Seg } from "@/components/portal/look";
+import type { CalLook } from "@/lib/calendar/look";
+import { PageHead } from "./CalendarShell";
 import { btnCta, chip, hintBox, muted } from "./styles";
 
 const browserZone = () => {
@@ -26,7 +29,7 @@ const browserZone = () => {
   }
 };
 
-export default function CalendarClient({ ctx, open = null }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null }) {
+export default function CalendarClient({ ctx, open = null, look, title }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null; look: CalLook; title: string }) {
   const calRef = useRef<FullCalendar>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(ctx.hiddenGroups));
   const [localTz, setLocalTz] = useState(ctx.showLocalTz);
@@ -193,91 +196,116 @@ export default function CalendarClient({ ctx, open = null }: { ctx: CalendarCont
     refresh();
   };
 
-  return (
-    <div className="mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Phones: the group chips fold into one checklist dropdown. */}
-        <details className="group relative min-w-0 flex-1 sm:hidden">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-[color:var(--p-border-strong)] px-3 py-2 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--p-text)] [&::-webkit-details-marker]:hidden">
-            <span className="truncate">
-              Show: {shownCount === filterGroups.length ? "All groups" : `${shownCount} of ${filterGroups.length}`}
-            </span>
-            <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-          </summary>
-          <div role="group" aria-label="Show events for" className="portal-surface absolute left-0 top-full z-30 mt-1.5 w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] py-1 shadow-xl">
-            {filterGroups.map((g) => (
-              <label key={g.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--p-text)] hover:bg-[color:var(--p-hint-bg)]">
-                <input type="checkbox" className="size-4 accent-[color:var(--p-cta-bg)]" checked={!hidden.has(g.id)} onChange={() => toggleGroup(g.id)} />
-                {g.name}
-              </label>
-            ))}
-            {shownCount < filterGroups.length && (
-              <button type="button" onClick={showAll} className="mt-1 w-full border-t border-[color:var(--p-border)] px-3 pb-1 pt-2 text-left text-xs underline text-[color:var(--p-accent)]">
-                Show all
-              </button>
-            )}
-          </div>
-        </details>
-        <div className="hidden flex-wrap items-center gap-2 sm:flex" role="group" aria-label="Show events for">
-          <span
-            className={`${muted} text-sm`}
-            title="Turn a group off to hide events sent only to that group. An event sent to several groups stays while any of them is on, so events for All Members show until All Members is off too."
-          >
-            Show:
+  const isNew = look === "new";
+  const groupFilter = (
+    <>
+      {/* Phones: the group chips fold into one checklist dropdown. */}
+      <details className="group relative min-w-0 flex-[1_1_8rem] sm:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-[color:var(--p-border-strong)] px-3 py-2 font-mono text-xs uppercase tracking-[0.12em] text-[color:var(--p-text)] in-data-[cal-look=new]:py-[7px] in-data-[cal-look=new]:font-[family-name:var(--font-body)] in-data-[cal-look=new]:font-semibold in-data-[cal-look=new]:normal-case in-data-[cal-look=new]:tracking-normal [&::-webkit-details-marker]:hidden">
+          <span className="truncate">
+            Show: {shownCount === filterGroups.length ? "All groups" : `${shownCount} of ${filterGroups.length}`}
           </span>
-          {filterGroups.map((g) => {
-            const on = !hidden.has(g.id);
-            return (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => toggleGroup(g.id)}
-                aria-pressed={on}
-                title={on ? `Hide events for ${g.name}` : `Show events for ${g.name}`}
-                className={`${chip} border ${
-                  on
-                    ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-                    : "border-[color:var(--p-border-strong)] text-[color:var(--p-text-muted)] line-through"
-                }`}
-              >
-                {g.name}
-              </button>
-            );
-          })}
+          <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <div role="group" aria-label="Show events for" className="portal-surface absolute left-0 top-full z-30 mt-1.5 w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] py-1 shadow-xl">
+          {filterGroups.map((g) => (
+            <label key={g.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 font-mono text-xs uppercase tracking-[0.1em] text-[color:var(--p-text)] in-data-[cal-look=new]:font-[family-name:var(--font-body)] in-data-[cal-look=new]:text-sm in-data-[cal-look=new]:normal-case in-data-[cal-look=new]:tracking-normal hover:bg-[color:var(--p-hint-bg)]">
+              <input type="checkbox" className="size-4 accent-[color:var(--p-cta-bg)]" checked={!hidden.has(g.id)} onChange={() => toggleGroup(g.id)} />
+              {g.name}
+            </label>
+          ))}
+          {shownCount < filterGroups.length && (
+            <button type="button" onClick={showAll} className="mt-1 w-full border-t border-[color:var(--p-border)] px-3 pb-1 pt-2 text-left text-xs underline text-[color:var(--p-accent)]">
+              Show all
+            </button>
+          )}
         </div>
-        {canCreate && (
-          <button type="button" className={`${btnCta} shrink-0`} onClick={() => setForm({ kind: "new", date: DateTime.now().setZone(CAL_TZ).toFormat("yyyy-MM-dd"), time: null })}>
-            + New event
-          </button>
-        )}
-      </div>
-
-      <div className={`mt-2 flex flex-wrap items-center gap-3 text-xs ${muted}`}>
-        <span className="flex items-center gap-1" role="group" aria-label="Calendar size">
-          Size:
-          {CAL_SIZES.map((sz) => (
+      </details>
+      <div className="hidden flex-wrap items-center gap-2 sm:flex" role="group" aria-label="Show events for">
+        <span
+          className={`${muted} text-sm`}
+          title="Turn a group off to hide events sent only to that group. An event sent to several groups stays while any of them is on, so events for All Members show until All Members is off too."
+        >
+          Show:
+        </span>
+        {filterGroups.map((g) => {
+          const on = !hidden.has(g.id);
+          return (
             <button
-              key={sz.value}
+              key={g.id}
               type="button"
-              onClick={() => changeSize(sz.value)}
-              aria-pressed={size === sz.value}
-              className={`rounded px-1.5 py-0.5 ${
-                size === sz.value
-                  ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-                  : "underline hover:text-[color:var(--p-accent)]"
+              onClick={() => toggleGroup(g.id)}
+              aria-pressed={on}
+              title={on ? `Hide events for ${g.name}` : `Show events for ${g.name}`}
+              className={`${isNew ? "rounded-full px-3 py-1 text-xs font-semibold" : chip} border ${
+                on
+                  ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
+                  : "border-[color:var(--p-border-strong)] text-[color:var(--p-text-muted)] line-through"
               }`}
             >
-              {sz.label}
+              {g.name}
             </button>
-          ))}
-        </span>
-        <span>All times shown in {zoneLabel}.</span>
-        {differentZone && (
-          <button type="button" onClick={toggleZone} className="underline hover:text-[color:var(--p-accent)]">
-            {localTz ? "Show Central time instead" : "Show in my time zone"}
-          </button>
-        )}
+          );
+        })}
       </div>
+    </>
+  );
+  const newButton = canCreate && (
+    <button type="button" className={`${btnCta} shrink-0`} onClick={() => setForm({ kind: "new", date: DateTime.now().setZone(CAL_TZ).toFormat("yyyy-MM-dd"), time: null })}>
+      + New event
+    </button>
+  );
+  const zoneNote = (
+    <>
+      <span>All times shown in {zoneLabel}.</span>
+      {differentZone && (
+        <button type="button" onClick={toggleZone} className="underline hover:text-[color:var(--p-accent)]">
+          {localTz ? "Show Central time instead" : "Show in my time zone"}
+        </button>
+      )}
+    </>
+  );
+
+  return (
+    <div>
+      {isNew ? (
+        <>
+          <PageHead title={title} sub={<p className="hidden md:block">Click a day to add an event, or an event to RSVP and comment.</p>} actions={newButton} />
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {groupFilter}
+            <Seg label="Calendar size" active={size} onPick={(k) => changeSize(k as CalSize)} items={CAL_SIZES.map((s) => ({ key: s.value, label: s.label }))} />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[color:var(--t-muted)]">{zoneNote}</div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {groupFilter}
+            {newButton}
+          </div>
+          <div className={`mt-2 flex flex-wrap items-center gap-3 text-xs ${muted}`}>
+            <span className="flex items-center gap-1" role="group" aria-label="Calendar size">
+              Size:
+              {CAL_SIZES.map((sz) => (
+                <button
+                  key={sz.value}
+                  type="button"
+                  onClick={() => changeSize(sz.value)}
+                  aria-pressed={size === sz.value}
+                  className={`rounded px-1.5 py-0.5 ${
+                    size === sz.value
+                      ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
+                      : "underline hover:text-[color:var(--p-accent)]"
+                  }`}
+                >
+                  {sz.label}
+                </button>
+              ))}
+            </span>
+            {zoneNote}
+          </div>
+        </>
+      )}
 
       {toast && <p className={`mt-3 ${hintBox}`} role="status">{toast}</p>}
       {draftId && (
@@ -289,7 +317,7 @@ export default function CalendarClient({ ctx, open = null }: { ctx: CalendarCont
       )}
       {loadError && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{loadError}</p>}
 
-      <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 sm:mx-0 sm:p-4`}>
+      <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 in-data-[cal-look=new]:rounded-[14px] in-data-[cal-look=new]:border-[color:var(--t-line)] sm:mx-0 sm:p-4`}>
         <FullCalendar
           ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}

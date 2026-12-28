@@ -58,7 +58,7 @@ export default function PermissionGrid({
   };
 
   return (
-    <div className="mt-6">
+    <div>
       <input className={`${inputBase} max-w-sm`} placeholder="Search by name or role" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
       <div className="portal-surface mt-4 overflow-x-auto rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
         <table className="w-full border-collapse text-left text-sm text-[color:var(--p-text)]">

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runBackgroundJobs } from "@/lib/background-jobs";
+import { syncDirtyLinks } from "@/lib/calendar/google-sync";
 
 // Called by Supabase pg_cron + pg_net (cron_tick, on the Lead's schedule) with
 // "Authorization: Bearer <CALENDAR_CRON_SECRET>". Retries Google pushes,
@@ -24,12 +25,17 @@ function authorized(req: NextRequest): boolean {
 async function run(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   // cron_tick() (migration 0033) sends {"minutes": N}, the Lead's schedule.
+  // From 0106 it also says which Google directions are due, and may call for those alone.
   let tickMinutes = 30;
+  const google = { push: true, pull: true };
   if (req.method === "POST") {
-    const body = (await req.json().catch(() => null)) as { minutes?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { minutes?: unknown; google_push?: unknown; google_pull?: unknown; only_google?: unknown } | null;
     if (typeof body?.minutes === "number" && body.minutes > 0) tickMinutes = body.minutes;
+    google.push = body?.google_push !== false;
+    google.pull = body?.google_pull !== false;
+    if (body?.only_google === true) return NextResponse.json({ google: await syncDirtyLinks(45_000, google) });
   }
-  return NextResponse.json(await runBackgroundJobs(tickMinutes));
+  return NextResponse.json(await runBackgroundJobs(tickMinutes, google));
 }
 
 export const GET = run;

@@ -143,7 +143,7 @@ export default function EventPanel({
   for (const r of d?.rsvps ?? []) counts[r.response]++;
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <aside
         className="portal-surface h-full w-full max-w-[460px] overflow-y-auto border-l border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -225,6 +225,7 @@ export default function EventPanel({
                 {ev.created_by && ev.on_behalf_of && ev.created_by !== ev.on_behalf_of ? " (by parent)" : ""}
                 {ev.updated_by && ev.updated_at !== ev.created_at ? ` · last edited by ${name(ev.updated_by)} ${ago(ev.updated_at)}` : ""}
                 {parentEdited ? " (by parent)" : ""}
+                {lastChange?.detail?.via === "google" && lastChange.actor_id === ev.updated_by ? " in Google Calendar" : ""}
               </p>
             </dl>
 
@@ -354,6 +355,7 @@ export default function EventPanel({
                     <li key={a.id} className={muted}>
                       <strong className="text-[color:var(--p-text)]">{name(a.actor_id)}</strong> {ACTION_LABEL[a.action] ?? a.action}
                       {a.by_parent && <span className={`${chip} ml-1 bg-amber-600 text-white`}>by parent for {name(a.subject_id)}</span>}
+                      {a.detail?.via === "google" && " in Google Calendar"}
                       <span className="text-xs"> · {ago(a.at)}</span>
                     </li>
                   ))}

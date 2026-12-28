@@ -66,16 +66,17 @@ const inApp = (pathname: string, href: string) => pathname === href || pathname.
  * tabbing into it) slides the names out over the page, without moving the page.
  * Phones: hidden behind an "Apps" button and opens as a drawer, always closed to start.
  * My Dashboard has it on computers only: on tablets and phones, swiping goes to the apps.
+ * `calendarTabs`: the Calendar has its new look, with a bar along the bottom of a phone.
  * `sliding`: the copy that moves with My Dashboard while it slides in or out (HomeDeck).
  */
-export default function PortalSidebar({ sliding = false }: { sliding?: boolean }) {
+export default function PortalSidebar({ sliding = false, calendarTabs = false }: { sliding?: boolean; calendarTabs?: boolean }) {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   const { apps, collapsed, setCollapsed, onDash, held } = usePanel();
   const dash = sliding || (pathname === HOME || pathname === DASH ? onDash ?? pathname === DASH : false);
   const [peek, setPeek] = useState(false); // rail only: names are out while hovered / tabbed into
   const [drawer, setDrawer] = useState(false);
   // Tasks, Competition, Attendance and Settings have their own bar along the bottom of a phone, so there the button is just the icon, above the bar.
-  const small = inApp(pathname, "/portal/tasks") || inApp(pathname, "/portal/scouting") || inApp(pathname, "/portal/attendance") || inApp(pathname, "/portal/settings");
+  const small = inApp(pathname, "/portal/tasks") || inApp(pathname, "/portal/scouting") || inApp(pathname, "/portal/attendance") || inApp(pathname, "/portal/settings") || (calendarTabs && inApp(pathname, "/portal/calendar"));
   const [tucked, setTucked] = useTucked(small);
 
   // Close the phone drawer after navigating.

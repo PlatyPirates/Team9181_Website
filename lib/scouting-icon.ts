@@ -14,6 +14,7 @@ export const ICON_CHOICES: IconChoice[] = [
   { key: "patty", label: "Patty", src: "/patty.svg" },
   { key: "badge", label: "91 badge", src: "/favicon.svg" },
   { key: "badge81", label: "81 badge", src: "/badge-81.svg" },
+  { key: "calendar", label: "Calendar", src: "/icon-calendar.svg" },
   { key: "attendance", label: "Clock", src: "/icon-attendance.svg" },
   { key: "pit", label: "Battery", src: "/icon-pit.svg" },
   { key: "crew", label: "Wrench", src: "/icon-crew.svg" },

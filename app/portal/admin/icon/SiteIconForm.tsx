@@ -37,11 +37,11 @@ export default function AppIcons({ saved, scouting }: { saved: SiteIcons; scouti
           savedText={app.key === "tab" ? "✓ Saved. Tabs show it after a refresh" : "✓ Saved. New shortcuts and installs use this icon"}
           onSave={async ({ choice, background, files }) => {
             const { data, error } = await sb().rpc("app_icon_save", { p_app: app.key, p_choice: choice, p_background: background, p_files: files });
-            if (error) throw new Error(error.code === "PGRST202" ? "This setting needs migration 0101. Until it's run, everyone gets the standard icons." : error.message);
+            if (error) throw new Error(error.code === "PGRST202" ? "This setting needs migration 0101. Until it's run, everyone gets the standard icons." : error.code === "23514" ? "This icon needs migration 0107. Until it's run, everyone gets the standard one." : error.message);
             setIcons((o) => ({ ...o, [app.key]: { version: data as number, choice, background } }));
             await siteIconChanged();
           }}>
-          {app.key === "tab" ? "A browser can hold on to the old picture for a while, mostly in bookmarks." : <>Devices that already have a shortcut keep the old icon. Remove the shortcut and add it again to get the new one. An installed Android app changes by itself, but it can take a day or more.{app.key !== "site" && " On an iPad, removing the icon also removes its pairing, so it needs a new code."}</>}
+          {app.key === "tab" ? "A browser can hold on to the old picture for a while, mostly in bookmarks." : <>Devices that already have a shortcut keep the old icon. Remove the shortcut and add it again to get the new one. An installed Android app changes by itself, but it can take a day or more.{!["site", "calendar"].includes(app.key) && " On an iPad, removing the icon also removes its pairing, so it needs a new code."}</>}
         </IconPicker>
       )}
     </>

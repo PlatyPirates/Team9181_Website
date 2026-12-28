@@ -1,21 +1,20 @@
 import type { Metadata } from "next";
 import { requireMember } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
-import { createAdminClient } from "@/utils/supabase/admin";
 import { getCalendarContext } from "@/lib/calendar/server";
-import CalendarNav from "../CalendarNav";
+import CalendarPage from "../CalendarPage";
+import InstallCard from "./InstallCard";
 import CopyField from "./CopyField";
 import {
-  disconnectGoogle, resetFeedToken, saveAlertsForm, saveRemindersForm, syncGoogleNow,
+  resetFeedToken, saveAlertsForm, saveRemindersForm,
 } from "../actions";
+import GoogleSync, { loadGoogleSync } from "./GoogleSync";
 import { MyEventStyle, TeamEventStyle } from "./EventStyle";
 import AllSettingsLink from "@/components/portal/AllSettingsLink";
 import { feedUrlFor, siteUrl } from "@/lib/calendar/feed-url";
-import { btnCta, btnGhost, card, errorBox, eyebrow, h1, hintBox, inputBase, labelCls, muted } from "../styles";
+import { btnCta, btnGhost, card, hintBox, inputBase, labelCls, muted } from "../styles";
 import { googleSetupMissing } from "@/lib/calendar/google";
 import { REMINDER_CHOICES } from "@/lib/calendar/reminder-choices";
-import { DateTime } from "luxon";
-import { CAL_TZ } from "@/lib/calendar/types";
 
 export const metadata: Metadata = { title: "Calendar settings" };
 
@@ -30,13 +29,8 @@ const GOOGLE_NOTICE: Record<string, { ok: boolean; text: string }> = {
   signed_out: { ok: false, text: "You were signed out. Sign in and try again." },
 };
 
-interface GoogleLink {
-  google_email: string | null;
-  status: string;
-  last_error: string | null;
-  last_synced_at: string | null;
-  dirty: boolean;
-}
+// "Sync now" waits for Google.
+export const maxDuration = 60;
 
 export default async function CalendarSettingsPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
   const member = await requireMember("/portal/calendar/settings");
@@ -52,17 +46,7 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
   const alertPush = prefs?.cal_alert_push !== false;
   const notice = GOOGLE_NOTICE[(await searchParams).google ?? ""];
   const googleMissing = googleSetupMissing();
-  let google: GoogleLink | null = null;
-  try {
-    const { data } = await createAdminClient()
-      .from("google_calendar_links")
-      .select("google_email, status, last_error, last_synced_at, dirty")
-      .eq("user_id", member.id)
-      .maybeSingle();
-    google = (data as GoogleLink | null) ?? null;
-  } catch {
-    google = null;
-  }
+  const { link: google, hidden, schedule } = await loadGoogleSync(member.id);
   const canManage = ctx.perms.includes("manage_permissions");
 
   const feedUrl = await feedUrlFor(member.id);
@@ -70,12 +54,9 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
   const webcal = (u: string) => u.replace(/^https?:/, "webcal:");
 
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-10">
-      <span className={eyebrow}>CALENDAR</span>
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className={h1}>Subscribe &amp; settings</h1><AllSettingsLink app="calendar" /></div>
-      <CalendarNav active="settings" perms={ctx.perms} />
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+    <CalendarPage active="settings" perms={ctx.perms} over="CALENDAR" title="Subscribe & settings" actions={<AllSettingsLink app="calendar" />}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <InstallCard />
         <section className={`${card} p-5`}>
           <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Subscribe in your calendar app</h2>
           <p className={`mt-2 text-sm ${muted}`}>
@@ -216,67 +197,16 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
           </p>
         )}
 
-        <section id="google" className={`${card} p-5 lg:col-span-2`}>
-          <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Google Calendar sync</h2>
-          <p className={`mt-2 max-w-3xl text-sm ${muted}`}>
-            Connect your Google account to get a separate &ldquo;PlatyPirates&rdquo; calendar that picks up changes on the site&apos;s background schedule (usually within 30 minutes),
-            with Google&apos;s own reminders (30 minutes before, popup; change it in Google under the calendar&apos;s settings).
-            The portal only touches that one calendar, never your others. Edits you make to it in Google are overwritten by the portal for now;
-            two-way editing is coming next.
-          </p>
-          {notice && (
-            <p className={`mt-4 ${notice.ok ? hintBox : errorBox}`} role="status">{notice.text}</p>
-          )}
-          {googleMissing.length > 0 && !google ? (
-            <p className={`mt-4 ${hintBox}`}>
-              Google sync isn&apos;t switched on for this site yet.
-              {canManage && (
-                <> Missing setting{googleMissing.length > 1 ? "s" : ""} on Vercel: <code>{googleMissing.join(", ")}</code>.</>
-              )}
-            </p>
-          ) : google ? (
-            <div className="mt-4 grid gap-3 text-sm">
-              <p>
-                Connected as <strong>{google.google_email ?? "your Google account"}</strong>.{" "}
-                {google.status === "revoked" ? (
-                  <span className="text-[color:var(--p-error-text)]">Google access ended. Connect again to resume.</span>
-                ) : google.last_synced_at ? (
-                  <span className={muted}>
-                    Last synced {DateTime.fromISO(google.last_synced_at).setZone(CAL_TZ).toFormat("LLL d 'at' h:mm a 'CT'")}
-                    {google.dirty ? " (an update is queued)" : ""}.
-                  </span>
-                ) : (
-                  <span className={muted}>First sync in progress.</span>
-                )}
-              </p>
-              {google.last_error && google.status !== "revoked" && <p className={errorBox}>Last sync problem: {google.last_error}</p>}
-              <div className="flex flex-wrap items-center gap-2">
-                {google.status === "revoked" ? (
-                  <a className={btnCta} href="/api/calendar/google/connect">Connect again</a>
-                ) : (
-                  <form action={syncGoogleNow}>
-                    <button className={btnGhost}>Sync now</button>
-                  </form>
-                )}
-                <span className={`text-xs ${muted}`}>Mode: push to Google (two-way coming soon)</span>
-              </div>
-              <form action={disconnectGoogle} className="mt-2 flex flex-wrap items-center gap-3 rounded border border-[color:var(--p-border)] p-3">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" name="remove_calendar" defaultChecked /> Also delete the PlatyPirates calendar from my Google account
-                </label>
-                <button className={btnGhost}>Disconnect Google</button>
-              </form>
-            </div>
-          ) : (
-            <div className="mt-4">
-              <a className={btnCta} href="/api/calendar/google/connect">Connect Google Calendar</a>
-              <p className={`mt-2 text-xs ${muted}`}>
-                Google may show an &ldquo;unverified app&rdquo; notice until the team&apos;s Google app is verified. It&apos;s safe to continue.
-              </p>
-            </div>
-          )}
-        </section>
+        <GoogleSync
+          link={google}
+          hidden={hidden}
+          schedule={schedule}
+          missing={googleMissing}
+          notice={notice}
+          isLead={member.role === "lead"}
+          canManage={canManage}
+        />
       </div>
-    </main>
+    </CalendarPage>
   );
 }

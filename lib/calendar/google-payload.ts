@@ -61,23 +61,31 @@ function exdate(originalStart: string, allDay: boolean): string {
 export interface DescribeOpts {
   category: string | null;
   portalUrl: string;
+  /** The Google id of the main event, when it isn't ours (the member added it in Google). */
+  googleId?: string;
+  /** Central dates (yyyy-MM-dd) this member took out of their own Google calendar. */
+  hiddenDates?: Set<string>;
+}
+
+/** The lines we add under an event's own text (two-way sync takes them out again). */
+export function footerLines(row: Pick<CalendarEventRow, "tags" | "link_url">, o: DescribeOpts): string[] {
+  const meta = [o.category, ...(row.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join(" · ");
+  return [meta, row.link_url, `View in the team portal: ${o.portalUrl}`].filter(Boolean) as string[];
 }
 
 function describe(row: CalendarEventRow, parts: { description: string | null; notes: string | null }, o: DescribeOpts): string {
   const lines: string[] = [];
   if (parts.description) lines.push(parts.description);
   if (parts.notes) lines.push(`Notes: ${parts.notes}`);
-  const meta = [o.category, ...(row.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join(" · ");
-  if (meta) lines.push(meta);
-  if (row.link_url) lines.push(row.link_url);
-  lines.push(`View in the team portal: ${o.portalUrl}`);
+  lines.push(...footerLines(row, o));
   return lines.join("\n\n").slice(0, 8000);
 }
 
 export function buildGooglePayload(row: CalendarEventRow, exceptions: ExceptionRow[], o: DescribeOpts): GooglePayload {
   const id = googleIdFor(row.id);
+  const mainId = o.googleId || id;
   const base = (over: Partial<GoogleEventBody>): GoogleEventBody => ({
-    id,
+    id: mainId,
     status: "confirmed",
     summary: row.title,
     description: describe(row, { description: row.description, notes: row.notes }, o),
@@ -95,13 +103,22 @@ export function buildGooglePayload(row: CalendarEventRow, exceptions: ExceptionR
     return { main, extras: [], hash: hashOf(main, []) };
   }
 
+  const day = (at: string) => central(new Date(at).toISOString()).toFormat("yyyy-MM-dd");
+  const hidden = o.hiddenDates ?? new Set<string>();
   const sorted = [...exceptions].sort((a, b) => Date.parse(a.original_start) - Date.parse(b.original_start));
-  const recurrence = [googleRRule(row.rrule, row.all_day), ...sorted.map((x) => exdate(x.original_start, row.all_day))];
+  const taken = new Set(sorted.map((x) => day(x.original_start)));
+  const time = central(row.starts_at).toFormat("HH:mm:ss");
+  const hiddenStarts = [...hidden].filter((d) => !taken.has(d)).sort()
+    .map((d) => DateTime.fromISO(`${d}T${time}`, { zone: CAL_TZ }).toUTC().toISO()!);
+  const recurrence = [
+    googleRRule(row.rrule, row.all_day),
+    ...[...sorted.map((x) => x.original_start), ...hiddenStarts].map((at) => exdate(at, row.all_day)),
+  ];
   const main = base({ recurrence });
 
   const durMs = Date.parse(row.ends_at) - Date.parse(row.starts_at);
   const extras = sorted
-    .filter((x) => x.kind === "modified")
+    .filter((x) => x.kind === "modified" && !hidden.has(day(x.original_start)))
     .map((x) => {
       const orig = new Date(x.original_start).toISOString();
       const start = x.starts_at ? new Date(x.starts_at).toISOString() : orig;
