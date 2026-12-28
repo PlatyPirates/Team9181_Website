@@ -4,9 +4,9 @@ import { currentSeason, getBoard, getBoards, getSeasons, getSettings, requireAtt
 import { addDays, hours, todayYmd } from "@/lib/attendance";
 import { datesLabel, EVERY_MONTH, EVERY_WEEK, repeatLabel, roundOf } from "@/lib/attendance-boards";
 import { SUBTEAMS } from "@/lib/profile";
-import { AttNav } from "../_components/nav";
+import { AttPage } from "../_components/nav";
 import { BoardList, HoursLegend } from "../_components/board";
-import { btnSmall, Choices, PageHead, muted, panel, sectionTitle } from "../_components/ui";
+import { btnSmall, Choices, muted, panel, sectionTitle } from "../_components/kit";
 
 export const metadata: Metadata = { title: "Hours · Attendance / Hours" };
 
@@ -37,12 +37,9 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   };
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Hours" title="Hours">
-        All hours: shop meetings, tracked hours and team events. Updates every few minutes.
-      </PageHead>
-      <AttNav active="board" ctx={ctx} />
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+    <AttPage active="board" ctx={ctx} title="Hours"
+      sub={<>All hours: shop meetings, tracked hours and team events. Updates every few minutes.</>}>
+      <div className="flex flex-wrap items-center gap-3">
         <Choices active={board} items={[
           { key: "students", label: "Students", href: link({ board: "students" }) },
           { key: "adults", label: "Mentors & volunteers", href: link({ board: "adults" }) },
@@ -80,6 +77,6 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
         <BoardList rows={rows} meId={ctx.me.id} fmt={settings.hours_format} split />
         {board === "adults" && <p className={`mt-3 text-xs ${muted}`}>Mentors and volunteers can leave the board in My hours → Settings.</p>}
       </section>
-    </main>
+    </AttPage>
   );
 }

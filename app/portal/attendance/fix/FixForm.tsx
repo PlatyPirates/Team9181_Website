@@ -5,7 +5,7 @@ import { REVIEW_LABEL, clock, dayLabel, duration, fromLocalInput, type FixRow, t
 import { saveEntry, type ActionState } from "../actions";
 import { TimesFields, useTimes } from "../_components/times";
 import { NoteForm, type PhotoMode } from "../_components/track";
-import { Field, btnCta, inputCls, muted, panel } from "../_components/ui";
+import { Field, btnCta, inputCls, muted, panel } from "../_components/kit";
 
 type Mtg = { eventId: string; key: string; title: string; start: string; end: string };
 /** Times to start from instead of the entry's own ("I got here earlier", "I forgot to check in"). */

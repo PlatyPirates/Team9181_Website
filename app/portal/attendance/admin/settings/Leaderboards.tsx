@@ -4,7 +4,7 @@ import { useKeptActionState } from "@/lib/use-kept-action-state";
 import type { Season } from "@/lib/attendance";
 import { datesLabel, repeatLabel, roundOf, weekStart, type Board } from "@/lib/attendance-boards";
 import { addLeaderboard, deleteBoard, deleteSeason, setOnHome, type ActionState } from "../../actions";
-import { Field, btnSmall, inputCls, muted, panel, sectionTitle } from "../../_components/ui";
+import { Field, btnSmall, inputCls, muted, panel, sectionTitle } from "../../_components/kit";
 
 const TYPES = [
   { key: "season", label: "Season", hint: "Also sets the season in My hours, People, Metrics and the dashboards." },

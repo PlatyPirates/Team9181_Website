@@ -3,7 +3,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { AWAY_KINDS, clock, dayLabel, todayYmd, type Meeting } from "@/lib/attendance";
 import { addAway, deleteAway, type ActionState } from "../actions";
-import { Field, btnCta, inputCls, muted, panel } from "../_components/ui";
+import { Field, btnCta, inputCls, muted, panel } from "../_components/kit";
 
 const weekday = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "long" });
 

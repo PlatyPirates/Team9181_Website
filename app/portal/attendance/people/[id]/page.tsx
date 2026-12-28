@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, getSeasons, getSettings, peopleNames, requireAtt, sumHours, dayStartIso } from "@/lib/attendance-server";
 import { SESSION_COLS, clock, counts, dayLabel, hours, type SessionRow } from "@/lib/attendance";
-import { AttNav } from "../../_components/nav";
+import { AttPage } from "../../_components/nav";
 import { SessionTable } from "../../_components/sessions";
-import { Choices, PageHead, Stat, muted, panel, sectionTitle } from "../../_components/ui";
+import { Choices, Stat, linkCls, muted, panel, sectionTitle } from "../../_components/kit";
 import { RANGES, pickRange } from "../../_components/range";
 import { AddSession, EditSession } from "./Edit";
 
@@ -35,11 +36,10 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const t = (a: string | null, b: string | null) => (a ? `${dayLabel(a)} ${clock(a)}–${b ? clock(b) : "open"}` : "–");
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Person" title={name} />
-      <AttNav active="people" ctx={ctx} />
-      <div className="mt-5"><Choices active={r.key} items={RANGES.map((x) => ({ ...x, href: `?range=${x.key}` }))} /></div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+    <AttPage active="people" ctx={ctx} title={name}
+      sub={<Link href="/portal/attendance/people" className={linkCls}>← People</Link>}
+      actions={<Choices active={r.key} items={RANGES.map((x) => ({ ...x, href: `/portal/attendance/people/${id}?range=${x.key}` }))} />}>
+      <div className="grid gap-3 sm:grid-cols-3">
         <Stat label={r.label} value={hours(total, settings.hours_format)} />
         <Stat label="Days" value={days} />
         <Stat label="Forgot to check out" value={rows.filter((x) => x.auto_closed).length} />
@@ -71,6 +71,6 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           </ul>
         </section>
       )}
-    </main>
+    </AttPage>
   );
 }

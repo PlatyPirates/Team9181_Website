@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { toLocalInput } from "@/lib/attendance";
 import { cancelFix, decideFix, reviewHours, type ActionState } from "../actions";
-import { btnCta, btnGhost, inputCls, muted } from "../_components/ui";
+import { btnCta, btnGhost, inputCls, muted } from "../_components/kit";
 
 export function Decide({ id, seen, start, end, times = true }: { id: string; /** updated_at as shown here, so a later change isn't approved unseen. */ seen?: string; start: string | null; end: string | null; times?: boolean }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(decideFix, {});

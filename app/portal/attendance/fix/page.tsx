@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/utils/supabase/server";
 import { getSettings, meetingsBetween, requireAtt } from "@/lib/attendance-server";
 import { nowMs, SESSION_COLS, type FixRow, type SessionRow } from "@/lib/attendance";
-import { AttNav } from "../_components/nav";
-import { PageHead } from "../_components/ui";
+import { AttPage } from "../_components/nav";
 import { FixForm } from "./FixForm";
 
 export const metadata: Metadata = { title: "Fix a time · Attendance / Hours" };
@@ -39,16 +38,13 @@ export default async function FixPage({ searchParams }: { searchParams: Promise<
   const hint = missed ? { start: missed.start, end: new Date(Math.min(now, Date.parse(missed.end))).toISOString() } : { start: early?.start };
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Fix a time" title={kind === "missing" ? (request ? "Change a time entry" : "Add a time entry") : "Change a time entry"}>
-        Set the times and what you did together. It&apos;s one request, and you can change it until it&apos;s approved. Entries go back {settings.fix_days} days; ask a Lead about anything older.
-      </PageHead>
-      <AttNav active="requests" ctx={ctx} />
-      <div className="mt-6">
+    <AttPage active="requests" ctx={ctx} title={kind === "missing" ? (request ? "Change a time entry" : "Add a time entry") : "Change a time entry"}
+      sub={<>Set the times and what you did together. It&apos;s one request, and you can change it until it&apos;s approved. Entries go back {settings.fix_days} days; ask a Lead about anything older.</>}>
+      <div>
         <FixForm uid={ctx.me.id} sessions={sessions} requests={requests} kind={kind} session={session} request={request} hint={hint}
           photoMode={settings.track_photo} fmt={settings.hours_format}
           meetings={meetings.map((m) => ({ eventId: m.eventId, key: m.key, title: m.title, start: m.start, end: m.end }))} />
       </div>
-    </main>
+    </AttPage>
   );
 }

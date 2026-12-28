@@ -2,7 +2,7 @@
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { toLocalInput, type SessionRow } from "@/lib/attendance";
 import { addSession, editSession, type ActionState } from "../../actions";
-import { Field, btnCta, btnGhost, inputCls, muted, panel, sectionTitle } from "../../_components/ui";
+import { Field, btnCta, btnGhost, inputCls, muted, panel, sectionTitle } from "../../_components/kit";
 
 export function EditSession({ s }: { s: SessionRow }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(editSession, {});

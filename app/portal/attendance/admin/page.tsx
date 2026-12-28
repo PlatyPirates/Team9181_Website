@@ -5,8 +5,8 @@ import { requireAtt } from "@/lib/attendance-server";
 import { roleLabel, type Member } from "@/lib/auth";
 import { fundingRoleKey } from "@/lib/funding";
 import { PeopleGrid, RoleGrid, type OverrideRow, type PermDef, type PersonRow } from "./PermGrids";
-import { PageHead, muted, sectionTitle } from "../_components/ui";
-import { AttNav } from "../_components/nav";
+import { muted, sectionTitle } from "../_components/kit";
+import { AttPage } from "../_components/nav";
 
 export const metadata: Metadata = { title: "Permissions · Attendance / Hours" };
 
@@ -26,12 +26,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     .map((p) => ({ id: p.id, name: p.full_name || p.username, roleLabel: roleLabel(p), roleKey: fundingRoleKey(p), pending: p.status === "pending" }));
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Admin" title="Permissions">
-        Each role has defaults. Override any permission for one person in the People tab. Changes apply right away.
-      </PageHead>
-      <AttNav active="permissions" ctx={ctx} />
-      <nav className="mt-4 flex gap-2" aria-label="Permission views">
+    <AttPage active="permissions" ctx={ctx} title="Permissions"
+      sub={<>Each role has defaults. Override any permission for one person in the People tab. Changes apply right away.</>}>
+      <nav className="flex gap-2" aria-label="Permission views">
         {(["roles", "people"] as const).map((t) => (
           <Link key={t} href={`?tab=${t}`} aria-current={tab === t ? "page" : undefined}
             className={`rounded px-3 py-1 text-sm ${tab === t ? "bg-[color:var(--p-hint-bg)] font-semibold text-[color:var(--p-accent)]" : muted}`}>
@@ -57,6 +54,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </>
         )}
       </section>
-    </main>
+    </AttPage>
   );
 }

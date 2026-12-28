@@ -3,8 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { getSettings, peopleNames, requireAtt, signTrackPhotos } from "@/lib/attendance-server";
 import { REVIEW_LABEL, SESSION_COLS, clock, dayLabel, duration, type FixRow, type HoursFormat, type SessionRow } from "@/lib/attendance";
-import { AttNav } from "../_components/nav";
-import { Empty, PageHead, Pill, btnCta, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { AttPage } from "../_components/nav";
+import { Empty, Pill, btnCta, linkCls, muted, panel, sectionTitle } from "../_components/kit";
 import { CancelFix, Decide, ReviewHours } from "./Decide";
 
 export const metadata: Metadata = { title: "Requests · Attendance / Hours" };
@@ -55,17 +55,11 @@ export default async function RequestsPage() {
   const names = await peopleNames(sb, [...q.flatMap((f) => [f.member_id, f.requested_by]), ...[...my, ...myDel].flatMap((f) => [f.decided_by, f.member_id])]);
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Requests" title={seeQueue || canHours ? "Requests" : "My requests"}>
-        {seeQueue || canHours ? "Approve tracked hours, added time entries, time fixes and deletions. You can't approve your own." : "Your tracked hours, time entries and fixes, and what happened to them."}
-      </PageHead>
-      <AttNav active="requests" ctx={ctx} />
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Link href="/portal/attendance/fix?kind=missing" className={btnCta}>+ Add a time entry</Link>
-      </div>
+    <AttPage active="requests" ctx={ctx} actions={ctx.can("use") && <Link href="/portal/attendance/fix?kind=missing" className={btnCta}>+ Add a time entry</Link>} title={seeQueue || canHours ? "Requests" : "My requests"}
+      sub={seeQueue || canHours ? "Approve tracked hours, added time entries, time fixes and deletions. You can't approve your own." : "Your tracked hours, time entries and fixes, and what happened to them."}>
 
       {canHours && (
-        <section className="mt-6">
+        <section className="mb-6">
           <h2 className={sectionTitle}>Tracked hours to approve ({hours.length})</h2>
           {!hours.length ? <div className="mt-2"><Empty>Nothing waiting.</Empty></div> : (
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -100,7 +94,7 @@ export default async function RequestsPage() {
       )}
 
       {seeQueue && (
-        <section className="mt-6">
+        <section className="mb-6">
           <h2 className={sectionTitle}>{canApprove ? "Time entries and fixes to approve" : "Deletions to approve"} ({q.length})</h2>
           {!q.length ? <div className="mt-2"><Empty>Nothing waiting. Nice.</Empty></div> : (
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -202,6 +196,6 @@ export default async function RequestsPage() {
           </ul>
         </section>
       )}
-    </main>
+    </AttPage>
   );
 }

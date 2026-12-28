@@ -38,8 +38,8 @@ export default function PortalBackButton() {
   // Inventory has its tabs on top and its own bar on a phone, so it has no Back button at any width.
   if (/^\/portal\/inventory(\/|$)/.test(pathname)) return null;
   const href = parentOf(pathname);
-  // On wider screens Tasks, Competition, Documentation and Settings have their tabs right under the header, with the apps panel beside them.
-  const phoneOnly = /^\/portal\/(tasks|scouting|documentation|settings)(\/|$)/.test(pathname);
+  // On wider screens Tasks, Competition, Documentation, Attendance and Settings have their tabs right under the header, with the apps panel beside them.
+  const phoneOnly = /^\/portal\/(tasks|scouting|documentation|attendance|settings)(\/|$)/.test(pathname);
   return (
     <div className={`mx-auto max-w-[1700px] px-4 pt-6 sm:px-6${phoneOnly ? " md:hidden" : ""}`}>
       <Link

@@ -9,8 +9,8 @@ import type { NeedsNote } from "./_components/track";
 import type { AvatarConfig } from "@/lib/profile";
 import { CheckCard } from "./_components/live";
 import { BoardList } from "./_components/board";
-import { AttNav } from "./_components/nav";
-import { PageHead, panel, sectionTitle, muted, linkCls } from "./_components/ui";
+import { AttPage } from "./_components/nav";
+import { panel, sectionTitle, muted, linkCls } from "./_components/kit";
 
 export const metadata: Metadata = { title: "Attendance / Hours" };
 
@@ -54,13 +54,10 @@ export default async function AttendanceHome() {
   const name = (prof?.preferred_name as string) || me.full_name || me.username;
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Attendance / Hours" title="Attendance / Hours">
-        Check in at meetings, or track hours you put in outside them. Everyone can see who&apos;s on deck.
-      </PageHead>
-      <AttNav active="home" ctx={ctx} />
+    <AttPage active="home" ctx={ctx} title="Attendance / Hours"
+      sub={<>Check in at meetings, or track hours you put in outside them. Everyone can see who&apos;s on deck.</>}>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           {ctx.can("use") ? (
             <CheckCard
@@ -137,6 +134,6 @@ export default async function AttendanceHome() {
           ))}
         </aside>
       </div>
-    </main>
+    </AttPage>
   );
 }

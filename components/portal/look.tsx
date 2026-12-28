@@ -5,8 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-export { box, lbl } from "./look-classes";
-export const solidBtn = "inline-flex items-center justify-center rounded-xl bg-[color:var(--p-cta-bg)] px-3.5 py-[9px] text-[13px] font-bold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)] disabled:opacity-60";
+export { box, lbl, solidBtn } from "./look-classes";
 export const h1Cls = "!m-0 font-display text-[30px] font-extrabold leading-tight text-[color:var(--t-title)]";
 
 /** The band of tabs (md and up), and one tab in it. */

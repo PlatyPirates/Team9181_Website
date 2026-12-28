@@ -1,14 +1,14 @@
 // A member's session list (server component).
 import Link from "next/link";
 import { REVIEW_LABEL, SOURCE_LABEL, clock, counts, dayLabel, duration, type HoursFormat, type SessionRow } from "@/lib/attendance";
-import { Pill, table, td, th, muted } from "./ui";
+import { Pill, table, td, th, muted, panel } from "./kit";
 import { DeleteEntry } from "./entry";
 
 /** `deletable`: "own" = the member deletes their entries; "ask" = a mentor or Lead asks to delete a student's entry. */
 export function SessionTable({ rows, fixLinks, editHref, fmt = "d2", deletable }: { rows: SessionRow[]; fixLinks?: boolean; editHref?: (s: SessionRow) => string; fmt?: HoursFormat; deletable?: "own" | "ask" }) {
   if (!rows.length) return <p className={`text-sm ${muted}`}>No sessions in this stretch.</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className={`${panel} overflow-x-auto py-2!`}>
       <table className={table}>
         <thead>
           <tr><th className={th}>Day</th><th className={th}>In</th><th className={th}>Out</th><th className={th}>Time</th><th className={th}>How</th><th className={th} /></tr>

@@ -2,7 +2,7 @@
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import type { Settings } from "@/lib/attendance";
 import { saveSettings, type ActionState } from "../../actions";
-import { Field, btnCta, inputCls, muted, panel, sectionTitle } from "../../_components/ui";
+import { Field, btnCta, inputCls, muted, panel, sectionTitle } from "../../_components/kit";
 
 const box = "size-4 accent-[color:var(--p-cta-bg)]";
 

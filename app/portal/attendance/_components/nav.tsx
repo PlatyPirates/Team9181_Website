@@ -1,10 +1,8 @@
-// Attendance tabs (server component: counts waiting fix requests for the badge).
-import Link from "next/link";
-import { Fragment } from "react";
+// Every Attendance page: its tabs, heading and content (server component: counts waiting requests for the badge).
+import type { ReactNode } from "react";
 import { createClient } from "@/utils/supabase/server";
-import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
-import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import type { AttContext } from "@/lib/attendance";
+import { AttShell, type AttLink, type AttTab } from "./shell";
 
 // Waiting fixes this person can decide. Deletions of a student's entry go to any other mentor or Lead.
 function fixCount(sb: Awaited<ReturnType<typeof createClient>>, ctx: AttContext) {
@@ -17,19 +15,16 @@ function fixCount(sb: Awaited<ReturnType<typeof createClient>>, ctx: AttContext)
   return q;
 }
 
-export type AttTab = "home" | "board" | "requests" | "away" | "me" | "people" | "metrics" | "kiosks" | "permissions" | "settings";
-
-export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext }) {
-  let waiting = 0;
+export async function AttPage({ active, ctx, title, sub, actions, children }: { active: AttTab; ctx: AttContext; title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const sb = await createClient();
   const [fixes, hrs] = await Promise.all([
     fixCount(sb, ctx),
     ctx.can("approve_hours") ? sb.rpc("att_track_pending_count") : null,
   ]);
-  waiting = (fixes?.count ?? 0) + Number(hrs?.data ?? 0);
+  const waiting = (fixes?.count ?? 0) + Number(hrs?.data ?? 0);
   const approver = ctx.can("approve") || ctx.can("approve_hours");
   const use = ctx.can("use");
-  const links: { key: AttTab; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
+  const links: (AttLink & { show: boolean })[] = [
     { key: "home", href: "/portal/attendance", label: "Home", show: true },
     { key: "board", href: "/portal/attendance/board", label: "Hours", show: true },
     { key: "requests", href: "/portal/attendance/requests", label: approver ? "Requests" : "My requests", show: use || approver, badge: waiting },
@@ -41,29 +36,7 @@ export async function AttNav({ active, ctx }: { active: AttTab; ctx: AttContext 
     { key: "permissions", href: "/portal/attendance/admin", label: "Permissions", show: ctx.can("manage_permissions"), admin: true },
     { key: "settings", href: "/portal/attendance/admin/settings", label: "Settings", show: ctx.can("settings"), admin: true },
   ];
-  const shown = links.filter((l) => l.show);
   return (
-    <>
-    <MobileTabMenu items={shown} active={active} label="Attendance / Hours" />
-    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Attendance / Hours">
-      {shown.map((l, i) => (
-        <Fragment key={l.key}>
-          {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
-          <Link
-            href={l.href}
-            aria-current={l.key === active ? "page" : undefined}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] ${
-              l.key === active
-                ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-                : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
-            }`}
-          >
-            {l.label}
-            {!!l.badge && <span className="rounded-full bg-[#b91c1c] px-1.5 text-[0.6rem] text-white">{l.badge}</span>}
-          </Link>
-        </Fragment>
-      ))}
-    </nav>
-    </>
+    <AttShell links={links.filter((l) => l.show)} active={active} title={title} sub={sub} actions={actions}>{children}</AttShell>
   );
 }

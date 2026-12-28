@@ -15,6 +15,7 @@ import Avatar from "@/components/profile/Avatar";
 import { clock, duration, stopwatch, subteamColor, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import { NeedsNoteList, NoteForm, type NeedsNote, type PhotoMode } from "./track";
 import { UndoCheck, undoneText } from "./undo";
+import { box } from "@/components/portal/look-classes";
 
 // ------------------------------------------------------------------ shared clock
 
@@ -287,7 +288,7 @@ function DeckPanel({ rows, canOthers, onChange, meId }: { rows: DeckRow[]; canOt
     if (error) setErr(error.message); else onChange();
   };
   return (
-    <section className="portal-surface rounded-2xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5">
+    <section className={`${box} p-5`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl font-bold text-[color:var(--p-text)]">
           On deck now{" "}
@@ -310,7 +311,7 @@ function DeckPanel({ rows, canOthers, onChange, meId }: { rows: DeckRow[]; canOt
         (list as DeckRow[]).length ? (
           <div key={label as string} className="mt-4">
             <div className="mb-2 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-text-muted)]">{label as string}</div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(7.25rem,1fr))] gap-3">
               {(list as DeckRow[]).map((r) => (
                 <DeckTile key={r.session_id} r={r}>
                   {canOthers && r.member_id !== meId && (

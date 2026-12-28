@@ -73,6 +73,11 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
   Someone who has the old version open is asked to look again before deciding.
 - Team Admins can keep their own requests quiet in My hours or Settings → My settings.
 
+## Layout
+
+Laid out like Tasks, Inventory and Documentation: `_components/nav.tsx` (`AttPage`) wraps every page and `_components/shell.tsx` draws the tabs
+and the phone bar. Cards, buttons and pickers come from `_components/kit.tsx`. No migration.
+
 ## Leaderboards (0105)
 
 - Run `0105_attendance_leaderboards.sql` after 0104. Until then the season, Week and Month still work.

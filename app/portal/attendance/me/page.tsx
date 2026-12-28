@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, dayStartIso, getSeasons, getSettings, requireAtt, sumHours, weekStart } from "@/lib/attendance-server";
 import { SESSION_COLS, addDays, counts, hours, todayYmd, type SessionRow } from "@/lib/attendance";
-import { AttNav } from "../_components/nav";
+import { AttPage } from "../_components/nav";
 import { SessionTable } from "../_components/sessions";
 import Link from "next/link";
-import { Choices, PageHead, Stat, btnCta, muted, sectionTitle } from "../_components/ui";
+import { Choices, Stat, btnCta, muted, sectionTitle } from "../_components/kit";
 import { PinCard, PrefsCard } from "./Prefs";
 
 export const metadata: Metadata = { title: "My hours · Attendance / Hours" };
@@ -36,13 +36,10 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
   const base = `/portal/attendance/me?${student ? `who=${student.id}&` : ""}range=`;
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Hours" title={self ? "My hours" : `${student?.name}'s hours`}>
-        {self ? "Every check-in you've made. Something wrong? Use Edit on that row to change the times and what you did together. Forgot one? Add a time entry." : "Your student's check-ins. Only they can ask to fix a time."}
-      </PageHead>
-      <AttNav active="me" ctx={ctx} />
+    <AttPage active="me" ctx={ctx} actions={self && ctx.can("use") && <Link href="/portal/attendance/fix?kind=missing" className={btnCta}>+ Add a time entry</Link>} title={self ? "My hours" : `${student?.name}'s hours`}
+      sub={self ? "Every check-in you've made. Something wrong? Use Edit on that row to change the times and what you did together. Forgot one? Add a time entry." : "Your student's check-ins. Only they can ask to fix a time."}>
       {ctx.students.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <span className={muted}>Showing:</span>
           <Choices active={who} items={[
             ...(ctx.can("use") ? [{ key: ctx.me.id, label: "Me", href: "/portal/attendance/me" }] : []),
@@ -50,12 +47,12 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
           ]} />
         </div>
       )}
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Stat label={range === "all" ? "All time" : range === "30" ? "Last 30 days" : season?.name ?? "This season"} value={hours(total, settings.hours_format)} sub={`${days} day${days === 1 ? "" : "s"}`} />
         <Stat label="This week" value={hours(week, settings.hours_format)} sub="Since Monday" />
         <Stat label="Average visit" value={hours(days ? total / Math.max(1, rows.filter((r) => r.ended_at && counts(r)).length) : 0, settings.hours_format)} />
       </div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className={sectionTitle}>Sessions</h2>
@@ -66,7 +63,6 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
                 { key: "all", label: "All", href: `${base}all` },
               ]} />
               {self && <a href={`/portal/attendance/export?me=1&from=${from}`} className="text-sm text-[color:var(--p-accent)] hover:underline">CSV</a>}
-              {self && ctx.can("use") && <Link href="/portal/attendance/fix?kind=missing" className={btnCta}>+ Add a time entry</Link>}
             </div>
           </div>
           <SessionTable rows={rows} fixLinks={self && ctx.can("use")} fmt={settings.hours_format} deletable={self ? "own" : undefined} />
@@ -79,6 +75,6 @@ export default async function MyHours({ searchParams }: { searchParams: Promise<
           </aside>
         )}
       </div>
-    </main>
+    </AttPage>
   );
 }

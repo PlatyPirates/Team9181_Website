@@ -3,8 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { currentSeason, dayStartIso, getSeasons, getSettings, meetingsBetween, requireAtt } from "@/lib/attendance-server";
 import { counts, nowMs, addDays, clock, dayLabel, hours, ymdLabel } from "@/lib/attendance";
-import { AttNav } from "../_components/nav";
-import { inputBase, Choices, PageHead, Stat, muted, panel, sectionTitle, table, td, th } from "../_components/ui";
+import { AttPage } from "../_components/nav";
+import { inputBase, Choices, Stat, muted, panel, sectionTitle, table, td, th } from "../_components/kit";
 import { RANGES, pickRange } from "../_components/range";
 
 export const metadata: Metadata = { title: "Metrics · Attendance / Hours" };
@@ -68,12 +68,9 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
   };
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Metrics" title="Metrics">
-        When people actually come, so meeting days and times can fit the team. {r.label}.
-      </PageHead>
-      <AttNav active="metrics" ctx={ctx} />
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+    <AttPage active="metrics" ctx={ctx} title="Metrics"
+      sub={<>When people actually come, so meeting days and times can fit the team. {r.label}.</>}>
+      <div className="flex flex-wrap items-center gap-3">
         <Choices active={r.key} items={RANGES.map((x) => ({ ...x, href: link({ range: x.key, from: null, to: null }) }))} />
         <Choices active={who ?? "all"} items={[{ key: "all", label: "Everyone", href: link({ who: null }) }, { key: "students", label: "Students", href: link({ who: "students" }) }, { key: "adults", label: "Adults", href: link({ who: "adults" }) }]} />
         <form className="flex items-center gap-1 text-sm" action="/portal/attendance/metrics">
@@ -164,6 +161,6 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
         )}
       </section>
       <p className={`mt-6 text-sm ${muted}`}>Per-person hours are under <Link className="text-[color:var(--p-accent)] hover:underline" href="/portal/attendance/people">People</Link>.</p>
-    </main>
+    </AttPage>
   );
 }

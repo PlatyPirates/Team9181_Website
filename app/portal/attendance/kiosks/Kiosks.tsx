@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { dayLabel, clock, nowMs } from "@/lib/attendance";
 import { createKiosk, kioskAction, setStaffPin, type ActionState } from "../actions";
-import { Field, Pill, btnCta, btnGhost, btnSmall, inputCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Field, Pill, btnCta, btnGhost, btnSmall, inputCls, muted, panel, sectionTitle } from "../_components/kit";
 
 export interface KioskRow {
   id: string; name: string; paired: boolean; pair_code: string | null; pair_expires: string | null; search_mode: string | null;

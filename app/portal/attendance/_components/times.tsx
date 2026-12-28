@@ -3,7 +3,7 @@
 // working past midnight is just a later time, with no second date to change.
 import { useState } from "react";
 import { addDays, duration, fromLocalInput, toLocalInput, ymdLabel, type HoursFormat } from "@/lib/attendance";
-import { inputCls, muted } from "./ui";
+import { inputCls, muted } from "./kit";
 
 export interface Times { day: string; from: string; to: string }
 

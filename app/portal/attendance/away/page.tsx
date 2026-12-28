@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { createClient } from "@/utils/supabase/server";
 import { dayStartIso, getSettings, meetingsBetween, peopleNames, requireAtt } from "@/lib/attendance-server";
 import { nowMs, addDays, awayLabel, clock, dayLabel, timeLabel, todayYmd, ymdLabel, type Meeting } from "@/lib/attendance";
-import { AttNav } from "../_components/nav";
-import { Empty, PageHead, Pill, muted, panel, sectionTitle } from "../_components/ui";
+import { AttPage } from "../_components/nav";
+import { Empty, Pill, muted, panel, sectionTitle } from "../_components/kit";
 import { AwayForm, DeleteAway } from "./AwayForm";
 
 export const metadata: Metadata = { title: "Away · Attendance / Hours" };
@@ -51,12 +51,9 @@ export default async function AwayPage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="ATT · Away" title="I'll be away">
-        Let mentors know ahead of time when you&apos;ll miss a meeting, come late, leave early or join online. Mentors see it on the meeting.
-      </PageHead>
-      <AttNav active="away" ctx={ctx} />
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <AttPage active="away" ctx={ctx} title="I'll be away"
+      sub={<>Let mentors know ahead of time when you&apos;ll miss a meeting, come late, leave early or join online. Mentors see it on the meeting.</>}>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <AwayForm meetings={upcoming} preselect={preMeeting ? `${preMeeting.eventId}|${preMeeting.key}` : null} />
         <section>
           <h2 className={sectionTitle}>My notices</h2>
@@ -77,11 +74,11 @@ export default async function AwayPage({ searchParams }: { searchParams: Promise
       </div>
 
       {team && (
-        <section className="mt-10">
+        <section className="mt-6">
           <h2 className={sectionTitle}>Team notices</h2>
           <p className={`text-sm ${muted}`}>Everyone&apos;s upcoming notices, with their notes (mentors and Leads only).</p>
           {!others.length ? <div className="mt-2"><Empty>Nobody has said they&apos;ll be away.</Empty></div> : (
-            <table className="mt-3 w-full text-sm">
+            <div className={`${panel} mt-3 overflow-x-auto py-2!`}><table className="w-full text-sm">
               <tbody>
                 {others.map((a) => (
                   <tr key={a.id} className="border-b border-[color:var(--p-border)]">
@@ -92,10 +89,10 @@ export default async function AwayPage({ searchParams }: { searchParams: Promise
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}
-    </main>
+    </AttPage>
   );
 }

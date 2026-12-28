@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { savePin, setAlerts, setAuto, setHidden, setQuiet, type ActionState } from "../actions";
-import { btnGhost, btnSmall, inputCls, muted, panel, sectionTitle } from "../_components/ui";
+import { btnGhost, btnSmall, inputCls, muted, panel, sectionTitle } from "../_components/kit";
 
 export function PinCard({ hasPin }: { hasPin: boolean }) {
   const [state, submit, pending] = useKeptActionState<ActionState>(savePin, {});
