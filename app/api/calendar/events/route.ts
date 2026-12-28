@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   }
   try {
     const sb = await createClient();
-    const events = await loadGridEvents(sb, member.id, new Date(s).toISOString(), new Date(e).toISOString());
+    const events = await loadGridEvents(sb, new Date(s).toISOString(), new Date(e).toISOString());
     return NextResponse.json({ events }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Couldn't load events.";

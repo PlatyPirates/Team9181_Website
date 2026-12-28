@@ -1,5 +1,7 @@
 // Shared calendar types and constants. Safe to import from client components.
 
+import type { OutLooks } from "./attendance";
+
 export const CAL_TZ = "America/Chicago";
 
 export const CAL_PERMISSIONS = [
@@ -19,7 +21,6 @@ export const CAL_PERMISSIONS = [
 export type CalendarPermission = (typeof CAL_PERMISSIONS)[number];
 
 export type EventStatus = "approved" | "pending" | "rejected";
-export type RsvpResponse = "yes" | "no" | "maybe";
 export type GroupKind = "members" | "all_members" | "public";
 
 export interface CalendarGroup {
@@ -41,6 +42,8 @@ export interface CalendarCategory {
   sort: number;
   /** Listed under "Upcoming events" on the public calendar page. */
   public_list?: boolean;
+  /** Events in it show who's coming (0108). Undefined before the migration: yes. */
+  ask_coming?: boolean;
 }
 
 export interface CalendarEventRow {
@@ -108,7 +111,6 @@ export interface GridEvent extends Occurrence {
   tags: string[];
   createdBy: string | null;
   onBehalfOf: string | null;
-  myRsvp: RsvpResponse | null;
 }
 
 export interface Recurrence {
@@ -190,6 +192,9 @@ export interface CalendarContext {
   myEventStyle: "tint" | "solid" | null;
   teamEventStyle: "tint" | "solid";
   calSize: CalSize;
+  /** How "who's out" looks for this member, and the team default. */
+  outLooks: OutLooks;
+  teamOutLooks: OutLooks;
   /** The calendar is view-only for me right now (a Lead switched it; Leads themselves are never locked). */
   viewOnly: boolean;
   /** The team-wide view-only switch is on (Leads see a reminder). */
@@ -199,8 +204,6 @@ export interface CalendarContext {
 export const DEFAULT_COLOR = "#6b1e2a";
 export const PRIVATE_COLOR = "#64748b";
 export const LABEL_COLOR = "#475569";
-
-export const RSVP_LABEL: Record<RsvpResponse, string> = { yes: "Going", maybe: "Maybe", no: "Can't go" };
 
 /**
  * The "my groups" filter. An event stays visible if it has no groups (personal),

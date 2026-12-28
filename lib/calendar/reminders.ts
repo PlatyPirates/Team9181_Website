@@ -24,6 +24,8 @@ function remindAt(startIso: string, allDay: boolean): number {
   return DateTime.fromISO(startIso, { zone: "utc" }).setZone(CAL_TZ).set({ hour: ALL_DAY_HOUR }).toMillis();
 }
 
+const ctDay = (iso: string) => DateTime.fromISO(iso, { zone: "utc" }).setZone(CAL_TZ).toFormat("yyyy-MM-dd");
+
 export async function sendDueReminders(budgetMs = 25_000, tickMinutes = DEFAULT_TICK_MIN): Promise<{ sent: number }> {
   const TICK_MS = Math.min(Math.max(tickMinutes || DEFAULT_TICK_MIN, 5), 180) * 60 * 1000;
   const deadline = Date.now() + budgetMs;
@@ -60,16 +62,23 @@ export async function sendDueReminders(budgetMs = 25_000, tickMinutes = DEFAULT_
         return at >= now && at - lead < now + TICK_MS;
       });
       if (!occs.length) return;
-      const { data: noRsvps } = await admin
-        .from("calendar_rsvps")
-        .select("event_id, occurrence")
-        .eq("user_id", pref.user_id)
-        .eq("response", "no")
-        .in("event_id", [...new Set(occs.map((o) => o.row.id))]);
-      const skip = new Set((noRsvps ?? []).map((r) => `${r.event_id}|${r.occurrence}`));
+      // No reminder for what they said they can't make, or for days they're out.
+      const { data: notices } = await admin
+        .from("att_away")
+        .select("event_id, occurrence_start, date_from, date_to")
+        .eq("member_id", pref.user_id)
+        .eq("kind", "away")
+        .or(`event_id.in.(${[...new Set(occs.map((o) => o.row.id))].join(",")}),date_to.gte.${ctDay(start)}`);
+      const { data: answers } = await admin.from("calendar_rsvps").select("event_id, occurrence")
+        .eq("user_id", pref.user_id).eq("response", "yes").in("event_id", [...new Set(occs.map((o) => o.row.id))]);
+      const coming = new Set((answers ?? []).map((r) => `${r.event_id}|${r.occurrence}`));
+      const isOut = (row: { id: string; rrule: string | null }, occ: { occurrence: string; start: string; end: string }) => (notices ?? []).some((n) =>
+        n.event_id
+          ? n.event_id === row.id && (!row.rrule || Date.parse(n.occurrence_start as string) === Date.parse(occ.occurrence))
+          : !coming.has(`${row.id}|${occ.occurrence}`) && n.date_from! <= ctDay(occ.start) && n.date_to! >= ctDay(new Date(Date.parse(occ.end) - 1).toISOString()));
 
       for (const { row, occ } of occs) {
-        if (skip.has(`${row.id}|${occ.occurrence}`)) continue;
+        if (isOut(row, occ)) continue;
         // Claim first: only the run that inserts the row sends.
         const { data: claimed } = await admin
           .from("calendar_reminders_sent")

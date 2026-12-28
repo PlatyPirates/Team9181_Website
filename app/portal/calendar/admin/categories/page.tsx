@@ -23,6 +23,9 @@ export default async function CategoriesPage() {
           <strong>Public Events</strong> categories (like Outreach and Competition) appear in the &ldquo;Upcoming Events&rdquo; list under the
           calendar on the public site, about a year ahead. Only events that are also on the Public Calendar show up there.
         </p>
+        <p className="max-w-2xl">
+          <strong>Who&apos;s coming</strong> categories show who&apos;s coming and who&apos;s out on their events. Turn it off for things nobody attends, like deadlines and holidays.
+        </p>
       </>}>
       <ul className="grid gap-2">
         {ctx.categories.map((c) => (
@@ -33,6 +36,9 @@ export default async function CategoriesPage() {
               <input name="name" defaultValue={c.name} maxLength={60} className={`${inputCls} max-w-xs`} aria-label="Name" />
               <label className="flex items-center gap-2 text-sm" title="List this category's public events under the calendar on the public site">
                 <input type="checkbox" name="public_list" defaultChecked={c.public_list === true} /> Public Events
+              </label>
+              <label className="flex items-center gap-2 text-sm" title="Events in this category show who's coming and who's out">
+                <input type="checkbox" name="ask_coming" defaultChecked={c.ask_coming !== false} /> Who&apos;s coming
               </label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="archived" defaultChecked={c.archived} /> Archived</label>
               {c.is_preset && <span className={`text-xs ${muted}`}>starter category</span>}

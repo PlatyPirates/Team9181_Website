@@ -1,13 +1,13 @@
 "use client";
-import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin, { type DateClickArg } from "@fullcalendar/interaction";
 import luxonPlugin from "@fullcalendar/luxon3";
-import type { EventClickArg, EventInput as FcEvent, EventSourceFuncArg } from "@fullcalendar/core";
-import CalendarEventBox, { calDayHeader, calMoreLink } from "@/components/CalendarEventBox";
+import type { DateSelectArg, DatesSetArg, DayCellContentArg, DayHeaderContentArg, EventClickArg, EventContentArg, EventHoveringArg, EventInput as FcEvent, EventMountArg, EventSourceFuncArg } from "@fullcalendar/core";
+import { EventBox, calDayHeader, calMoreLink } from "@/components/CalendarEventBox";
 import useNarrowScreen from "@/components/useNarrowScreen";
 import { DateTime } from "luxon";
 import { CAL_SIZES, CAL_TZ, passesGroupFilter, type CalSize, type CalendarContext, type GridEvent } from "@/lib/calendar/types";
@@ -19,7 +19,18 @@ import EventForm, { type FormTarget } from "./EventForm";
 import { Seg } from "@/components/portal/look";
 import type { CalLook } from "@/lib/calendar/look";
 import { PageHead } from "./CalendarShell";
-import { btnCta, chip, hintBox, muted } from "./styles";
+import { addDays, longDay, ymd, type OutLooks } from "@/lib/calendar/attendance";
+import useAttendance, { answersFor } from "./useAttendance";
+import { DayMarks, EventMarks, PeopleLists, PersonRow, STATUS_TEXT, StatusIcon, Totals } from "./WhosOut";
+import Pop, { PopHead, spotOf, type Spot } from "./Pop";
+import StatusPicker from "./StatusPicker";
+import BlockDates from "./BlockDates";
+import DaySheet from "./DaySheet";
+import OutLookMenu from "./OutLookMenu";
+import { btnCta, btnGhost, chip, hintBox, muted } from "./styles";
+
+const cellDay = (d: Date) => DateTime.fromJSDate(d, { zone: "utc" }).toFormat("yyyy-MM-dd");
+type Hover = { spot: Spot; ev: GridEvent } | { spot: Spot; day: string };
 
 const browserZone = () => {
   try {
@@ -40,12 +51,27 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   /** The team event just made from the form. Stays up until it's closed. */
   const [draftId, setDraftId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Who's out: what the calendar shows now, and which little window is open.
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const { att, missing, reload } = useAttendance(ctx, range?.from ?? null, range?.to ?? null);
+  const [looks, setLooks] = useState<OutLooks>(ctx.outLooks);
+  const [shown, setShown] = useState<GridEvent[]>([]);
+  const [status, setStatus] = useState<{ ev: GridEvent; spot: Spot } | null>(null);
+  const [daySheet, setDaySheet] = useState<{ day: string; spot: Spot | null } | null>(null);
+  const [block, setBlock] = useState<{ start: { from: string; to: string } | null; dragged?: boolean } | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** A press and hold just opened my answer, so the click that follows isn't one. */
+  const held = useRef(0);
+  const who = answersFor(ctx);
   const [, startTransition] = useTransition();
   const narrow = useNarrowScreen();
+  const outs = looks[narrow ? "phone" : "wide"];
   // Phones: month cells hold a few one-line pills, then "+N".
   const maxEvents = narrow ? (size === "compact" ? 2 : size === "large" ? 4 : 3) : 5;
 
   const zone = useMemo(() => browserZone(), []);
+  const [loadedAt] = useState(() => Date.now());
   const differentZone = zone !== CAL_TZ;
   const displayZone = localTz && differentZone ? zone : CAL_TZ;
   const zoneLabel = displayZone === CAL_TZ ? "Central time (CT)" : `your time zone (${DateTime.now().setZone(zone).toFormat("ZZZZ")})`;
@@ -88,6 +114,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
             // personal events of yours (or your student's) always show.
             passesGroupFilter(e.groupIds, myGroups, hidden, e.isPrivate && (viewerIds.has(e.createdBy ?? "") || viewerIds.has(e.onBehalfOf ?? ""))),
           );
+          setShown(list);
           ok(list.map(toFc));
         })
         .catch((err: Error) => {
@@ -136,7 +163,14 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   );
   const sources = useMemo(() => [{ events }, { events: trainingDue }, { events: tasksDue }], [events, trainingDue, tasksDue]);
 
-  const refresh = () => calRef.current?.getApi().refetchEvents();
+  const refresh = () => {
+    calRef.current?.getApi().refetchEvents();
+    reload();
+  };
+  const say = (message: string) => {
+    setToast(message);
+    setTimeout(() => setToast(null), 5000);
+  };
 
   const toggleGroup = (id: string) => {
     const next = new Set(hidden);
@@ -166,23 +200,127 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
     startTransition(() => void savePrefs({ calSize: next }));
   };
 
+  const newOn = (date: string) => setForm({ kind: "new", date, time: null });
+
   const onDateClick = (arg: DateClickArg) => {
+    if (Date.now() - held.current < 600) return;
+    const date = arg.dateStr.slice(0, 10);
+    const marks = (arg.jsEvent.target as Element | null)?.closest?.("[data-out-day]");
+    // The marks under a date open that day. On a phone the whole day does, because the marks are too small to tap.
+    if (att && outs.style !== "off" && arg.allDay && (marks || (narrow && arg.view.type === "dayGridMonth"))) {
+      openDay(date, spotOf(marks ?? arg.dayEl));
+      return;
+    }
     if (!canCreate) return;
     // Month view gives a day; the time grids give a time. Forms are in Central.
     if (arg.allDay) {
-      setForm({ kind: "new", date: arg.dateStr.slice(0, 10), time: null });
+      newOn(date);
       return;
     }
     const c = DateTime.fromISO(arg.dateStr, { setZone: true }).setZone(CAL_TZ);
     setForm({ kind: "new", date: c.toFormat("yyyy-MM-dd"), time: c.toFormat("HH:mm") });
   };
 
+  const openDay = (day: string, spot: Spot) => { hide(); setDaySheet({ day, spot }); };
+  const openStatus = (ev: GridEvent, spot: Spot) => { hide(); setStatus({ ev, spot }); };
+  const hide = () => { clearTimeout(hoverTimer.current); setHover(null); };
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+  const canHover = () => window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const hoverSoon = (h: Hover) => {
+    if (!canHover()) return;
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setHover(h), 250);
+  };
+  const isTeam = (e: GridEvent | { kind?: string }): e is GridEvent => "eventId" in e;
+  const onHover = (arg: EventHoveringArg) => {
+    const e = arg.event.extendedProps as GridEvent;
+    if (att && outs.style !== "off" && isTeam(e) && att.asks(e)) hoverSoon({ ev: e, spot: spotOf(arg.el) });
+  };
+
+  // Press and hold an event to change my answer. The latest values are read when it fires.
+  const holdRef = useRef<(e: GridEvent, el: Element) => boolean>(() => false);
+  useEffect(() => {
+    holdRef.current = (e, el) => {
+      if (!att || ctx.viewOnly || !att.asks(e)) return false;
+      held.current = Date.now();
+      navigator.vibrate?.(12);
+      openStatus(e, spotOf(el));
+      return true;
+    };
+  });
+  const onMount = useCallback((arg: EventMountArg) => {
+    const e = arg.event.extendedProps as GridEvent;
+    if (!e.eventId) return;
+    let timer: ReturnType<typeof setTimeout> | undefined, x = 0, y = 0, touch = false, fired = false;
+    const stop = () => clearTimeout(timer);
+    arg.el.addEventListener("pointerdown", (p) => {
+      if (p.button !== 0) return;
+      [x, y, touch] = [p.clientX, p.clientY, p.pointerType !== "mouse"];
+      stop();
+      fired = false;
+      timer = setTimeout(() => { fired = holdRef.current(e, arg.el); }, 450);
+    });
+    arg.el.addEventListener("pointermove", (p) => { if (Math.hypot(p.clientX - x, p.clientY - y) > 10) stop(); });
+    for (const t of ["pointerup", "pointercancel", "pointerleave"]) arg.el.addEventListener(t, () => { stop(); if (fired) held.current = Date.now(); fired = false; });
+    arg.el.addEventListener("contextmenu", (c) => { if (touch) c.preventDefault(); });
+  }, []);
+
+  const eventContent = (arg: EventContentArg) => {
+    const e = arg.event.extendedProps as GridEvent;
+    if (!att || !isTeam(e) || !att.asks(e)) return <EventBox arg={arg} />;
+    const sum = att.summary(e);
+    const st = att.status(who, e);
+    const mine = outs.mine && (st.sure || st.is !== "yes" || att.expected(e).has(who));
+    const over = Date.parse(e.end) < loadedAt;
+    // A phone's boxes are tiny, so there only an answer that isn't plain "coming" takes up room.
+    const icon = mine && (!narrow || st.is !== "yes") && !(over && st.is === "yes");
+    if (!icon && (outs.style === "off" || !sum.out.length)) return <EventBox arg={arg} />;
+    const size = narrow ? 12 : 20;
+    return (
+      <EventBox arg={arg} side={<>
+        <EventMarks sum={sum} look={outs} blocked={new Set(arg.view.type.startsWith("list") ? [] : att.out(ymd(e.start)).map((p) => p.id))} />
+        {icon && (narrow || ctx.viewOnly
+          ? <span title={`You: ${STATUS_TEXT[st.is]}`}><StatusIcon status={st} size={size} /></span>
+          : <button type="button" data-status className="out-mine" aria-label={`Your answer for ${e.title}: ${STATUS_TEXT[st.is]}. Change it`}><StatusIcon status={st} size={size} /></button>)}
+      </>} />
+    );
+  };
+
+  const dayMarks = (day: string) => att && outs.style !== "off" && att.out(day).length > 0 && (
+    <button type="button" data-out-day={day} className="out-day" aria-label={`${longDay(day)}: ${att.out(day).length} out`}
+      onClick={(x) => openDay(day, spotOf(x.currentTarget))}
+      onMouseEnter={(x) => hoverSoon({ day, spot: spotOf(x.currentTarget) })} onMouseLeave={hide}>
+      <DayMarks att={att} day={day} look={outs} narrow={narrow} prev={addDays(day, -1)} next={addDays(day, 1)} />
+    </button>
+  );
+  const dayCell = (arg: DayCellContentArg) => {
+    if (arg.view.type !== "dayGridMonth") return arg.dayNumberText;
+    const day = cellDay(arg.date);
+    const n = att && outs.style === "band" && !narrow ? att.out(day).length : 0;
+    return <><span className="out-date">{n > 0 && <span className="out-n">{n} out</span>}<span>{arg.dayNumberText}</span></span>{dayMarks(day)}</>;
+  };
+  const dayHeader = (arg: DayHeaderContentArg) => {
+    const text = calDayHeader(narrow)(arg);
+    if (!arg.view.type.startsWith("timeGrid")) return text;
+    return <span className="out-head">{text}{dayMarks(cellDay(arg.date))}</span>;
+  };
+  const onDates = (arg: DatesSetArg) => setRange({ from: arg.start.toISOString(), to: arg.end.toISOString() });
+  const onSelect = (arg: DateSelectArg) => {
+    calRef.current?.getApi().unselect();
+    const from = arg.startStr.slice(0, 10), to = addDays(arg.endStr.slice(0, 10), -1);
+    if (to > from) { hide(); setBlock({ start: { from, to }, dragged: true }); }
+  };
+
   const onEventClick = (arg: EventClickArg) => {
+    hide();
+    if (Date.now() - held.current < 600) return;
     if (["training", "task"].includes((arg.event.extendedProps as { kind?: string }).kind ?? "")) {
       window.location.assign((arg.event.extendedProps as { url: string }).url);
       return;
     }
     const e = arg.event.extendedProps as GridEvent;
+    const mine = (arg.jsEvent.target as Element | null)?.closest?.("[data-status]");
+    if (mine) return openStatus(e, spotOf(mine));
     setPanel({ eventId: e.eventId, occurrence: e.occurrence });
   };
 
@@ -255,6 +393,15 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
       + New event
     </button>
   );
+  const blockButton = att && !ctx.viewOnly && (
+    <button type="button" className={`${btnGhost} shrink-0`} onClick={() => setBlock({ start: null })}>I&apos;ll be out</button>
+  );
+  const outMenu = att && (
+    <OutLookMenu looks={looks} narrow={narrow} lead={ctx.me.role === "lead"} team={ctx.teamOutLooks} onChange={setLooks}
+      className={isNew
+        ? "portal-surface whitespace-nowrap rounded-[9px] border border-[color:var(--t-band-line)] bg-[color:var(--p-surface)] px-3 py-[7px] text-xs font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
+        : "underline hover:text-[color:var(--p-accent)]"} />
+  );
   const zoneNote = (
     <>
       <span>All times shown in {zoneLabel}.</span>
@@ -270,10 +417,12 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
     <div>
       {isNew ? (
         <>
-          <PageHead title={title} sub={<p className="hidden md:block">Click a day to add an event, or an event to RSVP and comment.</p>} actions={newButton} />
+          <PageHead title={title} sub={<p className="hidden md:block">Click a day to add an event, or an event to see who&apos;s coming. Press ✓ on an event to change your answer.</p>} actions={<>{blockButton}{newButton}</>} />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {groupFilter}
+            <span className="flex flex-wrap items-center gap-2">{outMenu}
             <Seg label="Calendar size" active={size} onPick={(k) => changeSize(k as CalSize)} items={CAL_SIZES.map((s) => ({ key: s.value, label: s.label }))} />
+            </span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[color:var(--t-muted)]">{zoneNote}</div>
         </>
@@ -281,7 +430,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {groupFilter}
-            {newButton}
+            <span className="flex gap-2">{blockButton}{newButton}</span>
           </div>
           <div className={`mt-2 flex flex-wrap items-center gap-3 text-xs ${muted}`}>
             <span className="flex items-center gap-1" role="group" aria-label="Calendar size">
@@ -302,12 +451,14 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
                 </button>
               ))}
             </span>
+            {outMenu}
             {zoneNote}
           </div>
         </>
       )}
 
-      {toast && <p className={`mt-3 ${hintBox}`} role="status">{toast}</p>}
+      {/* Floats, so the calendar doesn't jump while you answer a few events in a row. */}
+      {toast && <p className="portal-surface fixed inset-x-4 bottom-20 z-[70] mx-auto w-fit max-w-md rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-4 py-2.5 text-sm font-semibold text-[color:var(--p-text)] shadow-xl md:bottom-6" role="status">{toast}</p>}
       {draftId && (
         <div className={`mt-3 flex flex-wrap items-center gap-3 ${hintBox}`} role="status">
           <span>It&apos;s in Team Events as a draft. Fill in the rest there, then publish it.</span>
@@ -315,6 +466,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
           <button type="button" className={`text-xs ${muted} underline`} onClick={() => setDraftId(null)}>Later</button>
         </div>
       )}
+      {missing && ctx.me.role === "lead" && <p className={`mt-3 ${hintBox}`}>To see who&apos;s out and coming, run <code>supabase/migrations/0108_calendar_whos_out.sql</code> in Supabase. Only Leads see this.</p>}
       {loadError && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{loadError}</p>}
 
       <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 in-data-[cal-look=new]:rounded-[14px] in-data-[cal-look=new]:border-[color:var(--t-line)] sm:mx-0 sm:p-4`}>
@@ -328,10 +480,20 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
           height="auto"
           dayMaxEvents={maxEvents}
           moreLinkContent={calMoreLink(narrow)}
-          dayHeaderContent={calDayHeader(narrow)}
+          dayHeaderContent={dayHeader}
+          dayCellContent={dayCell}
+          datesSet={onDates}
+          eventMouseEnter={onHover}
+          eventMouseLeave={hide}
+          eventDidMount={onMount}
+          selectable={Boolean(att) && !ctx.viewOnly}
+          selectMinDistance={8}
+          selectLongPressDelay={500}
+          selectAllow={(s) => s.allDay}
+          select={onSelect}
           allDayText={narrow ? "all day" : "all-day"}
           eventDisplay="block"
-          eventContent={CalendarEventBox}
+          eventContent={eventContent}
           nowIndicator
           eventSources={sources}
           eventClick={onEventClick}
@@ -341,6 +503,34 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
           scrollTime="15:00:00"
         />
       </div>
+
+      {hover && att && !status && !daySheet && !block && !panel && !form && (
+        <Pop spot={hover.spot} label="Who's out" hover width={"ev" in hover ? 330 : 300}>
+          {"ev" in hover
+            ? <><PopHead title={hover.ev.title} /><Totals sum={att.summary(hover.ev)} /><PeopleLists sum={att.summary(hover.ev)} compact /></>
+            : <><PopHead title={longDay(hover.day)} sub={`${att.out(hover.day).length} out`} /><ul className="grid grid-cols-2 gap-x-3 gap-y-2">{att.out(hover.day).map((p) => <PersonRow key={p.id} p={p} />)}</ul></>}
+        </Pop>
+      )}
+      {daySheet && att && (
+        <DaySheet day={daySheet.day} spot={daySheet.spot} att={att} events={shown} who={who} viewOnly={ctx.viewOnly} zone={displayZone}
+          onClose={() => setDaySheet(null)}
+          onOpen={(e) => { setDaySheet(null); setPanel({ eventId: e.eventId, occurrence: e.occurrence }); }}
+          onStatus={openStatus}
+          onBlock={() => { setBlock({ start: { from: daySheet.day, to: daySheet.day } }); setDaySheet(null); }}
+          onNew={canCreate ? () => { setDaySheet(null); newOn(daySheet.day); } : undefined} />
+      )}
+      {status && att && (
+        <Pop spot={status.spot} label={`Your answer for ${status.ev.title}`} onClose={() => { if (Date.now() - held.current > 600) setStatus(null); }} width={330}>
+          <PopHead title={status.ev.title} sub={`${longDay(ymd(status.ev.start))}${status.ev.allDay ? "" : `, ${DateTime.fromISO(status.ev.start).setZone(displayZone).toFormat("h:mm a")}`}${who === ctx.me.id ? "" : ` · for ${att.people.get(who)?.name ?? "your student"}`}`} onClose={() => setStatus(null)} />
+          <StatusPicker ev={status.ev} who={who} whose={who === ctx.me.id ? "" : att.people.get(who)?.name ?? "Your student"} status={att.status(who, status.ev)}
+            onSaved={() => { setStatus(null); say(`Saved your answer for ${status.ev.title}.`); reload(); }}
+            onBlock={() => { const d = ymd(status.ev.start); setStatus(null); setDaySheet(null); setBlock({ start: { from: d, to: d } }); }} />
+        </Pop>
+      )}
+      {block && (
+        <BlockDates ctx={ctx} att={att} start={block.start} person={who} onClose={() => setBlock(null)} onSaved={(m) => { say(m); reload(); }}
+          onNewEvent={block.dragged && canCreate && block.start ? () => { const d = block.start!.from; setBlock(null); newOn(d); } : undefined} />
+      )}
 
       {panel && (
         <EventPanel
@@ -357,6 +547,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
             }
             refresh();
           }}
+          onBlock={(day) => { setPanel(null); setBlock({ start: { from: day, to: day } }); }}
           onEdit={(target) => {
             setPanel(null);
             setForm(target);

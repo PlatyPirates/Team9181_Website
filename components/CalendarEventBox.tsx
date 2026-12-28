@@ -1,5 +1,5 @@
 "use client";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { DayHeaderContentArg, EventContentArg, MoreLinkContentArg } from "@fullcalendar/core";
 
 /**
@@ -10,15 +10,25 @@ import type { DayHeaderContentArg, EventContentArg, MoreLinkContentArg } from "@
  * one-line, clipped pill (no time), Google Calendar style; that is CSS only.
  */
 export default function CalendarEventBox(arg: EventContentArg) {
+  return <EventBox arg={arg} />;
+}
+
+/** side = what the portal adds at the right end: how many are out, and my answer. */
+export function EventBox({ arg, side }: { arg: EventContentArg; side?: ReactNode }) {
   const e = arg.event.extendedProps as { color?: string; location?: string | null };
   const list = arg.view.type.startsWith("list");
   const showWhere = !list && arg.view.type !== "dayGridMonth" && e.location;
-  return (
-    <div className="cal-ev" title={arg.event.title} style={{ "--ev": e.color ?? arg.event.backgroundColor } as CSSProperties}>
+  const text = (
+    <>
       {!list && !arg.event.allDay && arg.timeText && <span className="cal-ev-time">{arg.timeText}</span>}
       <span className="cal-ev-title">{arg.event.title}</span>
       {showWhere && <span className="cal-ev-where">{e.location}</span>}
       {list && e.location && <span className="cal-ev-where"> · {e.location}</span>}
+    </>
+  );
+  return (
+    <div className={`cal-ev${side ? " cal-ev-sided" : ""}`} title={side ? undefined : arg.event.title} style={{ "--ev": e.color ?? arg.event.backgroundColor } as CSSProperties}>
+      {side ? <><span className="cal-ev-main">{text}</span><span className="cal-ev-side">{side}</span></> : text}
     </div>
   );
 }

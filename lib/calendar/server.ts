@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { asOutLooks } from "./attendance";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import type { Member } from "@/lib/auth";
@@ -7,7 +8,7 @@ import { expandEvent } from "./recurrence";
 import {
   CAL_PERMISSIONS, DEFAULT_COLOR, LABEL_COLOR, PRIVATE_COLOR,
   type CalendarCategory, type CalendarContext, type CalendarEventRow, type CalendarGroup,
-  type CalendarPermission, type ExceptionRow, asCalSize, passesGroupFilter, type GridEvent, type MiniMember, type Occurrence, type RsvpResponse,
+  type CalendarPermission, type ExceptionRow, asCalSize, passesGroupFilter, type GridEvent, type MiniMember, type Occurrence,
 } from "./types";
 
 export const EVENT_COLS =
@@ -37,15 +38,17 @@ export async function myStudents(sb: SupabaseClient, uid: string): Promise<MiniM
 
 export async function getCalendarContext(member: Member): Promise<CalendarContext> {
   const sb = await createClient();
-  const [allPerms, students, groupsRes, catsRes, prefsRes, teamStyle, viewOnly] = await Promise.all([
+  const [allPerms, students, groupsRes, catsRes, prefsRes, settings] = await Promise.all([
     myPermissions(sb, member.id),
     myStudents(sb, member.id),
     sb.from("calendar_groups").select("id, slug, name, kind, auto_rule, is_preset, sort").order("sort"),
     sb.from("calendar_categories").select("*").order("sort").order("name"), // * so this works before 0010 adds public_list
     sb.from("notification_prefs").select("*").eq("user_id", member.id).maybeSingle(),
-    teamEventStyle(sb),
-    calendarViewOnly(sb),
+    sb.from("calendar_settings").select("*").eq("id", true).maybeSingle(), // * so this works before 0043 and 0108
   ]);
+  const teamStyle = asStyle(settings.data?.event_style) ?? "tint";
+  const viewOnly = Boolean(settings.data?.view_only);
+  const teamOutLooks = asOutLooks(settings.data?.out_look);
   // View-only (Admin > Site & server usage): everyone but Leads loses every edit permission.
   const locked = viewOnly && member.role !== "lead";
   const perms = locked ? [] : allPerms;
@@ -67,6 +70,8 @@ export async function getCalendarContext(member: Member): Promise<CalendarContex
     myEventStyle: asStyle(prefsRes.data?.cal_event_style),
     teamEventStyle: teamStyle,
     calSize: asCalSize(prefsRes.data?.cal_size),
+    outLooks: asOutLooks(prefsRes.data?.cal_out_look, teamOutLooks),
+    teamOutLooks,
     viewOnly: locked,
     teamViewOnly: viewOnly,
   };
@@ -124,7 +129,7 @@ export async function expandRows(sb: SupabaseClient, rows: CalendarEventRow[], s
 }
 
 /** Portal grid: everything the signed-in member can see in the range (RLS decides). */
-export async function loadGridEvents(sb: SupabaseClient, uid: string, start: string, end: string): Promise<GridEvent[]> {
+export async function loadGridEvents(sb: SupabaseClient, start: string, end: string): Promise<GridEvent[]> {
   const { data, error } = await sb
     .from("calendar_events")
     .select(EVENT_COLS)
@@ -135,11 +140,10 @@ export async function loadGridEvents(sb: SupabaseClient, uid: string, start: str
   const rows = (data ?? []) as CalendarEventRow[];
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  const [occs, groupsRes, catsRes, rsvpRes] = await Promise.all([
+  const [occs, groupsRes, catsRes] = await Promise.all([
     expandRows(sb, rows, start, end),
     sb.from("calendar_event_groups").select("event_id, group_id").in("event_id", ids),
     sb.from("calendar_categories").select("id, color"),
-    sb.from("calendar_rsvps").select("event_id, occurrence, response").eq("user_id", uid).in("event_id", ids),
   ]);
   const groupsBy = new Map<string, string[]>();
   for (const g of groupsRes.data ?? []) {
@@ -148,7 +152,6 @@ export async function loadGridEvents(sb: SupabaseClient, uid: string, start: str
     groupsBy.set(g.event_id as string, l);
   }
   const colorBy = new Map((catsRes.data ?? []).map((c) => [c.id as string, c.color as string]));
-  const rsvpBy = new Map((rsvpRes.data ?? []).map((r) => [`${r.event_id}|${r.occurrence}`, r.response as RsvpResponse]));
   return occs.map(({ row, occ }) => ({
     ...occ,
     recurring: Boolean(row.rrule),
@@ -163,7 +166,6 @@ export async function loadGridEvents(sb: SupabaseClient, uid: string, start: str
     tags: row.tags ?? [],
     createdBy: row.created_by,
     onBehalfOf: row.on_behalf_of,
-    myRsvp: rsvpBy.get(`${row.id}|${occ.occurrence}`) ?? null,
   }));
 }
 

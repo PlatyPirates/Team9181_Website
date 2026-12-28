@@ -32,11 +32,11 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
   }
   return (
     <CalendarPage active="calendar" perms={ctx.perms} over="CREW" title={title} ownHead width="max-w-[1700px] px-4 sm:px-6"
-      sub={<p className="max-w-2xl">Meetings, build nights, outreach events and competition weeks. Click a day to add an event, or an event to RSVP and comment.</p>}>
+      sub={<p className="max-w-2xl">Meetings, build nights, outreach events and competition weeks. Click a day to add an event, or an event to see who&apos;s coming and comment.</p>}>
       {ctx.teamViewOnly && (
         <p className={`mb-4 ${hintBox}`}>
           {ctx.viewOnly
-            ? "The calendar is view-only for now. You can see events, RSVPs and comments, but changes are paused. Ask a Lead if something needs changing."
+            ? "The calendar is view-only for now. You can see events, who's coming and comments, but changes are paused. Ask a Lead if something needs changing."
             : "The calendar is view-only for members right now. Leads can still make changes. Turn it off under Admin > Site & server usage."}
         </p>
       )}

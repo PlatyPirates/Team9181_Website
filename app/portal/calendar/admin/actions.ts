@@ -75,8 +75,11 @@ export async function updateCategoryForm(formData: FormData): Promise<void> {
   const color = String(formData.get("color") ?? "");
   const archived = formData.get("archived") === "on";
   const public_list = formData.get("public_list") === "on";
+  const ask_coming = formData.get("ask_coming") === "on";
   if (!id || !name || !COLOR.test(color)) return;
-  const { error } = await sb.from("calendar_categories").update({ name, color, archived, public_list }).eq("id", id);
+  let { error } = await sb.from("calendar_categories").update({ name, color, archived, public_list, ask_coming }).eq("id", id);
+  // Before 0108_calendar_whos_out.sql is run there's no ask_coming column: still save the rest.
+  if (error?.message.includes("ask_coming")) ({ error } = await sb.from("calendar_categories").update({ name, color, archived, public_list }).eq("id", id));
   // Before 0010_calendar_public_list.sql is run there's no public_list column: still save the rest.
   if (error?.message.includes("public_list")) await sb.from("calendar_categories").update({ name, color, archived }).eq("id", id);
   revalidatePath("/portal/calendar/admin/categories");

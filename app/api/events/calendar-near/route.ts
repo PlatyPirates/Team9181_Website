@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   try {
     // Half a day of slack each side; the form sorts by Central date.
     const span = (NEAR_DAYS + 1) * DAY;
-    const grid = (await loadGridEvents(sb, member.id, new Date(Date.parse(noon) - span).toISOString(), new Date(Date.parse(noon) + span).toISOString()))
+    const grid = (await loadGridEvents(sb, new Date(Date.parse(noon) - span).toISOString(), new Date(Date.parse(noon) + span).toISOString()))
       .filter((e) => !e.isPrivate && e.status === "approved");
     const ids = [...new Set(grid.map((e) => e.eventId))];
     // Dates that already have a team event, even one this person can't open.

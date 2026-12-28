@@ -13,7 +13,8 @@ import { deleteTeamCalendar, refreshAccessToken, revokeToken } from "@/lib/calen
 import { queueGoogleSync, syncDirtyLinks, twoWayReady } from "@/lib/calendar/google-sync";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { calendarDate, calendarToTeamEvent, dropDraftTeamEvent, linkedTeamEvent, rekeyTeamEvent, repointTeamEvent, teamEventFromCalendar } from "@/lib/events-link";
-import type { CalendarEventRow, EditScope, EventInput, RsvpResponse } from "@/lib/calendar/types";
+import { asOutLooks, type OutLooks } from "@/lib/calendar/attendance";
+import type { CalendarEventRow, EditScope, EventInput } from "@/lib/calendar/types";
 
 export interface ActionResult {
   ok?: boolean;
@@ -401,27 +402,8 @@ export async function deleteEvent(id: string, scope: EditScope, occurrence: stri
 }
 
 // ---------------------------------------------------------------------------
-// RSVPs and comments (for yourself, or as a parent for your student)
+// Comments (for yourself, or as a parent for your student). Answers are saved by cal_set_status (0108).
 // ---------------------------------------------------------------------------
-
-export async function setRsvp(eventId: string, occurrence: string, forUser: string, response: RsvpResponse | null): Promise<ActionResult> {
-  const { me, sb, students, locked } = await context();
-  if (locked) return { error: VIEW_ONLY };
-  const target = forUser || me.id;
-  if (target !== me.id && !students.some((s) => s.id === target)) return { error: "You can only RSVP for yourself or your student." };
-  if (response === null) {
-    const { error } = await sb.from("calendar_rsvps").delete().eq("event_id", eventId).eq("occurrence", occurrence).eq("user_id", target);
-    if (error) return { error: error.message };
-  } else {
-    if (!["yes", "no", "maybe"].includes(response)) return { error: "Pick Going, Maybe or Can't go." };
-    const { error } = await sb
-      .from("calendar_rsvps")
-      .upsert({ event_id: eventId, occurrence, user_id: target, response }, { onConflict: "event_id,occurrence,user_id" });
-    if (error) return { error: error.message };
-  }
-  revalidate();
-  return { ok: true };
-}
 
 export async function addComment(eventId: string, forUser: string, body: string): Promise<ActionResult> {
   const { me, sb, students, locked } = await context();
@@ -503,6 +485,19 @@ export async function savePrefs(patch: { hiddenGroups?: string[]; showLocalTz?: 
   if (error) return { error: error.message };
   if (patch.hiddenGroups) queueGoogleSync();
   return { ok: true };
+}
+
+/** How "who's out" looks: for me, or (Leads) for everyone who hasn't picked their own. null = back to the team default. */
+export async function saveOutLooks(looks: OutLooks | null, team = false): Promise<ActionResult> {
+  const me = await requireMember("/portal/calendar");
+  const sb = await createClient();
+  const value = looks ? asOutLooks(looks) : null;
+  const at = new Date().toISOString();
+  if (team && me.role !== "lead") return { error: "Only coaches and team admins can change the team default." };
+  const { error } = team
+    ? await sb.from("calendar_settings").update({ out_look: value, updated_by: me.id, updated_at: at }).eq("id", true)
+    : await sb.from("notification_prefs").upsert({ user_id: me.id, cal_out_look: value, updated_at: at }, { onConflict: "user_id" });
+  return error ? { error: error.message } : { ok: true };
 }
 
 export async function saveAlertsForm(formData: FormData): Promise<void> {

@@ -11,8 +11,8 @@ export default async function CalendarViewOnly() {
       <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Calendar view-only</h2>
       <p className={`mt-2 max-w-3xl text-sm ${muted}`}>
         Saving calendar changes is one of the heavier things the site does. While this is on, members can still see the
-        calendar, its events, RSVPs and comments, but nobody except Leads can add, edit or delete events, approve requests,
-        RSVP or comment. Leads can still make changes. Reminders, Google sync and calendar feeds keep working.
+        calendar, its events, who&apos;s coming and comments, but nobody except Leads can add, edit or delete events, approve requests,
+        change who&apos;s coming, or comment. Leads can still make changes. Reminders, Google sync and calendar feeds keep working.
       </p>
       <form action={saveCalendarViewOnlyForm} className="mt-4 flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2 font-semibold text-[color:var(--p-text)]">

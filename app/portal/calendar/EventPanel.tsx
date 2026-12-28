@@ -2,12 +2,15 @@
 import { useEffect, useState, useTransition } from "react";
 import { DateTime } from "luxon";
 import {
-  RSVP_LABEL,
-  type CalendarContext, type CalendarEventRow, type EditScope, type RsvpResponse,
+  type CalendarContext, type CalendarEventRow, type EditScope,
 } from "@/lib/calendar/types";
 import { describeRecurrence, parseRRule } from "@/lib/calendar/recurrence";
 import { formatRange } from "@/lib/calendar/time";
-import { addComment, deleteEvent, removeComment, setRsvp } from "./actions";
+import { ymd, type AskEvent } from "@/lib/calendar/attendance";
+import useAttendance, { answersFor } from "./useAttendance";
+import { PeopleLists, Totals } from "./WhosOut";
+import StatusPicker from "./StatusPicker";
+import { addComment, deleteEvent, removeComment } from "./actions";
 import type { FormTarget } from "./EventForm";
 import EventTraining from "./EventTraining";
 import EventSignup from "./EventSignup";
@@ -18,7 +21,6 @@ interface Detail {
   event: CalendarEventRow;
   exception: { starts_at: string | null; ends_at: string | null; title: string | null; location: string | null; description: string | null; notes: string | null; kind: string } | null;
   groupIds: string[];
-  rsvps: { user_id: string; response: RsvpResponse; set_by: string | null; updated_at: string }[];
   comments: { id: string; author_id: string; posted_by: string | null; body: string; created_at: string; edited_at: string | null; deleted_at: string | null }[];
   activity: { id: number; actor_id: string | null; subject_id: string | null; by_parent: boolean; action: string; detail: Record<string, unknown>; at: string }[];
   names: Record<string, string>;
@@ -30,16 +32,18 @@ interface Detail {
 const ACTION_LABEL: Record<string, string> = {
   created: "created this", requested: "asked to add this to the team calendar", approved: "approved this",
   rejected: "didn't approve this", edited: "edited this", deleted: "deleted this",
-  cancelled_date: "removed one date", edited_date: "changed one date", rsvp: "answered the RSVP",
+  cancelled_date: "removed one date", edited_date: "changed one date", rsvp: "answered",
   commented: "commented", removed_comment: "removed a comment", edited_comment: "edited a comment",
 };
+
+const SAID: Record<string, string> = { yes: "coming", no: "can't make it", away: "can't make it", maybe: "not sure", late: "coming late", early: "leaving early", online: "joining online" };
 
 const KEEPS_TEAM_EVENT = "Its team event stays in Team Events: cancel it there too.";
 
 const ago = (iso: string) => DateTime.fromISO(iso).toRelative() ?? "";
 
 export default function EventPanel({
-  ctx, eventId, occurrence, zone, onClose, onChanged, onEdit,
+  ctx, eventId, occurrence, zone, onClose, onChanged, onEdit, onBlock,
 }: {
   ctx: CalendarContext;
   eventId: string;
@@ -48,10 +52,12 @@ export default function EventPanel({
   onClose: () => void;
   onChanged: (message?: string) => void;
   onEdit: (target: FormTarget) => void;
+  /** Block out dates, starting from this event's day. */
+  onBlock: (day: string) => void;
 }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [actingFor, setActingFor] = useState<string>(ctx.me.id);
+  const [actingFor, setActingFor] = useState<string>(() => answersFor(ctx));
   const [comment, setComment] = useState("");
   const [askScope, setAskScope] = useState<null | "edit" | "delete">(null);
   const [scope, setScope] = useState<EditScope>("this");
@@ -59,6 +65,7 @@ export default function EventPanel({
   const [hasTeamEvent, setHasTeamEvent] = useState(false);
   const [pending, startTransition] = useTransition();
 
+  const [openedAt] = useState(() => Date.now());
   const [version, setVersion] = useState(0);
   const reload = () => setVersion((n) => n + 1);
 
@@ -97,9 +104,13 @@ export default function EventPanel({
   const groupNames = ctx.groups.filter((g) => d?.groupIds.includes(g.id)).map((g) => g.name);
   const lastChange = d?.activity.find((a) => ["created", "requested", "edited", "edited_date", "cancelled_date"].includes(a.action));
   const parentEdited = Boolean(lastChange?.by_parent && lastChange.actor_id === ev?.updated_by);
-  const canRsvp = ev && !ev.is_private && ev.status === "approved";
+  const ask: AskEvent | null = ev && occStart && occEnd ? {
+    eventId, occurrence: recurring ? occurrence : "", title, start: occStart, end: occEnd, allDay: ev.all_day, recurring,
+    status: ev.status, isPrivate: ev.is_private, categoryId: ev.category_id, groupIds: d?.groupIds ?? [],
+  } : null;
+  const { att, reload: reloadAtt } = useAttendance(ctx, ask && !ask.isPrivate ? new Date(Date.parse(occStart)).toISOString() : null, ask ? new Date(Date.parse(occEnd)).toISOString() : null);
+  const asks = att && ask && att.asks(ask) ? { att, ev: ask, sum: att.summary(ask) } : null;
   const actors = [{ id: ctx.me.id, label: "Me" }, ...ctx.students.map((s) => ({ id: s.id, label: `${s.full_name || s.username} (my student)` }))];
-  const myAnswer = d?.rsvps.find((r) => r.user_id === actingFor)?.response ?? null;
   const moderator = ctx.perms.includes("moderate_comments");
 
   const run = (fn: () => Promise<{ error?: string; message?: string }>, after?: (msg?: string) => void) => {
@@ -139,9 +150,6 @@ export default function EventPanel({
     });
   };
 
-  const counts = { yes: 0, maybe: 0, no: 0 } as Record<RsvpResponse, number>;
-  for (const r of d?.rsvps ?? []) counts[r.response]++;
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <aside
@@ -173,6 +181,30 @@ export default function EventPanel({
             {recurring && <p className={`text-xs ${muted}`}>{describeRecurrence(parseRRule(ev.rrule), ev.starts_at)}</p>}
             {ev.status === "rejected" && ev.review_note && <p className={`mt-2 text-sm ${muted}`}>Approver&apos;s note: {ev.review_note}</p>}
 
+            {!ctx.viewOnly && ctx.students.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                <label htmlFor="acting-for" className={muted}>Answer and comment as</label>
+                <select id="acting-for" className={`${inputBase} w-auto`} value={actingFor} onChange={(e) => setActingFor(e.target.value)}>
+                  {actors.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                </select>
+              </div>
+            )}
+
+            {asks && (
+              <section className="mt-4 rounded-xl border border-[color:var(--p-border)] p-3" aria-label="Who's coming">
+                {!ctx.viewOnly && Date.parse(occEnd) > openedAt && (
+                  <div className="mb-3 border-b border-[color:var(--p-border)] pb-3">
+                    <StatusPicker key={actingFor} ev={asks.ev} who={actingFor} whose={actingFor === ctx.me.id ? "" : ctx.students.find((x) => x.id === actingFor)?.full_name || "Your student"} note
+                      status={asks.att.status(actingFor, asks.ev)}
+                      onSaved={() => { reloadAtt(); reload(); onChanged(); }}
+                      onBlock={() => onBlock(ymd(occStart))} />
+                  </div>
+                )}
+                <Totals sum={asks.sum} />
+                <div className="mt-3"><PeopleLists sum={asks.sum} /></div>
+              </section>
+            )}
+
             <dl className="mt-4 space-y-2 text-sm">
               {location && (
                 <div>
@@ -196,17 +228,6 @@ export default function EventPanel({
               )}
               {!ev.all_day && <EventAttended eventId={eventId} occurrence={occurrence} />}
               <EventTraining eventId={eventId} />
-              {!ev.all_day && occEnd && (
-                <div>
-                  <dt className={labelCls}>Attendance</dt>
-                  <dd>
-                    <a href={`/portal/attendance/away?event=${eventId}&occ=${encodeURIComponent(occurrence || occStart)}`}
-                      className="text-sm text-[color:var(--p-accent)] underline-offset-2 hover:underline">
-                      Can&apos;t make it, coming late or joining online? Let mentors know
-                    </a>
-                  </dd>
-                </div>
-              )}
               {!ev.is_private && <EventSignup eventId={eventId} occ={occurrence || occStart} onLoaded={setHasTeamEvent} />}
               {notes && (
                 <div>
@@ -267,48 +288,6 @@ export default function EventPanel({
               </div>
             )}
 
-            {!ctx.viewOnly && ctx.students.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                <label htmlFor="acting-for" className={muted}>RSVP and comment as</label>
-                <select id="acting-for" className={`${inputBase} w-auto`} value={actingFor} onChange={(e) => setActingFor(e.target.value)}>
-                  {actors.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-                </select>
-              </div>
-            )}
-
-            {canRsvp && (d.rsvps.length > 0 || !ctx.viewOnly) && (
-              <section className="mt-4 border-t border-[color:var(--p-border)] pt-3">
-                <h3 className={labelCls}>RSVP{recurring ? " for this date" : ""}</h3>
-                <div className="flex flex-wrap gap-2">
-                  {(["yes", "maybe", "no"] as RsvpResponse[]).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      disabled={pending || ctx.viewOnly}
-                      aria-pressed={myAnswer === r}
-                      onClick={() => run(() => setRsvp(eventId, occurrence, actingFor, myAnswer === r ? null : r))}
-                      className={`rounded border px-3 py-1.5 text-sm ${myAnswer === r ? "border-[color:var(--p-cta-bg)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]" : "border-[color:var(--p-border-strong)] text-[color:var(--p-text)] hover:bg-[color:var(--p-hint-bg)]"}`}
-                    >
-                      {RSVP_LABEL[r]} {counts[r] > 0 && <span className="opacity-70">· {counts[r]}</span>}
-                    </button>
-                  ))}
-                </div>
-                {d.rsvps.length > 0 && (
-                  <details className="mt-2 text-sm">
-                    <summary className={`cursor-pointer text-xs ${muted}`}>Who&apos;s coming</summary>
-                    <ul className="mt-1 space-y-0.5">
-                      {d.rsvps.map((r) => (
-                        <li key={r.user_id}>
-                          <strong>{name(r.user_id)}</strong>: {RSVP_LABEL[r.response]}
-                          {r.set_by && r.set_by !== r.user_id && <span className={`text-xs ${muted}`}> (set by {name(r.set_by)}, parent)</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </section>
-            )}
-
             <section className="mt-4 border-t border-[color:var(--p-border)] pt-3">
               <h3 className={labelCls}>Comments</h3>
               {d.comments.length === 0 && <p className={`text-sm ${muted}`}>No comments yet.</p>}
@@ -353,7 +332,7 @@ export default function EventPanel({
                 <ul className="mt-2 space-y-1">
                   {d.activity.map((a) => (
                     <li key={a.id} className={muted}>
-                      <strong className="text-[color:var(--p-text)]">{name(a.actor_id)}</strong> {ACTION_LABEL[a.action] ?? a.action}
+                      <strong className="text-[color:var(--p-text)]">{name(a.actor_id)}</strong> {ACTION_LABEL[a.action] ?? a.action}{a.action === "rsvp" && SAID[String(a.detail?.response)] ? `: ${SAID[String(a.detail?.response)]}` : ""}
                       {a.by_parent && <span className={`${chip} ml-1 bg-amber-600 text-white`}>by parent for {name(a.subject_id)}</span>}
                       {a.detail?.via === "google" && " in Google Calendar"}
                       <span className="text-xs"> · {ago(a.at)}</span>
