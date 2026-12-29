@@ -1,7 +1,7 @@
 import type React from "react";
 import type { SVGProps } from "react";
 
-export type IconName = "calendar" | "sponsors" | "inventory" | "attendance" | "outreach" | "roster" | "admin" | "scouting" | "documentation" | "training" | "profile" | "tasks" | "purchase" | "settings" | "website" | "recruiting" | "finances" | "dashboard";
+export type IconName = "calendar" | "sponsors" | "inventory" | "attendance" | "outreach" | "roster" | "admin" | "scouting" | "documentation" | "training" | "profile" | "tasks" | "purchase" | "settings" | "website" | "recruiting" | "finances" | "dashboard" | "credentials";
 
 const base = {
   viewBox: "0 0 24 24",
@@ -223,6 +223,18 @@ function Dashboard(p: SVGProps<SVGSVGElement>) {
   );
 }
 
+function Credentials(p: SVGProps<SVGSVGElement>) {
+  // Key
+  return (
+    <svg {...base} {...p}>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m10.8 12.2 9.2-9.2" />
+      <path d="m15.5 7.5 3.5 3.5" />
+      <path d="m18.5 4.5 2 2" />
+    </svg>
+  );
+}
+
 const MAP: Record<IconName, (p: SVGProps<SVGSVGElement>) => React.ReactElement> = {
   calendar: Calendar,
   dashboard: Dashboard,
@@ -242,6 +254,7 @@ const MAP: Record<IconName, (p: SVGProps<SVGSVGElement>) => React.ReactElement> 
   website: Website,
   recruiting: Recruiting,
   finances: Finances,
+  credentials: Credentials,
 };
 
 export default function PortalIcon({ name, className }: { name: IconName; className?: string }) {

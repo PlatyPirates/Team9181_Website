@@ -47,7 +47,7 @@ const browserZone = () => {
   }
 };
 
-const dueToFc = (t: DueItem, kind: "training" | "task"): FcEvent => ({
+const dueToFc = (t: DueItem, kind: "training" | "task" | "pay"): FcEvent => ({
   id: t.id, title: t.title, start: t.date, allDay: true, backgroundColor: t.color, borderColor: t.color, textColor: "#ffffff",
   classNames: ["cal-training"], extendedProps: { kind, url: t.url, color: t.color },
 });
@@ -92,7 +92,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   const [still, setStill] = useState(true);
   const [heading, setHeading] = useState("");
   const [agendaFrom, setAgendaFrom] = useState(today);
-  const [dues, setDues] = useState<{ training: DueItem[]; tasks: DueItem[] }>({ training: [], tasks: [] });
+  const [dues, setDues] = useState<{ training: DueItem[]; tasks: DueItem[]; pays: DueItem[] }>({ training: [], tasks: [], pays: [] });
   const [lookOpen, setLookOpen] = useState(false);
   const [, startTransition] = useTransition();
   const narrow = useNarrowScreen();
@@ -175,7 +175,18 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     },
     [feeds],
   );
-  const sources = useMemo(() => [{ events }, { events: trainingDue }, { events: tasksDue }], [events, trainingDue, tasksDue]);
+  // Payments and expiry dates (Finances and Team Credentials), for people who can see them there. They stay out of Google Calendar.
+  const paysDue = useCallback(
+    (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void) => {
+      feeds.pays(info.startStr.slice(0, 10), info.endStr.slice(0, 10)).then((items) => {
+        const list = items.map((p) => ({ id: `pay-${p.id}`, title: p.title, date: p.due_on, url: p.url, color: p.overdue ? "#b91c1c" : "#166534" }));
+        setDues((d) => ({ ...d, pays: list }));
+        ok(list.map((p) => dueToFc(p, "pay")));
+      }).catch(() => ok([]));
+    },
+    [feeds],
+  );
+  const sources = useMemo(() => [{ events }, { events: trainingDue }, { events: tasksDue }, { events: paysDue }], [events, trainingDue, tasksDue, paysDue]);
 
   const refresh = () => {
     reload();
@@ -196,7 +207,8 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     events(info, none, none);
     trainingDue(info, none);
     tasksDue(info, none);
-  }, [version, view, agendaFrom, events, trainingDue, tasksDue]);
+    paysDue(info, none);
+  }, [version, view, agendaFrom, events, trainingDue, tasksDue, paysDue]);
   const lastVersion = useRef(version);
   useEffect(() => { if (lastVersion.current !== version) { lastVersion.current = version; reload(); } }, [version, reload]);
   const say = (message: string) => {
@@ -377,7 +389,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
       const cell = document.elementsFromPoint(arg.jsEvent.clientX, arg.jsEvent.clientY).find((x) => x.matches("td[data-date]"));
       return tapDay(cell?.getAttribute("data-date") ?? ymd(arg.event.start!.getTime()));
     }
-    if (["training", "task"].includes((arg.event.extendedProps as { kind?: string }).kind ?? "")) {
+    if (["training", "task", "pay"].includes((arg.event.extendedProps as { kind?: string }).kind ?? "")) {
       window.location.assign((arg.event.extendedProps as { url: string }).url);
       return;
     }
@@ -595,7 +607,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
 
   if (app) {
     const tools = { att: outs.style === "off" && !outs.mine ? null : att, who, zone: displayZone, viewOnly: ctx.viewOnly || app.offline, onStatus: openStatus, onOpen: (e: GridEvent) => setPanel({ eventId: e.eventId, occurrence: e.occurrence }) };
-    const due = [...dues.training, ...dues.tasks];
+    const due = [...dues.training, ...dues.tasks, ...dues.pays];
     const cal = () => calRef.current?.getApi();
     const onSwipe = () => { swiped.current = Date.now(); };
     const turn = (by: 1 | -1) => (by > 0 ? cal()?.next() : cal()?.prev());

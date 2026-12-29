@@ -16,6 +16,8 @@ export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {
   const apps = visibleApps(m.role);
   const sb = await createClient();
   const keys = apps.map((a) => a.key).filter((k) => k in GATED);
+  // Team Credentials: Leads, and anyone who was given an account. No answer (0109 not run yet) means no tile.
+  const creds = sb.rpc("cred_open").then(({ data }) => data === true);
   const results = await Promise.all(
     keys.map(async (k) => {
       const { data, error } = await sb.rpc(GATED[k]!, { want: k === "tasks" ? "view" : "open_app" });
@@ -25,6 +27,7 @@ export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {
     }),
   );
   const hidden = new Set(results.filter(([, ok]) => !ok).map(([k]) => k));
+  if (!(await creds)) hidden.add("credentials");
   return apps.filter((a) => !hidden.has(a.key));
 });
 

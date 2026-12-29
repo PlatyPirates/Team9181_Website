@@ -75,7 +75,7 @@ export async function saveSubscription(id: string | null, _: ActionState, fd: Fo
       notes: str(fd, "notes", 2000) || null,
     };
     if (/password|passwd|pwd\s*[:=]/i.test(`${row.account_login ?? ""} ${row.notes ?? ""}`)) {
-      return { error: "Please don't store passwords here. Keep them in the team password manager and just note which account it's under." };
+      return { error: "Please don't store passwords here. Keep them in Team Credentials and just note which account it's under." };
     }
     if (!id) {
       const { data, error } = await sb.from("fin_subscriptions").insert({ ...row, created_by: me.id }).select("id").single();

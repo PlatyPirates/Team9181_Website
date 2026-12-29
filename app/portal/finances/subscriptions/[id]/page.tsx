@@ -32,11 +32,12 @@ export default async function SubscriptionPage({ params, searchParams }: { param
   const manage = ctx.can("manage_subscriptions");
   const editing = manage && sp.edit === "1";
 
-  const [{ data: events }, opts, { data: vendor }, { data: method }] = await Promise.all([
+  const [{ data: events }, opts, { data: vendor }, { data: method }, { data: logins }] = await Promise.all([
     sb.from("fin_subscription_events").select("*").eq("sub_id", id).order("at", { ascending: false }).limit(50),
     manage ? subFormOptions(ctx, sb) : Promise.resolve(null),
     s.vendor_id ? sb.from("pur_vendors").select("name, website").eq("id", s.vendor_id).maybeSingle() : Promise.resolve({ data: null }),
     s.method_id ? sb.from("pur_methods").select("name").eq("id", s.method_id).maybeSingle() : Promise.resolve({ data: null }),
+    sb.rpc("cred_for_sub", { p_sub: id }), // accounts in Team Credentials this person can open; none before 0110
   ]);
   const evs = (events ?? []) as SubEvent[];
   const purIds = [s.purchase_id, ...evs.map((e) => e.purchase_id)].filter(Boolean) as string[];
@@ -130,6 +131,8 @@ export default async function SubscriptionPage({ params, searchParams }: { param
                 {row("Owner", s.owner_id ? names[s.owner_id] ?? "—" : "Nobody in particular")}
                 {row("Reminder", remindLabel(s.remind_days))}
                 {row("Account", s.account_login)}
+                {row("Sign in with", (logins as { id: string; title: string }[] | null)?.length
+                  ? (logins as { id: string; title: string }[]).map((l) => <Link key={l.id} href={`/portal/credentials?open=${l.id}`} className={`${linkCls} block`}>{l.title} in Team Credentials</Link>) : null)}
                 {row("Manage", s.manage_url ? <a href={s.manage_url} target="_blank" rel="noreferrer" className={linkCls}>Open account page ↗</a> : null)}
                 {row("Paid with", (method?.name as string) ?? null)}
                 {row("Category", category)}

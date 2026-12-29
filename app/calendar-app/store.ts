@@ -3,11 +3,11 @@
 // it opens and swipes without waiting, and still shows the calendar with no connection.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DateTime } from "luxon";
-import { live, type Feeds, type TaskDue, type TrainingDue } from "@/app/portal/calendar/feeds";
+import { live, type Feeds, type PayDue, type TaskDue, type TrainingDue } from "@/app/portal/calendar/feeds";
 import { CAL_TZ, type CalendarContext, type GridEvent } from "@/lib/calendar/types";
 import { dropKept, keep, kept } from "@/lib/calendar/kept";
 
-interface Copy { from: number; to: number; at: number; events: GridEvent[]; training: TrainingDue[]; tasks: TaskDue[] }
+interface Copy { from: number; to: number; at: number; events: GridEvent[]; training: TrainingDue[]; tasks: TaskDue[]; /** Not in copies kept before 0110. */ pays?: PayDue[] }
 const day = (ms: number) => DateTime.fromMillis(ms).setZone(CAL_TZ).toFormat("yyyy-MM-dd");
 const span = () => {
   const m = DateTime.now().setZone(CAL_TZ).startOf("month");
@@ -56,12 +56,13 @@ export function useCalStore(): CalStore {
     const { from, to } = span();
     setState((s) => ({ ...s, busy: true }));
     try {
-      const [events, training, tasks] = await Promise.all([
+      const [events, training, tasks, pays] = await Promise.all([
         live.events(new Date(from).toISOString(), new Date(to).toISOString()),
         live.training(day(from), day(to)).catch(() => copy.current?.training ?? []),
         live.tasks(day(from), day(to)).catch(() => copy.current?.tasks ?? []),
+        live.pays(day(from), day(to)).catch(() => copy.current?.pays ?? []),
       ]);
-      copy.current = { from, to, at: Date.now(), events, training, tasks };
+      copy.current = { from, to, at: Date.now(), events, training, tasks, pays };
       keep("events", copy.current);
       setState((s) => ({ version: s.version + 1, at: copy.current!.at, offline: false, busy: false }));
     } catch {
@@ -108,6 +109,7 @@ export function useCalStore(): CalStore {
       events: async (s, e) => (!copy.current || has(Date.parse(s), Date.parse(e)) ? copy.current?.events ?? [] : live.events(s, e).catch(() => { throw new Error("That far away isn't saved on this device. Connect to see it."); })),
       training: async (s, e) => (!copy.current || has(ms(s), ms(e)) ? copy.current?.training ?? [] : live.training(s, e)),
       tasks: async (s, e) => (!copy.current || has(ms(s), ms(e)) ? copy.current?.tasks ?? [] : live.tasks(s, e)),
+      pays: async (s, e) => (!copy.current || has(ms(s), ms(e)) ? copy.current?.pays ?? [] : live.pays(s, e)),
     };
   }, []);
   return useMemo(() => ({ feeds, reload, ...state }), [feeds, reload, state]);
