@@ -1,23 +1,25 @@
 import "server-only";
 import type { SB, FinContext } from "@/lib/finance-server";
 import { daysBetween, todayCT } from "@/lib/funding";
-import { SUB_COLS, type Subscription } from "@/lib/subscriptions";
+import { SUB_COLS, readSub, type Subscription } from "@/lib/subscriptions";
 
 export type Opt = { id: string; label: string; depth?: number };
 
 export async function loadSubs(sb: SB): Promise<Subscription[]> {
   const { data, error } = await sb.from("fin_subscriptions").select(SUB_COLS).order("next_due", { ascending: true, nullsFirst: false }).order("name");
   if (error) return []; // 0039 not run yet
-  return ((data ?? []) as Subscription[]).map((s) => ({ ...s, amount: Number(s.amount) }));
+  return ((data ?? []) as Subscription[]).map(readSub);
 }
 
-/** Count for the tab / tile badge: active ones inside their reminder window, due, or lapsed (not auto-renewing). */
+/** Count for the tab / tile badge: active ones inside their reminder window, due, or lapsed (not auto-renewing), or with a price to confirm. */
 export async function subsNeedingAttention(ctx: FinContext, sb: SB): Promise<number> {
   if (!ctx.can("manage_subscriptions")) return 0;
-  const { data, error } = await sb.from("fin_subscriptions").select("next_due, remind_days, auto_renew").eq("status", "active").not("next_due", "is", null);
+  const { data, error } = await sb.from("fin_subscriptions").select("next_due, remind_days, auto_renew, price_ask").eq("status", "active");
   if (error) return 0;
   const today = todayCT();
   return (data ?? []).filter((s) => {
+    if (s.price_ask != null) return true;
+    if (!s.next_due) return false;
     const d = daysBetween(today, s.next_due as string);
     return d <= Number(s.remind_days) && (d >= 0 || !s.auto_renew);
   }).length;

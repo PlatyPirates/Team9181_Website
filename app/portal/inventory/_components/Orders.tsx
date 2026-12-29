@@ -6,6 +6,7 @@ import { receiveAll, receiveLine, setCheckIn } from "@/app/portal/purchases/acti
 import { money, partHref, qty, shortDate } from "@/lib/inventory";
 import { rpc, sb } from "@/lib/inventory-client";
 import { CONDITIONS, receivableNow } from "@/lib/purchases";
+import { CARRIERS, trackUrl } from "@/lib/tracking";
 import { LinkSheet } from "./LinkSheet";
 import { NewPartSheet } from "./NewPartSheet";
 import { fetchOrders, left, linesIn, notChecked, statusText, type Line, type Req, type View } from "./orders-data";
@@ -82,7 +83,7 @@ function Orders({ want }: { want: string | null }) {
             const toCome = r.lines.filter((l) => left(l) > 0);
             const receiving = pur.receive && view !== "received" && receivableNow(r) && toCome.length > 0;
             const waiting = !notChecked(r) && toCome.length > 0;
-            const due = r.order ? r.order.expected_on : r.expected_on;
+            const due = r.order && r.pays === "team" ? r.order.expected_on : r.expected_on;
             return (
               <section key={r.id} id={`order-${r.num}`} className={`${card} p-4 ${String(r.num) === want ? "ring-2 ring-[color:var(--p-accent)]" : ""}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -100,7 +101,7 @@ function Orders({ want }: { want: string | null }) {
                 <p className={`text-sm ${muted}`}>
                   {[r.vendor?.name, r.order?.po_no && `PO ${r.order.po_no}`, money(r.actual_total ?? r.approved_total ?? r.est_total), r.subteam,
                     waiting && due && `expected ${shortDate(due)}`].filter(Boolean).join(" · ")}
-                  {r.order?.tracking_url && <> · <a href={r.order.tracking_url} target="_blank" rel="noreferrer" className="underline">Tracking ↗</a></>}
+                  {[...(r.order?.ships ?? []), ...r.ships].map((s) => { const url = trackUrl(s); return !url ? <span key={s.id}> · Tracking # {s.number}</span> : <span key={s.id}> · <a href={url} target="_blank" rel="noreferrer" className="underline">{s.carrier === "other" ? "Tracking" : CARRIERS[s.carrier]}{s.status === "delivered" ? " (delivered)" : ""} ↗</a></span>; })}
                 </p>
                 <ul className="mt-2 divide-y divide-[color:var(--p-border)] text-sm">
                   {shown.map((l) => {

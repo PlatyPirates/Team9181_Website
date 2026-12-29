@@ -36,15 +36,19 @@ export interface Subscription {
   account_login: string | null; manage_url: string | null; method_id: string | null; category_id: string | null; fund_id: string | null;
   status: "active" | "cancelled"; ends_on: string | null; notes: string | null; purchase_id: string | null;
   created_by: string | null; created_at: string; updated_at: string;
+  /** The purchase it came from was edited to this price, and nobody has said yet whether to use it (0114). */
+  price_ask: number | null; price_ask_from: string | null;
 }
-export const SUB_COLS = "id, name, kind, vendor_id, vendor, amount, cycle_months, next_due, started_on, auto_renew, owner_id, remind_days, account_login, manage_url, method_id, category_id, fund_id, status, ends_on, notes, purchase_id, created_by, created_at, updated_at";
+/** Numbers come back from the database as text. */
+export const readSub = (s: Subscription): Subscription => ({ ...s, amount: Number(s.amount), price_ask: s.price_ask == null ? null : Number(s.price_ask) });
+export const SUB_COLS = "id, name, kind, vendor_id, vendor, amount, cycle_months, next_due, started_on, auto_renew, owner_id, remind_days, account_login, manage_url, method_id, category_id, fund_id, status, ends_on, notes, purchase_id, created_by, created_at, updated_at, price_ask, price_ask_from";
 
 export interface SubEvent {
   id: number; sub_id: string; at: string; kind: string; due_before: string | null; due_after: string | null; amount: number | null;
   note: string | null; expense_id: string | null; purchase_id: string | null; actor_id: string | null;
 }
 export const EVENT_LABEL: Record<string, string> = {
-  added: "Added", renewed: "Renewed", auto_renewed: "Renewed automatically", cancelled: "Cancelled", reactivated: "Reactivated", changed: "Changed",
+  added: "Added", renewed: "Renewed", auto_renewed: "Renewed automatically", cancelled: "Cancelled", reactivated: "Reactivated", changed: "Changed", price_kept: "Price kept",
 };
 
 /** For the Purchases "renews an existing one" picker (fin_sub_pick_list). */

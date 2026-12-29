@@ -58,7 +58,7 @@ export default async function Approvals() {
               const f = r.fund_id ? fundBy.get(r.fund_id) : null;
               const ls = lines.filter((l) => l.request_id === r.id);
               const prior = (approvals ?? []).filter((a) => a.request_id === r.id);
-              const amount = Number(r.actual_total ?? r.est_total);
+              const amount = r.edited_from != null ? r.est_total : Number(r.actual_total ?? r.est_total);
               const mode = r.status === "submitted" ? "approve" : r.overrun_pending ? "overrun" : "review";
               return (
                 <li key={r.id} className={panel}>
@@ -80,6 +80,7 @@ export default async function Approvals() {
                     {r.fund_id && <Flag tone="info">{fundName.get(r.fund_id)}</Flag>}
                     {prior.length > 0 && <span>Already approved by {prior.map((a) => approverNames[a.approver_id as string]).join(", ")}</span>}
                   </div>
+                  {r.edited_from != null && <p className="mt-2 text-sm">It was edited after it was bought: the total went from {money(r.edited_from)} to {money(r.est_total)}.</p>}
                   {r.reason && <p className="mt-2 text-sm">{r.reason}</p>}
                   {ls.length > 0 && (
                     <p className={`mt-1 text-xs ${faint}`}>{ls.slice(0, 6).map((l) => `${l.qty} × ${l.name}`).join(" · ")}{ls.length > 6 ? ` · +${ls.length - 6} more` : ""}</p>

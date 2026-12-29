@@ -159,6 +159,19 @@ export async function renewSubscription(id: string, _: ActionState, fd: FormData
   }
 }
 
+/** The purchase behind it changed price: use the new price here too, or keep the old one. */
+export async function answerPriceAsk(id: string, price: number, update: boolean): Promise<ActionState> {
+  try {
+    const { sb } = await need("manage_subscriptions");
+    const { error } = await sb.rpc("fin_sub_price_answer", { p_id: id, p_price: price, p_update: update });
+    if (error) return err(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
 export async function cancelSubscription(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, sb } = await need("manage_subscriptions");

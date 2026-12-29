@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { appFileUrl } from "@/lib/app-files-client";
+import { fileType } from "@/lib/receipt-photo";
 import { readReceipt } from "@/lib/receipt-reader";
 import { money, shortDate } from "@/lib/purchases";
 import { addsUp, countedTotal, leftOut, receiptText, sameStore, type Receipt, type ReceiptFields, type ReceiptsSum } from "@/lib/receipts";
@@ -227,32 +228,79 @@ export function ReceiptDetails({ file, fresh, check, canRead, sum }: { sum?: Rec
   );
 }
 
-/** New request: start from a receipt you already have. The photo is uploaded once the request is saved. */
+const hasFiles = (d: DataTransfer | null) => !!d?.types.includes("Files");
+
+/** True while files are dragged over the page. A near miss does nothing, instead of the browser opening the file and losing the form. */
+function useFileDrag(): boolean {
+  const [drag, setDrag] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const end = () => { clearTimeout(timer); setDrag(false); };
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e.dataTransfer)) return;
+      setDrag(true);
+      clearTimeout(timer);
+      timer = setTimeout(end, 700); // dragover keeps repeating, so silence means the drag left or was cancelled
+      if (e.defaultPrevented) return; // a drop spot took it
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = "none";
+    };
+    const drop = (e: DragEvent) => { if (hasFiles(e.dataTransfer)) e.preventDefault(); end(); };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) end(); };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragleave", leave);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragleave", leave);
+    };
+  }, []);
+  return drag;
+}
+
+/** New request: start from a receipt you already have, picked or dropped on the panel. The photo is uploaded once the request is saved. */
 export function ReceiptStart({ file, vendors, onFile, onRead }: { file: File | null; vendors: string[]; onFile: (f: File | null) => void; onRead: (r: ReceiptFields) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const drag = useFileDrag() && !busy;
+
+  const take = async (picked: File, more = "") => {
+    setBusy(true); setNote(null);
+    try {
+      onFile(picked);
+      const r = await readReceipt(picked, vendors);
+      if (r.fields) { onRead(r.fields); setNote(`Filled in from the receipt.${more}`); }
+      else setNote(`${r.error} Fill the form in yourself.${more}`);
+    } catch { setNote(`Couldn't read it. Fill the form in yourself.${more}`); }
+    setBusy(false);
+  };
+
   return (
-    <section className="portal-surface flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 text-sm">
+    <section
+      className={`portal-surface flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 text-sm ${drag ? "outline-2 outline-offset-2 outline-dashed outline-[color:var(--p-accent)]" : ""}`}
+      onDragOver={(e) => { if (busy || !hasFiles(e.dataTransfer)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
+      onDrop={(e) => {
+        if (busy || !hasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        const files = [...e.dataTransfer.files];
+        const picked = files.find((f) => /^image\/|^application\/pdf$/.test(fileType(f)));
+        if (picked) void take(picked, files.length > 1 ? ` Only ${picked.name} was used. Add the others on the next page.` : "");
+        else setNote("That isn't a photo or PDF, so it wasn't added.");
+      }}>
       <div className="min-w-0 flex-1 basis-64">
         <b className="text-[color:var(--p-text)]">Already bought it?</b>
-        <span className={`block ${muted}`}>Add the receipt and the form fills in what it can. Check it before you submit.</span>
+        <span className={`block ${muted}`}>{drag ? "Drop the receipt here." : "Add the receipt, or drag it here, and the form fills in what it can. Check it before you submit."}</span>
         {file && <span className={`block break-words text-xs ${muted}`}>{file.name} will be attached when you save.</span>}
         {note && <span className={`block text-xs ${muted}`} role="status">{note}</span>}
       </div>
       <label className={`${btnSmall} cursor-pointer`}>
         {busy ? "Reading…" : file ? "Use a different receipt" : "Add a receipt"}
-        <input type="file" className="sr-only" accept="image/*,application/pdf" disabled={busy} onChange={async (e) => {
+        <input type="file" className="sr-only" accept="image/*,application/pdf" disabled={busy} onChange={(e) => {
           const picked = e.target.files?.[0];
           e.target.value = "";
-          if (!picked) return;
-          setBusy(true); setNote(null);
-          try {
-            onFile(picked);
-            const r = await readReceipt(picked, vendors);
-            if (r.fields) { onRead(r.fields); setNote("Filled in from the receipt."); }
-            else setNote(`${r.error} Fill the form in yourself.`);
-          } catch { setNote("Couldn't read it. Fill the form in yourself."); }
-          setBusy(false);
+          if (picked) void take(picked);
         }} />
       </label>
       {file && !busy && <button type="button" className={btnSmall} onClick={() => { onFile(null); setNote(null); }}>Remove</button>}

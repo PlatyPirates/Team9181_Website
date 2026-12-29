@@ -10,6 +10,7 @@ import {
   DUE_STYLE, KIND_LABEL, cycleLabel, cycleUnit, dueState, inDays, perMonth, perYear, type Subscription,
 } from "@/lib/subscriptions";
 import { saveSubAlerts } from "./actions";
+import { PriceAsk } from "./PriceAsk";
 import { loadSubs, subsNeedingAttention } from "./_data";
 import {
   Empty, FinNav, PageHead, StatusPill, Tile, btnCta, faint, linkCls, muted, panel, sectionTitle,
@@ -38,7 +39,7 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
     .filter((s) => (show === "all" ? true : s.status === show))
     .filter((s) => !kind || s.kind === kind);
 
-  const purIds = all.map((s) => s.purchase_id).filter(Boolean) as string[];
+  const purIds = all.flatMap((s) => [s.purchase_id, s.price_ask_from]).filter(Boolean) as string[];
   const [names, { data: purs }, { data: vendors }, { data: waiting }] = await Promise.all([
     peopleNames(sb, all.map((s) => s.owner_id)),
     purIds.length ? sb.from("pur_requests").select("id, num").in("id", purIds) : Promise.resolve({ data: [] }),
@@ -58,6 +59,8 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
     .map((s) => ({ s, d: dueState(s, today) }))
     .filter((x) => ["lapsed", "due_today", "soon"].includes(x.d.state))
     .sort((a, b) => (a.s.next_due ?? "").localeCompare(b.s.next_due ?? ""));
+
+  const asks = active.filter((s) => s.price_ask != null);
 
   const tab = (key: string, label: string) => {
     const on = show === key;
@@ -87,6 +90,15 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
         <Tile label="Per year" value={money2(yearly)} />
         <Tile label="Next 30 days" value={money2(in30Cost)} sub={`${in30.length} renewal${in30.length === 1 ? "" : "s"} coming up`} />
       </section>
+
+      {asks.length > 0 && (
+        <section className={`${panel} mt-6 border-2 !border-[color:var(--p-cta-bg)]`}>
+          <h2 className={sectionTitle}>Price changed in Purchases</h2>
+          <ul className="mt-2 divide-y divide-[color:var(--p-border)]">
+            {asks.map((s) => <li key={s.id} className="py-2"><PriceAsk s={s} num={purNum.get(s.price_ask_from ?? "")} manage={manage} link /></li>)}
+          </ul>
+        </section>
+      )}
 
       {attention.length > 0 && (
         <section className={`${panel} mt-6`}>
@@ -147,6 +159,7 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={`/portal/finances/subscriptions/${s.id}`} className={`${linkCls} font-semibold`}>{s.name}</Link>
                       <StatusPill label={st.label} color={st.color} />
+                      {s.price_ask != null && <StatusPill label={`New price? ${money2(s.price_ask)}`} color="#b45309" />}
                       <span className={`text-xs ${faint}`}>{KIND_LABEL[s.kind]}{vendorOf(s) ? ` · ${vendorOf(s)}` : ""}</span>
                     </div>
                     <div className={`mt-0.5 text-xs ${muted}`}>

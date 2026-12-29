@@ -214,7 +214,7 @@ export function RequestForm(p: FormProps) {
   const [fund, setFund] = useState(init?.fund_id ?? "");
   const [recurring, setRecurring] = useState<"none" | "subscription" | "renewal">(init?.recurring ?? "none");
   const [pays, setPays] = useState<"team" | "person" | "gift">(r?.gift ? "gift" : r?.pays ?? "team");
-  const [checkIn, setCheckIn] = useState(r?.check_in ?? false);
+  const [checkIn, setCheckIn] = useState(r?.check_in || r?.status === "ordered" || r?.status === "received"); // already in Receiving: keep it there if the buyer paid
   const [ship, setShip] = useState(r ? String(r.est_shipping || "") : "");
   const [tax, setTax] = useState(r ? String(r.est_tax || "") : "");
   const [emergency, setEmergency] = useState(r?.emergency ?? false);
@@ -225,9 +225,15 @@ export function RequestForm(p: FormProps) {
   const [receipt, setReceipt] = useState<File | null>(null);
   const receiptText = useRef<ReceiptFields | null>(null); // what was read from it
   const vendor = p.vendors.find((v) => v.id === vendorId);
+  // What an edit may touch (pur_edit in 0113 enforces it): approval settles the kind of purchase, an order its vendor, a payout who paid.
+  const mine = !r || r.requested_by === p.meId;
+  const early = !r || r.status === "draft" || r.status === "submitted";
+  const settled = r?.status === "reimbursed" || r?.status === "gifted";
+  const buyer = mine ? "I" : p.members.find((m) => m.id === r?.requested_by)?.label ?? "The requester";
 
   const subtotal = lines.reduce((s, l) => s + lineTotal({ qty: n(l.qty), unit_price: n(l.unit_price) }), 0);
   const total = Math.round((subtotal + n(ship) + n(tax)) * 100) / 100;
+  const [firstTotal] = useState(total);
 
   // Budget for the chosen category: the nearest budget line at or above it.
   const budget = useMemo(() => {
@@ -239,6 +245,7 @@ export function RequestForm(p: FormProps) {
   // Gifted subscription: who pays the next time? The team taking it on is what needs an approval.
   const [giftNext, setGiftNext] = useState<"me" | "team" | "">(r?.gift && r.recurring !== "none" ? (r.gift_covers ? "me" : "team") : "");
   const freeGift = gift && (recurring === "none" || giftNext === "me");
+  const leftGift = !!r?.gift && !gift;
   const fl = fund && !gift ? p.fundLeft[fund] : null;
 
   // Saved: attach the receipt this request was started from, then go to the purchase page.
@@ -279,6 +286,7 @@ export function RequestForm(p: FormProps) {
 
   return (
     <form onSubmit={submit} className="grid grid-cols-1 gap-6">
+      {r && <input type="hidden" name="seen" value={r.updated_at} />}
       <input type="hidden" name="lines" value={JSON.stringify(lines.map(({ id, name, part_no, url, qty, unit_price, part }) => ({ id, name, part_no, url, qty, unit_price, inventory_item_id: part?.id ?? null })))} />
 
       {!r && !p.prefill && <ReceiptStart file={receipt} vendors={p.vendors.map((v) => v.name)} onRead={fromReceipt}
@@ -288,8 +296,8 @@ export function RequestForm(p: FormProps) {
         <Field label="What is it?" wide>
           <input name="title" required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={recurring === "none" ? "e.g. Swerve module spares" : recurring === "renewal" ? "e.g. team9181.org domain renewal" : "e.g. Claude Team plan"} className={inputCls} />
         </Field>
-        <Field label="Vendor" hint={vendor?.tax_exempt ? "Tax exempt on file: leave tax at $0." : vendor?.ship_days != null ? `Usually ships in ${vendor.ship_days} days.` : undefined}>
-          <select name="vendor_id" value={vendorId} onChange={(e) => {
+        <Field label="Vendor" hint={r?.order_id ? "Already ordered, so the vendor stays." : vendor?.tax_exempt ? "Tax exempt on file: leave tax at $0." : vendor?.ship_days != null ? `Usually ships in ${vendor.ship_days} days.` : undefined}>
+          <select name="vendor_id" value={vendorId} disabled={!!r?.order_id} onChange={(e) => {
             setVendorId(e.target.value);
             const v = p.vendors.find((x) => x.id === e.target.value);
             if (v?.default_category_id && !category) setCategory(v.default_category_id);
@@ -349,11 +357,11 @@ export function RequestForm(p: FormProps) {
         </Field>
       </section>
 
-      <RecurringSection kind={recurring} setKind={setRecurring} r={init} subs={p.subs} members={p.members} meId={p.meId}
+      {early && <RecurringSection kind={recurring} setKind={setRecurring} r={init} subs={p.subs} members={p.members} meId={p.meId}
         onRenewPick={(s) => {
           if (s.vendor_id && !vendorId) setVendorId(s.vendor_id);
           if (s.category_id && !category) setCategory(s.category_id);
-        }} />
+        }} />}
 
       <section className="portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5">
         <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Items</h2>
@@ -403,14 +411,15 @@ export function RequestForm(p: FormProps) {
       </section>
 
       <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
-        <fieldset className="sm:col-span-2">
+        {settled && <p className={`text-sm ${muted} sm:col-span-2`}>{r?.status === "gifted" ? "This gift is already confirmed" : "This is already paid back"}, so who paid can&apos;t change. Undo that on the purchase page first.</p>}
+        <fieldset className="sm:col-span-2" disabled={settled}>
           <legend className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Who pays?</legend>
           <div className="mt-2 flex flex-wrap gap-4 text-sm text-[color:var(--p-text)]">
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="team" checked={pays === "team"} onChange={() => setPays("team")} /> The team buys it</label>
-            <label className="flex items-center gap-2"><input type="radio" name="pays" value="person" checked={pays === "person"} onChange={() => setPays("person")} /> I paid (or will pay) and want to be paid back</label>
-            <label className="flex items-center gap-2"><input type="radio" name="pays" value="gift" checked={gift} onChange={() => setPays("gift")} /> I paid (or will pay) and it&apos;s my gift to the team</label>
+            <label className="flex items-center gap-2"><input type="radio" name="pays" value="person" checked={pays === "person"} onChange={() => setPays("person")} /> {mine ? "I paid (or will pay) and want to be paid back" : `${buyer} paid (or will pay) and wants to be paid back`}</label>
+            <label className="flex items-center gap-2"><input type="radio" name="pays" value="gift" checked={gift} onChange={() => setPays("gift")} /> {mine ? "I paid (or will pay) and it’s my gift to the team" : `${buyer} paid (or will pay) and it’s a gift to the team`}</label>
           </div>
-          {gift && <p className={`mt-2 text-sm ${muted}`}>Thank you! You won&apos;t be paid back{freeGift ? ", and it doesn’t need approval" : ""}. Add your receipt so it can be confirmed.</p>}
+          {gift && mine && <p className={`mt-2 text-sm ${muted}`}>Thank you! You won&apos;t be paid back{freeGift ? ", and it doesn’t need approval" : ""}. Add your receipt so it can be confirmed.</p>}
           {gift && recurring !== "none" && (
             <div role="radiogroup" aria-labelledby="gift-next" className="mt-3 grid gap-2 text-sm text-[color:var(--p-text)]">
               <span id="gift-next" className="font-semibold">Who pays when it comes up again?</span>
@@ -422,9 +431,9 @@ export function RequestForm(p: FormProps) {
             </div>
           )}
         </fieldset>
-        {pays !== "team" && (
+        {pays !== "team" && !settled && (
           <>
-            <Field label="Receipt total" hint={receipt ? "If you've already bought it." : "If you've already bought it. Upload the receipt on the next page."}>
+            <Field label="Receipt total" hint={receipt || r ? "If it's already bought." : "If you've already bought it. Upload the receipt on the next page."}>
               <input name="actual_total" value={paid} onChange={(e) => setPaid(e.target.value)} inputMode="decimal" className={inputCls} placeholder="0.00" />
             </Field>
             <Field label="Bought on"><input type="date" name="purchased_on" value={boughtOn} onChange={(e) => setBoughtOn(e.target.value)} className={inputCls} /></Field>
@@ -438,24 +447,31 @@ export function RequestForm(p: FormProps) {
             </label>
           </>
         )}
-        <label className="flex items-start gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
+        {early && <label className="flex items-start gap-2 text-sm text-[color:var(--p-text)] sm:col-span-2">
           <input type="checkbox" name="emergency" checked={emergency} onChange={(e) => setEmergency(e.target.checked)} className="mt-1" />
           <span>
             <b>Emergency buy</b> (already bought at an event or in a pinch). Up to {money(p.emergencyLimit)} it&apos;s approved right away and reviewed afterwards.
             {emergency && total > p.emergencyLimit && <span className="block text-[color:var(--p-error-text)]">This is over the {money(p.emergencyLimit)} emergency limit, so it will need a normal approval.</span>}
           </span>
-        </label>
+        </label>}
       </section>
 
       {state.error && <p className={errorBox} role="alert">{state.error}{state.message ? ` ${state.message}` : ""}</p>}
       {!p.canSubmit && <p className={errorBox}>Submitting is limited to selected students right now. You can save a draft and ask a Lead.</p>}
       <div className="flex flex-wrap gap-3">
-        {p.canSubmit && <button type="submit" name="intent" value="submit" className={btnCta} disabled={pending || saved}>{pending || saved ? "Saving…" : r?.status === "submitted" ? "Save changes" : freeGift ? "Submit gift" : "Submit for approval"}</button>}
-        {(!r || r.status === "draft") && <button type="submit" name="intent" value="save" className={btnGhost} disabled={pending || saved}>Save draft</button>}
+        {p.canSubmit && (mine || r?.status !== "draft") && <button type="submit" name="intent" value="submit" className={btnCta} disabled={pending || saved}>{pending || saved ? "Saving…" : r && r.status !== "draft" ? "Save changes" : freeGift ? "Submit gift" : "Submit for approval"}</button>}
+        {(!r || r.status === "draft") && <button type="submit" name="intent" value="save" className={btnGhost} disabled={pending || saved}>{mine ? "Save draft" : "Save changes"}</button>}
         <button type="button" className={btnGhost} disabled={pending}
           onClick={() => (window.history.length > 1 ? router.back() : router.push(r ? `/portal/purchases/${r.id}` : "/portal/purchases"))}>Cancel</button>
       </div>
-      {r?.status === "submitted" && <p className={`text-xs ${faint}`}>Changing a waiting request clears any approvals it already has.</p>}
+      {r && r.status !== "draft" && !freeGift && (
+        <p className={`text-sm ${total !== firstTotal || leftGift ? "font-semibold text-[color:var(--p-text)]" : muted}`} role="status">
+          {leftGift ? "It was a gift, so it needs approval before the team pays for it."
+            : total === firstTotal ? "The total is the same, so it doesn't need approval again."
+              : `The total goes from ${money(firstTotal)} to ${money(total)}, so it ${r.status === "submitted" ? "starts its approval over" : "needs approval again"}.`}
+        </p>
+      )}
+      {r && r.status !== "draft" && <p className={`text-xs ${faint}`}>The history shows who edited it and what changed.</p>}
     </form>
   );
 }

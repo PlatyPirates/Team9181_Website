@@ -3,11 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import {
-  budgetInfo, canOpenInventory, fundOptions, loadFiles, loadLines, loadLinkedParts, loadOrders, loadRequest, loadRules, peopleNames, requirePur, waitingCounts,
+  budgetInfo, canOpenInventory, fundOptions, loadFiles, loadLines, loadLinkedParts, loadOrders, loadRequest, loadRules, loadShipments, loadSplits, peopleNames, requirePur, waitingCounts,
 } from "@/lib/purchases-server";
-import { CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, wholeArrival, type LineHistory } from "@/lib/purchases";
+import { canEdit, CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, wholeArrival, type LineHistory } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
-import { addReturn, makeGift, payOut, reclassify, receiveAll, recordGift, refundReceived, saveReceiptTotal, setCheckIn, undoGift, undoPayout, updateOrder } from "../actions";
+import { addReturn, makeGift, payOut, putBackGift, reclassify, receiveAll, recordGift, refundReceived, saveReceiptTotal, setCheckIn, undoGift, undoPayout, updateOrder } from "../actions";
+import { GiftPart } from "../_components/GiftPart";
+import { TrackingPanel } from "../_components/Tracking";
+import { AUTO_TRACKING, carriersOn } from "@/lib/tracking-carriers";
 import { ActButton, ArrivalDates, CancelButton, DecidePanel, FileBox, LinePart, OwnerActions, ReceiveRow } from "../_components/client";
 import {
   Field, Flag, errorBox, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
@@ -44,11 +47,13 @@ export default async function PurchasePage({ params, searchParams }: { params: P
     sb.rpc("tsk_waiting_on", { p_purchase: id }),
   ]);
   const waitingTasks = (held ?? []) as { n: number; title: string; board: string }[];
-  const order = r.order_id ? orders.get(r.order_id) ?? null : null;
+  const linkedOrder = r.order_id ? orders.get(r.order_id) ?? null : null;
+  // Switched to "the buyer paid" after it was ordered: the order stays on record, but it no longer sets the cost or dates.
+  const order = r.pays === "team" ? linkedOrder : null;
   const lineIds = lines.map((l) => l.id);
   // Price history while the price still matters (before it's ordered).
   const showPrices = ["draft", "submitted", "approved"].includes(r.status) || r.overrun_pending;
-  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes, { data: hist }, linkedParts, inventory] = await Promise.all([
+  const [{ data: returns }, { data: siblings }, { data: payPref }, accountsRes, { data: hist }, linkedParts, inventory, splits, ships] = await Promise.all([
     lineIds.length ? sb.from("pur_returns").select("*").in("line_id", lineIds).order("created_at") : Promise.resolve({ data: [] }),
     r.order_id ? sb.from("pur_requests").select("id, num, title").eq("order_id", r.order_id).neq("id", id) : Promise.resolve({ data: [] }),
     ctx.can("pay_out") && r.requested_by ? sb.from("pur_payout_prefs").select("method, handle").eq("user_id", r.requested_by).maybeSingle() : Promise.resolve({ data: null }),
@@ -56,7 +61,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
     showPrices && lineIds.length ? sb.rpc("pur_line_history", { p_request: id }) : Promise.resolve({ data: [] }),
     loadLinkedParts(sb, lines),
     ctx.can("order") || ctx.can("receive") ? canOpenInventory(sb) : Promise.resolve(false),
+    loadSplits(sb, r),
+    loadShipments(sb, [r.order_id], [id, r.split_from]),
   ]);
+  const splitFiles = splits.length ? (await sb.from("pur_files").select("request_id").eq("kind", "receipt").in("request_id", splits.map((s) => s.id))).data ?? [] : [];
   const histBy = new Map(((hist ?? []) as LineHistory[]).filter((h) => h.last_price != null).map((h) => [h.line_id, h]));
   const { data: subRow } = r.sub_id ? await sb.from("fin_subscriptions").select("id").eq("id", r.sub_id).maybeSingle() : { data: null };
   const subVisible = !!subRow;
@@ -83,12 +91,24 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const canCancelAsStaff = !mine && !["received", "reimbursed", "gifted", "declined", "cancelled"].includes(r.status)
     && (ctx.can("approve_big") || ctx.can("order") || (ctx.can("approve") && r.status === "submitted"));
   const decideMode = canApprove ? (r.status === "submitted" ? "approve" : r.overrun_pending ? "overrun" : r.review_pending ? "review" : null) : null;
-  const hasReceipt = files.some((f) => f.request_id === id && f.kind === "receipt");
+  // Part of it was gifted, or this is that part: one receipt covers both.
+  const split = splits.length > 0;
+  const receiptOn = splits.find((s) => splitFiles.some((f) => f.request_id === s.id));
+  const hasReceipt = files.some((f) => f.request_id === id && f.kind === "receipt") || !!receiptOn;
+  const best = (x: typeof r) => x.actual_total ?? x.approved_total ?? x.est_total;
+  const together = Math.round([r, ...splits].reduce((s, x) => s + best(x), 0) * 100) / 100;
   // The receipts fill in the total and date until the buyer saves their own: all of them together, or the newest one when that's not certain.
   const paying = files.filter((f) => f.request_id === id && f.kind === "receipt");
   const sum = sumReceipts(paying.map((f) => f.receipt));
   const newest = paying.findLast((f) => f.receipt)?.receipt ?? null;
-  const scanned = paying.length && !sum.unread && !sum.twins ? { total: sum.total, bought_on: sum.boughtOn } : newest && { total: countedTotal(newest), bought_on: newest.bought_on };
+  const read = paying.length && !sum.unread && !sum.twins ? { total: sum.total, bought_on: sum.boughtOn } : newest && { total: countedTotal(newest), bought_on: newest.bought_on };
+  // A shared receipt is for both parts, so only this part's share of it counts here.
+  const estTogether = [r, ...splits].reduce((s, x) => s + x.est_total, 0);
+  const scanned = read && split ? { ...read, total: read.total != null && estTogether > 0 ? Math.round(read.total * r.est_total / estTogether * 100) / 100 : null } : read;
+  const canGiftPart = (mine || ctx.me.role === "lead") && !r.gift && r.recurring === "none" && ["submitted", "approved"].includes(r.status)
+    && !(r.pays === "team" && r.order_id) && (lines.length > 1 || lines.some((l) => l.qty > 1 && l.qty_received === 0));
+  const canTrack = (mine && r.pays === "person") || ctx.can("order") || ctx.can("receive");
+  const trackable = r.pays === "team" ? !!order : !["draft", "declined", "cancelled"].includes(r.status);
   const arrival = wholeArrival(r, order);
   const canSetArrival = r.pays === "team" ? r.status === "ordered" && !!order && (ctx.can("order") || ctx.can("receive"))
     : (mine || ctx.can("order") || ctx.can("receive")) && ["submitted", "approved", "reimbursed", "gifted"].includes(r.status);
@@ -100,7 +120,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   return (
     <main className="mx-auto max-w-[1600px] px-6 py-10">
       <PageHead eyebrowText={`BUY · ${ref(r.num)}`} title={r.title}
-        actions={mine && ["draft", "submitted"].includes(r.status) ? <Link href={`/portal/purchases/${id}/edit`} className={btnGhost}>Edit</Link> : undefined}>
+        actions={canEdit(r, ctx.me) ? <Link href={`/portal/purchases/${id}/edit`} className={btnGhost}>Edit</Link> : undefined}>
         <span className="flex flex-wrap items-center gap-3">
           <StatusChip r={r} />
           <span className="font-mono text-lg font-bold tabular-nums text-[color:var(--p-text)]">{money(r.actual_total ?? r.approved_total ?? r.est_total)}</span>
@@ -132,14 +152,14 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         <div className="grid min-w-0 content-start gap-6">
           {decideMode && (
             <section className={`${panel} border-2 !border-[color:var(--p-cta-bg)]`}>
-              <h2 className={sectionTitle}>{decideMode === "approve" ? "Your decision" : decideMode === "overrun" ? "The cost went up" : "Emergency buy to review"}</h2>
+              <h2 className={sectionTitle}>{decideMode === "approve" ? "Your decision" : decideMode === "overrun" ? (r.edited_from != null ? "The total changed" : "The cost went up") : "Emergency buy to review"}</h2>
               {decideMode === "approve" && rules && (
                 <p className={`mt-1 text-sm ${muted}`}>
                   Needs {rules.needed === 2 ? "two approvals" : "one approval"}{rules.big ? " from someone who can approve large purchases" : ""}
                   {rules.signoff ? ", including a Finance sign-off" : ""}{rules.reason ? ` (${rules.reason})` : ""}.
                 </p>
               )}
-              {decideMode === "overrun" && <p className={`mt-1 text-sm ${muted}`}>Approved at {money(r.approved_total)}, actual cost {money(r.actual_total)}.</p>}
+              {decideMode === "overrun" && <p className={`mt-1 text-sm ${muted}`}>{r.edited_from != null && <>It was edited after it was bought: the total went from {money(r.edited_from)} to {money(r.est_total)}. The history shows what changed. </>}Approved at {money(r.approved_total)}{r.actual_total != null && <>, actual cost {money(r.actual_total)}</>}.</p>}
               {decideMode === "review" && <p className={`mt-1 text-sm ${muted}`}>It was approved automatically under the emergency limit. Check it looks right.</p>}
               <div className="mt-3">
                 <DecidePanel id={id} mode={decideMode} categories={ctx.tree.options("out")} funds={fundOptions(ctx)} categoryId={r.category_id} fundId={r.fund_id} />
@@ -235,7 +255,21 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 </tfoot>
               </table>
             </div>
+            {canGiftPart && <GiftPart id={id} lines={lines} extra={r.est_shipping + r.est_tax} offering={r.pays === "team"} />}
           </section>
+
+          {split && (
+            <section className={panel}>
+              <h2 className={sectionTitle}>{r.split_from ? "Part of another purchase" : "Part of this was gifted"}</h2>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {splits.map((s) => <li key={s.id}><Link href={`/portal/purchases/${s.id}`} className={linkCls}>{ref(s.num)} {s.title}</Link> · <span className="font-mono tabular-nums">{money(best(s))}</span> · {s.gift ? "gift" : s.pays === "person" ? "to be paid back" : "paid by the team"}</li>)}
+              </ul>
+              <p className={`mt-2 text-sm ${muted}`}>Together they come to {money(together)}. They share one receipt{receiptOn && !paying.length ? <>, which is on <Link href={`/portal/purchases/${receiptOn.id}`} className={linkCls}>{ref(receiptOn.num)}</Link></> : ""}, so enter only this part&apos;s share as its receipt total.</p>
+              {r.split_from && r.gift && r.status === "approved" && (mine || ctx.me.role === "lead") && splits.some((s) => s.id === r.split_from) && (
+                <p className="mt-2 text-sm"><ActButton action={putBackGift.bind(null, id)} label="Put these items back" confirm="Yes, put them back" after={`/portal/purchases/${r.split_from}`} /></p>
+              )}
+            </section>
+          )}
 
           {(canSetArrival || (r.pays === "person" && (arrival || lines.some((l) => l.expected_on)))) && !allIn && (
             <section className={panel}>
@@ -248,6 +282,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               {canSetArrival && <ArrivalDates id={id} lines={lines} whole={arrival} orderWide={!!order && (siblings ?? []).length > 0} />}
             </section>
           )}
+
+          {trackable && (canTrack || ships.length > 0) && <TrackingPanel id={id} ships={ships} canEdit={canTrack} live={carriersOn()} planned={ctx.me.role === "lead" && !AUTO_TRACKING} />}
 
           {canSetCheckIn && (
             <section className={panel}>
@@ -288,13 +324,18 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             </section>
           )}
 
-          {r.pays === "team" && order && (
+          {linkedOrder && !order && (
+            <p className={`${panel} text-sm ${muted}`}>
+              This was recorded as a team order on {shortDate(linkedOrder.placed_on, true)}{linkedOrder.order_no ? ` (order ${linkedOrder.order_no})` : ""}, then changed to paid by {names[r.requested_by ?? ""] ?? "the buyer"}.
+            </p>
+          )}
+
+          {order && (
             <section className={panel}>
               <h2 className={sectionTitle}>Order</h2>
               <p className={`mt-1 text-sm ${muted}`}>
                 Placed {shortDate(order.placed_on, true)} by {names[order.placed_by ?? ""] ?? "someone"} via {method?.name ?? "—"}
                 {order.order_no ? ` · order ${order.order_no}` : ""}{order.po_no ? ` · PO ${order.po_no}` : ""} · total {money(order.total)}
-                {order.tracking_url && <> · <a href={order.tracking_url} target="_blank" rel="noreferrer" className={linkCls}>Track it</a></>}
                 {order.expected_on && ` · expected ${shortDate(order.expected_on)}`}
               </p>
               {(siblings ?? []).length > 0 && (
@@ -314,7 +355,6 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                     <Field label="Shipping"><input name="shipping" defaultValue={order.shipping} inputMode="decimal" className={inputCls} /></Field>
                     <Field label="Tax"><input name="tax" defaultValue={order.tax} inputMode="decimal" className={inputCls} /></Field>
                     <Field label="Discount"><input name="discount" defaultValue={order.discount} inputMode="decimal" className={inputCls} /></Field>
-                    <Field label="Tracking link"><input name="tracking_url" defaultValue={order.tracking_url ?? ""} className={inputCls} /></Field>
                     <Field label="Expected"><input type="date" name="expected_on" defaultValue={order.expected_on ?? ""} className={inputCls} /></Field>
                     <Field label="Notes" wide><input name="notes" defaultValue={order.notes ?? ""} className={inputCls} /></Field>
                   </ActionForm>
@@ -412,19 +452,19 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               <FileBox target={{ requestId: id }} canAdd={(mine || staff || ctx.can("pay_out") || ctx.can("receive")) && !["declined", "cancelled"].includes(r.status)}
                 defaultKind={r.pays === "person" ? "receipt" : r.status === "draft" || r.status === "submitted" ? "quote" : "receipt"}
                 check={{
-                  ...vendorCheck, requestId: id, total: r.actual_total ?? r.approved_total ?? r.est_total,
-                  totalLabel: r.actual_total != null ? (r.pays === "person" ? "total entered" : "actual cost") : r.approved_total != null ? "approved amount" : "estimate",
-                  exact: r.actual_total != null,
-                  canUse: mine && r.pays === "person" && ["draft", "submitted", "approved"].includes(r.status),
+                  ...vendorCheck, requestId: id, total: split ? together : best(r),
+                  totalLabel: split ? "total with the gifted part" : r.actual_total != null ? (r.pays === "person" ? "total entered" : "actual cost") : r.approved_total != null ? "approved amount" : "estimate",
+                  exact: r.actual_total != null && splits.every((s) => s.actual_total != null),
+                  canUse: !split && mine && r.pays === "person" && ["draft", "submitted", "approved"].includes(r.status),
                 }}
                 files={files.filter((f) => f.request_id === id).map((f) => ({ ...fileProps(f), canRemove: f.uploaded_by === ctx.me.id || ctx.can("order") || ctx.can("pay_out") }))} />
-              {order && (ctx.can("order") || ctx.can("view_all")) && (
+              {linkedOrder && (ctx.can("order") || ctx.can("view_all") || (mine && r.pays === "person")) && (
                 <div className="mt-4">
                   <h3 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]`}>Order invoice and receipt</h3>
                   <div className="mt-1">
-                    <FileBox target={{ orderId: order.id }} canAdd={ctx.can("order")} defaultKind="invoice"
-                      check={{ ...vendorCheck, total: order.total, totalLabel: "order total", exact: true, canUse: false }}
-                      files={files.filter((f) => f.order_id === order.id).map((f) => ({ ...fileProps(f), canRemove: ctx.can("order") }))} />
+                    <FileBox target={{ orderId: linkedOrder.id }} canAdd={ctx.can("order")} defaultKind="invoice"
+                      check={{ ...vendorCheck, total: linkedOrder.total, totalLabel: "order total", exact: true, canUse: false }}
+                      files={files.filter((f) => f.order_id === linkedOrder.id).map((f) => ({ ...fileProps(f), canRemove: ctx.can("order") }))} />
                   </div>
                 </div>
               )}

@@ -45,6 +45,9 @@ before deploying the code (the Purchases form reads the new columns).
 - **New ones** go through Purchases: on the request form pick *Subscription* or *Needs renewing* and the
   extra fields open (billing cycle, next date, auto-renew, owner, reminder, account, manage link). When the
   request is approved it shows up here automatically. "Is this renewing one we already have?" updates the existing one instead.
+- **Price changed in Purchases** (run `0114_subscription_price_ask.sql` after 0113, before the code is deployed): when
+  the purchase behind a subscription is edited and its new total is approved, the subscription is flagged here with
+  "Update to $X" and "Keep $Y". Nothing changes until someone picks one, and the history shows who did.
 - **Renewing**: open a subscription and *Mark renewed* (optionally records the payment in the Ledger), or
   *Request the renewal in Purchases* to send it through approval. Auto-renewing ones roll their date forward by themselves.
 - **Reminders**: once a day (8 AM Central, part of the background schedule) the owner and everyone with the

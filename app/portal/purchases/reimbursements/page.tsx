@@ -1,13 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
-import { loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
+import { loadRequests, peopleNames, requirePur, waitingCounts, type SB } from "@/lib/purchases-server";
 import { PAYOUT_METHODS, money, ref, shortDate, todayCT, type PurRequest } from "@/lib/purchases";
 import { Empty, Flag, PageHead, PurNav, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Pay back · Purchases" };
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from.slice(0, 10))) / 864e5);
+
+/** Purchases with a receipt of their own, or on the one they were split with (0115). */
+async function receiptIds(sb: SB, list: PurRequest[]): Promise<Set<string>> {
+  if (!list.length) return new Set();
+  const root = (r: Pick<PurRequest, "id" | "split_from">) => r.split_from ?? r.id;
+  const roots = Array.from(new Set(list.map(root))).join(",");
+  const { data: family } = await sb.from("pur_requests").select("id, split_from").or(`id.in.(${roots}),split_from.in.(${roots})`).neq("status", "cancelled");
+  const rows = (family ?? []) as Pick<PurRequest, "id" | "split_from">[];
+  const { data: files } = await sb.from("pur_files").select("request_id").eq("kind", "receipt").in("request_id", rows.map((r) => r.id));
+  const got = new Set((files ?? []).map((f) => f.request_id as string));
+  const rootsIn = new Set(rows.filter((r) => got.has(r.id)).map(root));
+  return new Set(list.filter((r) => rootsIn.has(root(r))).map((r) => r.id));
+}
 
 export default async function Reimbursements() {
   const ctx = await requirePur("/portal/purchases/reimbursements", "pay_out");
@@ -20,14 +33,13 @@ export default async function Reimbursements() {
   const owed = approved.filter((r) => !r.gift);
   const gifts = approved.filter((r) => r.gift);
   const payeeIds = Array.from(new Set(owed.map((r) => r.requested_by).filter(Boolean) as string[]));
-  const [names, { data: prefs }, { data: receipts }, recentReqs] = await Promise.all([
+  const [names, { data: prefs }, hasReceipt, recentReqs] = await Promise.all([
     peopleNames(sb, [...payeeIds, ...gifts.map((r) => r.requested_by), ...(recent ?? []).map((p) => p.payee_id as string)]),
     payeeIds.length ? sb.from("pur_payout_prefs").select("user_id, method, handle").in("user_id", payeeIds) : Promise.resolve({ data: [] }),
-    approved.length ? sb.from("pur_files").select("request_id").eq("kind", "receipt").in("request_id", approved.map((r) => r.id)) : Promise.resolve({ data: [] }),
+    receiptIds(sb, approved),
     loadRequests(sb, ctx.me, { ids: (recent ?? []).map((p) => p.request_id as string) }),
   ]);
   const prefBy = new Map((prefs ?? []).map((p) => [p.user_id as string, p]));
-  const hasReceipt = new Set((receipts ?? []).map((x) => x.request_id as string));
   const today = todayCT();
   const byPerson = new Map<string, PurRequest[]>();
   for (const r of owed) byPerson.set(r.requested_by ?? "", [...(byPerson.get(r.requested_by ?? "") ?? []), r]);

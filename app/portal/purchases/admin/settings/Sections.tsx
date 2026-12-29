@@ -1,6 +1,8 @@
 import { createClient } from "@/utils/supabase/server";
 import { activeMembers, type PurContext } from "@/lib/purchases-server";
 import { METHOD_KINDS, type Method } from "@/lib/purchases";
+import { AUTO_TRACKING, carriersOn } from "@/lib/tracking-carriers";
+import { CARRIERS, LIVE_CARRIERS } from "@/lib/tracking";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { saveMethod, saveSettings } from "../actions";
 import { Field, faint, inputCls, muted, panel, sectionTitle } from "../../_components/ui";
@@ -39,8 +41,16 @@ export default async function PurchaseSettings({ ctx }: { ctx: PurContext }) {
     </ActionForm>
   );
 
+  const live = carriersOn();
   return (
     <>
+      {AUTO_TRACKING && <section className={`${panel} mt-6`}>
+        <h2 className={sectionTitle}>Package tracking</h2>
+        <p className={`mt-1 text-sm ${muted}`}>These carriers can update a purchase&apos;s arrival date by themselves, once their keys are in Vercel (PURCHASES-SETUP.md has the steps). Every other carrier gets a tracking link.</p>
+        <ul className="mt-2 grid gap-1 text-sm">
+          {LIVE_CARRIERS.map((c) => <li key={c}><b>{CARRIERS[c]}</b>: {live[c] ? "on" : "off, no key yet"}</li>)}
+        </ul>
+      </section>}
       <section className={`${panel} mt-6`}>
         <h2 className={sectionTitle}>Approvals and requests</h2>
         <ActionForm action={saveSettings} className="mt-4 grid gap-4 sm:grid-cols-2">

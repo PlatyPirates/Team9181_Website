@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
-import { canOpenInventory, loadLines, loadLinkedParts, loadOrders, loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
+import { canOpenInventory, loadLines, loadLinkedParts, loadOrders, loadRequests, loadShipments, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
 import { CHECK_IN_STATUSES, nextArrival, ref, shortDate, todayCT, wholeArrival, type PurRequest } from "@/lib/purchases";
 import { ActButton, ArrivalDates, LinePart, ReceiveRow } from "../_components/client";
+import { TrackLinks } from "../_components/Tracking";
 import { receiveAll, setCheckIn } from "../actions";
 import { Empty, PageHead, PurNav, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
 
@@ -18,8 +19,9 @@ export default async function Receiving() {
     waitingCounts(), canOpenInventory(sb),
   ]);
   const rows = [...ordered, ...bought];
-  const [names, lines, orders] = await Promise.all([
+  const [names, lines, orders, ships] = await Promise.all([
     peopleNames(sb, rows.map((r) => r.requested_by)), loadLines(sb, rows.map((r) => r.id)), loadOrders(sb, rows.map((r) => r.order_id)),
+    loadShipments(sb, rows.map((r) => r.order_id), rows.flatMap((r) => [r.id, r.split_from])),
   ]);
   const linkedParts = await loadLinkedParts(sb, lines);
   const vendorName = new Map(ctx.vendors.map((v) => [v.id, v.name]));
@@ -42,7 +44,7 @@ export default async function Receiving() {
         <h2 className={`${sectionTitle} ${g.title === "Late" ? "!text-[color:var(--p-error-text)]" : ""}`}>{g.title}</h2>
         <ul className="mt-2 grid gap-4">
           {g.list.map((r) => {
-            const o = r.order_id ? orders.get(r.order_id) : null;
+            const o = r.order_id && r.pays === "team" ? orders.get(r.order_id) : null;
             const all = whole(r), late = g.title === "Late";
             return (
               <li key={r.id} className={panel}>
@@ -61,7 +63,7 @@ export default async function Receiving() {
                   {o ? <>Ordered {shortDate(o.placed_on)}{o.order_no ? ` · #${o.order_no}` : ""}</>
                     : r.pays === "person" ? <>{r.gift ? "A gift from" : "Bought by"} {names[r.requested_by ?? ""] ?? "a member"}{r.purchased_on ? ` on ${shortDate(r.purchased_on)}` : ""}</> : null}
                   {all && ` · expected ${shortDate(all)}`}
-                  {o?.tracking_url && <> · <a href={o.tracking_url} target="_blank" rel="noreferrer" className={linkCls}>tracking</a></>}
+                  <TrackLinks ships={ships.filter((s) => (s.order_id ? s.order_id === r.order_id : s.request_id === r.id || s.request_id === r.split_from))} />
                 </p>
                 <ul className="mt-3 grid gap-2 text-sm">
                   {lines.filter((l) => l.request_id === r.id).map((l) => (
@@ -74,7 +76,7 @@ export default async function Receiving() {
                     </li>
                   ))}
                 </ul>
-                <ArrivalDates id={r.id} lines={lines.filter((l) => l.request_id === r.id)} whole={all} orderWide={!!o && rows.some((x) => x.id !== r.id && x.order_id === r.order_id)} />
+                <ArrivalDates id={r.id} lines={lines.filter((l) => l.request_id === r.id)} whole={all} orderWide={!!o && rows.some((x) => x.id !== r.id && x.order_id === r.order_id && x.pays === "team")} />
               </li>
             );
           })}

@@ -2,17 +2,18 @@
 // Which purchases are open and which are received. Shared by the Orders tab and the Active purchase orders card on Home, so they always agree.
 import { sb } from "@/lib/inventory-client";
 import type { PurRequest } from "@/lib/purchases";
+import { SHIP_COLS, type Shipment } from "@/lib/tracking";
 
 export interface Line { id: string; name: string; part_no: string | null; url: string | null; qty: number; qty_received: number; unit_price: number; condition: string | null; inventory_item_id: string | null; expected_on: string | null }
 export interface Req extends Pick<PurRequest, "status" | "pays" | "check_in"> {
   id: string; num: number; title: string; subteam: string | null; needed_by: string | null; expected_on: string | null; vendor_id: string | null;
   est_total: number; approved_total: number | null; actual_total: number | null;
-  vendor: { name: string } | null; order: { po_no: string | null; expected_on: string | null; tracking_url: string | null } | null;
+  vendor: { name: string } | null; order: { po_no: string | null; expected_on: string | null; ships: Shipment[] } | null; ships: Shipment[];
   lines: Line[];
 }
 export type View = "open" | "received" | "all";
 
-const COLS = "id, num, title, status, pays, check_in, subteam, needed_by, expected_on, vendor_id, est_total, approved_total, actual_total, vendor:pur_vendors(name), order:pur_orders(po_no, expected_on, tracking_url), lines:pur_lines(id, name, part_no, url, qty, qty_received, unit_price, condition, inventory_item_id, expected_on)";
+const COLS = `id, num, title, status, pays, check_in, subteam, needed_by, expected_on, vendor_id, est_total, approved_total, actual_total, vendor:pur_vendors(name), order:pur_orders(po_no, expected_on, ships:pur_shipments(${SHIP_COLS})), ships:pur_shipments(${SHIP_COLS}), lines:pur_lines(id, name, part_no, url, qty, qty_received, unit_price, condition, inventory_item_id, expected_on)`;
 export const DONE = ["received", "reimbursed", "gifted"];
 
 /** Bought by a member and not going through Receiving, so nobody marks its items as arrived. */
@@ -38,7 +39,7 @@ export async function fetchOrders(view: View): Promise<Req[]> {
 }
 
 /** When the first item still to come should arrive: its own date, else the order's or the purchase's. */
-export const nextDue = (r: Req) => r.lines.filter((l) => left(l) > 0).map((l) => l.expected_on ?? (r.order ? r.order.expected_on : r.expected_on)).filter((d): d is string => !!d).sort()[0] ?? null;
+export const nextDue = (r: Req) => r.lines.filter((l) => left(l) > 0).map((l) => l.expected_on ?? (r.order && r.pays === "team" ? r.order.expected_on : r.expected_on)).filter((d): d is string => !!d).sort()[0] ?? null;
 
 export const statusText = (r: Req) => {
   const waiting = !notChecked(r) && r.lines.some((l) => left(l) > 0), some = !notChecked(r) && r.lines.some((l) => Number(l.qty_received) > 0);

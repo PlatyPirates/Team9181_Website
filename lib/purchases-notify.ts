@@ -79,17 +79,18 @@ async function info(id: string) {
 }
 
 /** A request needs approval (new, second approver, overrun, emergency review). */
-export async function notifyApprovers(id: string, why: "new" | "second" | "overrun" | "emergency") {
+export async function notifyApprovers(id: string, why: "new" | "second" | "overrun" | "emergency" | "changed") {
   try {
     const i = await info(id);
     if (!i) return;
     const { data } = await createAdminClient().rpc("pur_approvers", { req: id });
     const ids = ((data ?? []) as unknown[]).map((x) => (typeof x === "string" ? x : (x as { pur_approvers: string }).pur_approvers));
-    const amount = money(Number(i.r.actual_total ?? i.r.est_total));
+    const amount = money(Number(why === "changed" ? i.r.est_total : i.r.actual_total ?? i.r.est_total));
     const title = {
       new: `Approve? ${i.name} (${amount})`,
       second: `Second approval needed: ${i.name} (${amount})`,
       overrun: `Cost went up: ${i.name} now ${amount}`,
+      changed: `Total changed, approve again? ${i.name} now ${amount}`,
       emergency: `Emergency buy to review: ${i.name} (${amount})`,
     }[why];
     const recurring = i.r.recurring && i.r.recurring !== "none"

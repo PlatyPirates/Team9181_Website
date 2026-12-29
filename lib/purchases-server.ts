@@ -8,6 +8,7 @@ import { seasonFor } from "@/lib/funding";
 import { CATEGORY_COLS, CategoryTree, FUND_COLS, type Category, type Fund } from "@/lib/finance";
 import type { SubPick } from "@/lib/subscriptions";
 import type { Receipt } from "@/lib/receipts";
+import { SHIP_COLS, type Shipment } from "@/lib/tracking";
 import {
   REQUEST_COLS, VENDOR_COLS, type Line, type LinkedPart, type Method, type MyGifts, type Order, type PurPerm, type PurRequest, type PurSettings, type Vendor,
 } from "@/lib/purchases";
@@ -98,6 +99,8 @@ const normalize = (r: PurRequest): PurRequest => ({
   est_shipping: Number(r.est_shipping), est_tax: Number(r.est_tax), est_total: Number(r.est_total),
   approved_total: r.approved_total == null ? null : Number(r.approved_total),
   actual_total: r.actual_total == null ? null : Number(r.actual_total),
+  edited_from: r.edited_from == null ? null : Number(r.edited_from),
+  split_est: r.split_est == null ? null : Number(r.split_est),
 });
 
 export interface ListFilter {
@@ -141,6 +144,23 @@ export async function loadRequests(sb: SB, me: Member, f: ListFilter = {}): Prom
 export async function loadRequest(sb: SB, id: string): Promise<PurRequest | null> {
   const { data } = await sb.from("pur_requests").select(REQUEST_COLS).eq("id", id).maybeSingle();
   return data ? normalize(data as PurRequest) : null;
+}
+
+/** The purchase this gift was split from, the other gifts split from it, or the gifts split from this one (0115). */
+export async function loadSplits(sb: SB, r: PurRequest): Promise<PurRequest[]> {
+  const root = r.split_from ?? r.id;
+  const { data } = await sb.from("pur_requests").select(REQUEST_COLS).or(`id.eq.${root},split_from.eq.${root}`).neq("id", r.id).neq("status", "cancelled").order("num");
+  return ((data ?? []) as PurRequest[]).map(normalize);
+}
+
+/** Packages on these orders and purchases (0116), oldest first. */
+export async function loadShipments(sb: SB, orderIds: (string | null)[], requestIds: (string | null)[]): Promise<Shipment[]> {
+  const ids = (xs: (string | null)[]) => Array.from(new Set(xs.filter(Boolean) as string[]));
+  const o = ids(orderIds), q = ids(requestIds);
+  const ors = [o.length && `order_id.in.(${o.join(",")})`, q.length && `request_id.in.(${q.join(",")})`].filter(Boolean).join(",");
+  if (!ors) return [];
+  const { data } = await sb.from("pur_shipments").select(SHIP_COLS).or(ors).order("created_at");
+  return (data ?? []) as Shipment[];
 }
 
 export async function loadLines(sb: SB, requestIds: string[]): Promise<Line[]> {

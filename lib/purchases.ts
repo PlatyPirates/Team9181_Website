@@ -40,6 +40,10 @@ export function columnOf(r: { status: string; pays: string; gift: boolean }): Co
   return r.status as ColumnKey;
 }
 
+/** The requester or a Lead can edit a purchase until it's declined or cancelled (pur_edit checks it again). */
+export const canEdit = (r: Pick<PurRequest, "requested_by" | "status">, me: { id: string; role: string }) =>
+  (r.requested_by === me.id || me.role === "lead") && r.status !== "declined" && r.status !== "cancelled";
+
 export const OPEN_STATUSES: Status[] = ["draft", "submitted", "approved", "ordered"];
 
 export const PRIORITIES = [
@@ -123,8 +127,12 @@ export interface PurRequest {
   check_in: boolean;
   /** When it should arrive (0061). Team orders keep this on the order instead. */
   expected_on: string | null;
+  /** Edited after ordering: the items total before the edit, until someone approves the new one (0113). */
+  edited_from: number | null;
+  /** A gift that was part of another purchase (0115). They share a receipt. */
+  split_from: string | null; split_est: number | null;
 }
-export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gifted_by, gift_covers, check_in, expected_on";
+export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gifted_by, gift_covers, check_in, expected_on, edited_from, split_from, split_est";
 
 /** What one person has given (pur_my_gifts), and their answer about being listed as a sponsor. */
 export type GiftListing = "asked" | "published" | "no" | "removed";
@@ -163,7 +171,7 @@ export interface Order {
 }
 
 /** The date for the whole purchase: the order's, or the purchase's own when someone paid out of pocket. */
-export const wholeArrival = (r: Pick<PurRequest, "expected_on">, o: Pick<Order, "expected_on"> | null | undefined) => (o ? o.expected_on : r.expected_on);
+export const wholeArrival = (r: Pick<PurRequest, "expected_on" | "pays">, o: Pick<Order, "expected_on"> | null | undefined) => (o && r.pays === "team" ? o.expected_on : r.expected_on);
 /** The next day something that hasn't arrived yet is expected. */
 export const nextArrival = (lines: Pick<Line, "qty" | "qty_received" | "expected_on">[], whole: string | null): string | null =>
   lines.filter((l) => l.qty_received < l.qty).map((l) => l.expected_on ?? whole).filter(Boolean).sort()[0] ?? null;

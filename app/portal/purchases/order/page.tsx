@@ -86,7 +86,7 @@ export default async function ToOrder({ searchParams }: { searchParams: Promise<
                       <Field label="Discount"><input name="discount" inputMode="decimal" className={inputCls} placeholder="0.00" /></Field>
                       <Field label="PO # (school orders)"><input name="po_no" maxLength={80} className={inputCls} /></Field>
                       <Field label="Expected"><input type="date" name="expected_on" defaultValue={v?.ship_days != null ? daysFromNow(v.ship_days) : ""} className={inputCls} /></Field>
-                      <Field label="Tracking link" wide><input name="tracking_url" maxLength={1000} className={inputCls} /></Field>
+                      <Field label="Tracking numbers or links" wide><textarea name="tracking" rows={1} maxLength={4000} className={inputCls} placeholder="Can be added later" /></Field>
                       <Field label="Notes"><input name="notes" maxLength={1000} className={inputCls} /></Field>
                     </ActionForm>
                     <p className={`mt-2 text-xs ${faint}`}>Upload the invoice or receipt on the purchase page after recording. If the real total is more than {ctx.settings.overrun_pct}% and {money(ctx.settings.overrun_abs)} over what was approved, an approver gets asked to OK the difference.</p>

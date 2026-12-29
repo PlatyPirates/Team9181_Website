@@ -98,6 +98,18 @@ No API key or outside service: the phone, tablet or computer that adds the recei
   pick out the store, date, items and totals; add stores to `STORES` there).
 - Receipts added in the Finances ledger are kept in Drive the same way, but not read.
 
+## Editing a purchase at any point
+Run `supabase/migrations/0113_purchase_edits.sql` after 0062, **before** the code is deployed (the Purchases pages
+read its new column).
+- The person who made the request, or any Lead, has an Edit button until it's declined or cancelled.
+- Approval is needed again only when the total changes. Before ordering, it goes back to Needs approval. After
+  ordering, the order carries on with a "Total changed" flag until someone approves the new total.
+- Gifts never need approval, but turning a gift into something the team pays for does.
+- Who pays can be switched until it's paid back or the gift is confirmed (undo that first). An order stays on record.
+- The kind of purchase and Emergency can't change after approval, the vendor can't after ordering, and items that
+  arrived can't be removed.
+- History shows who edited it and what changed.
+
 ## Several receipts, and items to leave out
 No setup. With two or more receipts on a purchase, Files shows what they add up to and whether that matches
 the total entered. The buyer can copy the combined total and the latest date over with one click.
@@ -123,6 +135,34 @@ Run `supabase/migrations/0062_pay_back_badge.sql` after 0061.
 - The purchase's History lists who confirmed or undid a gift (and that it was their own), who added or removed
   files, who changed the receipt total, and who corrected a receipt or left items out of it. Nobody can edit it.
 - The Pay back badge only counts what you can act on yourself.
+
+## Gifting part of a purchase
+Run `supabase/migrations/0115_gift_part.sql` after 0114, **before** the code is deployed.
+- "Gift some of these items" under the items moves what's ticked (or some of a quantity) to its own purchase, marked as
+  a gift. Shipping, tax and a receipt total already entered are split by item cost. What's left keeps its approval.
+- For the person who made the request, and Leads. Not for subscriptions, orders the team already paid for, or
+  purchases already paid back.
+- Both parts use one receipt. Until the gift is confirmed, "Put these items back" undoes it.
+
+## Package tracking
+Run `supabase/migrations/0116_package_tracking.sql` after 0115, **before** the code is deployed. Old tracking links are kept.
+Paste tracking numbers or links when recording an order, or under Tracking on the purchase page. Each one shows as a
+link to the carrier's page, with a button to copy the number. A number from an unknown carrier has the copy button only.
+
+**Automatic arrival dates are built but switched off** (2026-12-29). Nothing contacts a carrier. To turn them on, set
+`AUTO_TRACKING` to `true` in `lib/tracking-carriers.ts` and add keys: UPS, FedEx and DHL then update the arrival date
+about every 4 hours, on the website's background schedule, and once when a number is added. Each needs a free sign-up,
+its keys in Vercel (Production and Preview), and a redeploy. Purchases > Settings then shows which are on.
+
+| Carrier | Sign up at | Vercel variables |
+| --- | --- | --- |
+| UPS | developer.ups.com: add an app with the Tracking and Authorization (OAuth) products. It may ask for a UPS account number. | `UPS_CLIENT_ID`, `UPS_CLIENT_SECRET` |
+| FedEx | developer.fedex.com: make an organization, then a project with the Track API (Basic Integrated Visibility). Use the production keys. | `FEDEX_API_KEY`, `FEDEX_SECRET_KEY` |
+| DHL | developer.dhl.com: add an app with Shipment Tracking - Unified. 250 checks a day. | `DHL_API_KEY` |
+
+- USPS limits its free service to whoever shipped the package, and Amazon has none, so those only get a link.
+- With several packages, the arrival date is the last one's. A date typed by hand stays until the carrier changes its own.
+- "Delivered" doesn't check anything in. Someone still does that in Receiving.
 
 ## Not built yet
 Card statement matching, grant spending reports, low-stock reorder.

@@ -6,12 +6,13 @@ import { peopleNames, requireFin } from "@/lib/finance-server";
 import { money2, shortDate, todayCT } from "@/lib/finance";
 import { ref } from "@/lib/purchases";
 import {
-  DUE_STYLE, EVENT_LABEL, KIND_LABEL, SUB_COLS, cycleLabel, cycleUnit, dueState, inDays, perMonth, remindLabel, type SubEvent, type Subscription,
+  DUE_STYLE, EVENT_LABEL, KIND_LABEL, SUB_COLS, readSub, cycleLabel, cycleUnit, dueState, inDays, perMonth, remindLabel, type SubEvent, type Subscription,
 } from "@/lib/subscriptions";
 import { ActButton } from "@/app/portal/purchases/_components/client";
 import { cancelSubscription, deleteSubscription, reactivateSubscription, renewSubscription, saveSubscription } from "../actions";
 import { CancelForm, RenewForm, SubForm } from "../SubForms";
 import { subFormOptions } from "../_data";
+import { PriceAsk } from "../PriceAsk";
 import { PageHead, StatusPill, btnGhost, faint, linkCls, muted, panel, sectionTitle } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Subscription · Finances" };
@@ -28,7 +29,7 @@ export default async function SubscriptionPage({ params, searchParams }: { param
     if (!ctx.can("view_detail") && !ctx.can("manage_subscriptions")) redirect("/portal/finances");
     notFound();
   }
-  const s = { ...(data as Subscription), amount: Number((data as Subscription).amount) };
+  const s = readSub(data as Subscription);
   const manage = ctx.can("manage_subscriptions");
   const editing = manage && sp.edit === "1";
 
@@ -40,7 +41,7 @@ export default async function SubscriptionPage({ params, searchParams }: { param
     sb.rpc("cred_for_sub", { p_sub: id }), // accounts in Team Credentials this person can open; none before 0110
   ]);
   const evs = (events ?? []) as SubEvent[];
-  const purIds = [s.purchase_id, ...evs.map((e) => e.purchase_id)].filter(Boolean) as string[];
+  const purIds = [s.purchase_id, s.price_ask_from, ...evs.map((e) => e.purchase_id)].filter(Boolean) as string[];
   const [names, { data: purs }] = await Promise.all([
     peopleNames(sb, [s.owner_id, s.created_by, ...evs.map((e) => e.actor_id)]),
     purIds.length ? sb.from("pur_requests").select("id, num").in("id", purIds) : Promise.resolve({ data: [] }),
@@ -72,6 +73,13 @@ export default async function SubscriptionPage({ params, searchParams }: { param
           )}
         </span>
       </PageHead>
+
+      {s.price_ask != null && !editing && (
+        <section className={`${panel} mt-6 border-2 !border-[color:var(--p-cta-bg)]`}>
+          <h2 className={sectionTitle}>Price changed in Purchases</h2>
+          <div className="mt-2"><PriceAsk s={s} num={purNum.get(s.price_ask_from ?? "")} manage={manage} /></div>
+        </section>
+      )}
 
       {editing && opts ? (
         <section className={`${panel} mt-6`}>
@@ -107,7 +115,7 @@ export default async function SubscriptionPage({ params, searchParams }: { param
                     <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
                       <span className="font-mono text-xs">{dt(e.at)}</span>
                       <b>{EVENT_LABEL[e.kind] ?? e.kind}</b>
-                      {e.amount != null && <span className="font-mono tabular-nums">{money2(Number(e.amount))}</span>}
+                      {e.amount != null && e.kind !== "price_kept" && <span className="font-mono tabular-nums">{money2(Number(e.amount))}</span>}
                       {e.due_after && <span className={muted}>{e.due_before ? `${shortDate(e.due_before, true)} → ` : "next "}{shortDate(e.due_after, true)}</span>}
                       {e.purchase_id && purNum.has(e.purchase_id) && <Link href={`/portal/purchases/${e.purchase_id}`} className={linkCls}>{ref(purNum.get(e.purchase_id)!)}</Link>}
                       {e.expense_id && <Link href={`/portal/finances/ledger/expense/${e.expense_id}`} className={linkCls}>in Ledger</Link>}

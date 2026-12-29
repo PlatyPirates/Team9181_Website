@@ -1,13 +1,15 @@
 "use server";
 import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { dropAppFile, dropAppFiles, mayRemove } from "@/lib/app-files";
 import { requireMember } from "@/lib/auth";
 import { getPurContext } from "@/lib/purchases-server";
 import { parseAmount } from "@/lib/finance";
 import type { PricePoint, PurPerm } from "@/lib/purchases";
+import { CARRIERS, parseTracking, type Carrier } from "@/lib/tracking";
+import { checkShipments } from "@/lib/tracking-carriers";
 import { GIFT_SPONSORS_TAG } from "@/lib/gift-sponsors";
 import { notifyApprovers, notifyOrderers, notifyProblem, notifyRequester, notifySponsorReviewers } from "@/lib/purchases-notify";
 
@@ -61,7 +63,7 @@ export async function lookupPrices(part: string, name: string, exclude: string |
 
 interface LineIn { id?: string; name: string; part_no?: string; url?: string; qty: string | number; unit_price: string | number; inventory_item_id?: string | null }
 
-/** Create or update a request (draft or waiting), its lines, then optionally submit it. */
+/** Create or edit a request with its lines, then optionally submit it. */
 export async function saveRequest(id: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const { me, ctx, sb } = await need();
@@ -128,8 +130,8 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
     }
 
     // Gifted subscription: approval only when the team takes it on, or it renews one the team already has.
-    const giftCovers = gift && recurring !== "none" && str(fd, "gift_next") === "me" && !uuidOrNull(str(fd, "sub_renews"));
-    const freeGift = gift && (recurring === "none" || giftCovers);
+    // (After approval the form leaves the kind of purchase out, and only asks who pays next for a subscription.)
+    const giftCovers = gift && (recurring !== "none" || !fd.has("recurring")) && str(fd, "gift_next") === "me" && !uuidOrNull(str(fd, "sub_renews"));
 
     const row = {
       title,
@@ -154,34 +156,34 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
     };
 
     let rid = id;
-    if (!rid) {
+    if (rid) {
+      const data: Record<string, unknown> = { ...row };
+      // Already paid back or confirmed: the form has "Who pays?" switched off, so it isn't part of the edit.
+      if (!fd.has("pays")) for (const k of ["pays", "gift", "gift_covers", "check_in", "actual_total", "purchased_on"]) delete data[k];
+      // Editing: one database call, so it's saved whole or not at all, and the history gets one line (0113).
+      const before = await statusOf(sb, rid);
+      const { data: outcome, error } = await sb.rpc("pur_edit", {
+        p_id: rid, p_data: data, p_seen: str(fd, "seen", 40) || null,
+        p_lines: clean.map((l) => ({ ...l, id: l.id ?? undefined })),
+      });
+      if (error) return err(error);
+      const editedId = rid;
+      if (outcome === "approval") after(() => notifyApprovers(editedId, before?.status === "submitted" ? "new" : "changed"));
+      else if (outcome === "total") after(() => notifyApprovers(editedId, "changed"));
+      else if (!before?.overrun_pending) after(async () => { if ((await statusOf(sb, editedId))?.overrun_pending) await notifyApprovers(editedId, "overrun"); });
+    } else {
       const { data, error } = await sb.from("pur_requests").insert({ ...row, requested_by: me.id }).select("id").single();
       if (error) return { error: error.message };
       rid = data.id as string;
-    } else {
-      const { error } = await sb.from("pur_requests").update(row).eq("id", rid);
-      if (error) return { error: error.message };
+      for (const l of clean) {
+        const { error } = await sb.from("pur_lines").insert({
+          name: l.name, part_no: l.part_no, url: l.url, qty: l.qty, unit_price: l.unit_price, sort: l.sort, inventory_item_id: l.inventory_item_id, request_id: rid,
+        });
+        if (error) return { error: error.message, id: rid };
+      }
     }
 
-    // Lines: update the ones kept, add new, remove the rest.
-    const { data: existing } = await sb.from("pur_lines").select("id").eq("request_id", rid);
-    const keep = new Set(clean.map((l) => l.id).filter(Boolean) as string[]);
-    const gone = (existing ?? []).map((e) => e.id as string).filter((x) => !keep.has(x));
-    if (gone.length) {
-      const { error } = await sb.from("pur_lines").delete().in("id", gone);
-      if (error) return { error: error.message, id: rid };
-    }
-    for (const l of clean) {
-      const data = { name: l.name, part_no: l.part_no, url: l.url, qty: l.qty, unit_price: l.unit_price, sort: l.sort, inventory_item_id: l.inventory_item_id };
-      const { error } = l.id
-        ? await sb.from("pur_lines").update(data).eq("id", l.id).eq("request_id", rid)
-        : await sb.from("pur_lines").insert({ ...data, request_id: rid });
-      if (error) return { error: error.message, id: rid };
-    }
-
-    const now = await statusOf(sb, rid);
-    // Switching a waiting request to a gift submits it again, since a gift needs no approval.
-    if (intent === "submit" && (now?.status === "draft" || (freeGift && now?.status === "submitted"))) {
+    if (intent === "submit" && (await statusOf(sb, rid))?.status === "draft") {
       const { data: st, error } = await sb.rpc("pur_submit", { p_id: rid });
       if (error) return { ...err(error), id: rid, ok: false, message: "Saved as a draft." };
       const finalId = rid;
@@ -189,8 +191,11 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
       if (st === "approved" && pays === "team") after(() => notifyOrderers(finalId));
     }
     refresh();
+    // From here, not from the form: refreshing gives the edit page the new version, which starts its form over.
+    if (id) redirect(`/portal/purchases/${rid}`);
     return { ok: true, id: rid, savedAt: Date.now(), message: intent === "submit" ? "Submitted" : "Saved" };
   } catch (e) {
+    unstable_rethrow(e);
     return err(e);
   }
 }
@@ -223,7 +228,8 @@ export async function decide(id: string, decision: "approve" | "decline" | "send
     else if (decision === "send_back") after(() => notifyRequester(id, "sent_back", n));
     else if (before?.status === "submitted" && st === "approved") {
       after(() => notifyRequester(id, "approved", n));
-      if (before.pays === "team") after(() => notifyOrderers(id));
+      // One that was ordered before an edit goes straight back to Ordered.
+      if (before.pays === "team" && (await statusOf(sb, id))?.status === "approved") after(() => notifyOrderers(id));
     } else if (before?.status === "submitted" && st === "submitted") after(() => notifyApprovers(id, "second"));
     refresh();
     return { ok: true };
@@ -299,6 +305,8 @@ export async function recordOrder(_: ActionState, fd: FormData): Promise<ActionS
     const { sb } = await need("order");
     const ids = fd.getAll("request_ids").map(String).filter((x) => UUID.test(x));
     if (!ids.length) return { error: "Tick at least one request." };
+    const track = parseTracking(str(fd, "tracking", 4000));
+    if (track.bad.length) return { error: unknownNumber(track.bad) };
     const { data: orderId, error } = await sb.rpc("pur_record_order", {
       p_requests: ids,
       p_method: uuidOrNull(str(fd, "method_id")),
@@ -309,11 +317,16 @@ export async function recordOrder(_: ActionState, fd: FormData): Promise<ActionS
       p_shipping: amt(str(fd, "shipping")) ?? 0,
       p_tax: amt(str(fd, "tax")) ?? 0,
       p_discount: amt(str(fd, "discount")) ?? 0,
-      p_tracking: str(fd, "tracking_url", 1000) || null,
+      p_tracking: null, // kept as packages (0116)
       p_expected: ymdOrNull(str(fd, "expected_on")),
       p_notes: str(fd, "notes", 1000) || null,
     });
     if (error) return err(error);
+    if (track.items.length) {
+      const { data: added, error: bad } = await sb.rpc("pur_add_shipments", { p_id: ids[0], p_items: track.items });
+      if (bad) console.error("[tracking] add", bad.message);
+      else after(() => checkQuietly(added as string[]));
+    }
     for (const id of ids) {
       after(() => notifyRequester(id, "ordered"));
       after(async () => { const s = await statusOf(await createClient(), id); if (s?.overrun_pending) await notifyApprovers(id, "overrun"); });
@@ -336,13 +349,67 @@ export async function updateOrder(orderId: string, _: ActionState, fd: FormData)
       shipping: amt(str(fd, "shipping")) ?? 0,
       tax: amt(str(fd, "tax")) ?? 0,
       discount: amt(str(fd, "discount")) ?? 0,
-      tracking_url: str(fd, "tracking_url", 1000) || null,
       expected_on: ymdOrNull(str(fd, "expected_on")),
       notes: str(fd, "notes", 1000) || null,
     }).eq("id", orderId);
     if (error) return err(error);
     refresh();
     return { ok: true, savedAt: Date.now() };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+// ---------------------------------------------------------------- tracking (0116)
+
+const unknownNumber = (bad: string[]) => `“${bad[0]!.slice(0, 60)}” doesn't look like a tracking number or link.`;
+
+async function checkQuietly(ids: string[]) {
+  try { await checkShipments({ ids }); } catch (e) { console.error("[tracking]", e instanceof Error ? e.message : e); }
+}
+
+export async function addTracking(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const pick = str(fd, "carrier", 20);
+    const { items, bad } = parseTracking(str(fd, "tracking", 4000), pick in CARRIERS ? (pick as Carrier) : null);
+    if (bad.length) return { error: unknownNumber(bad) };
+    if (!items.length) return { error: "Paste a tracking number or link." };
+    const { data, error } = await sb.rpc("pur_add_shipments", { p_id: id, p_items: items });
+    if (error) return err(error);
+    const added = (data ?? []) as string[];
+    if (!added.length) return { error: "That's already on this purchase." };
+    await checkQuietly(added);
+    refresh();
+    return { ok: true, savedAt: Date.now(), message: added.length === 1 ? "Added" : `Added ${added.length} packages` };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function removeTracking(id: string, shipId: string): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { error } = await sb.rpc("pur_remove_shipment", { p_id: id, p_ship: shipId });
+    if (error) return err(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Ask the carriers again. Each package at most once every 5 minutes. */
+export async function checkNow(id: string): Promise<ActionState> {
+  try {
+    const { me, ctx, sb } = await need();
+    const { data: r } = await sb.from("pur_requests").select("requested_by, order_id, split_from").eq("id", id).maybeSingle();
+    if (!r || !(ctx.can("order") || ctx.can("receive") || r.requested_by === me.id)) return { error: "You can't do that." };
+    const ors = [`request_id.eq.${id}`, r.split_from && `request_id.eq.${r.split_from}`, r.order_id && `order_id.eq.${r.order_id}`].filter(Boolean).join(",");
+    const { data: ships } = await sb.from("pur_shipments").select("id").or(ors);
+    const n = await checkShipments({ ids: (ships ?? []).map((s) => s.id as string) });
+    refresh();
+    return n ? { ok: true } : { error: "Checked a moment ago. Try again in 5 minutes." };
   } catch (e) {
     return err(e);
   }
@@ -476,6 +543,33 @@ export async function makeGift(id: string): Promise<ActionState> {
     const { sb } = await need();
     const { error } = await sb.rpc("pur_make_gift", { p_id: id });
     if (error) return err(error);
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Moves some of the items to a gift of their own (0115). Returns the gift's id. */
+export async function giftItems(id: string, items: { id: string; qty: number }[]): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { data, error } = await sb.rpc("pur_gift_items", { p_id: id, p_items: items.filter((i) => UUID.test(i.id) && Number.isFinite(i.qty)).slice(0, 500) });
+    if (error) return err(error);
+    refresh();
+    return { ok: true, id: data as string };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function putBackGift(id: string): Promise<ActionState> {
+  try {
+    const { sb } = await need();
+    const { data, error } = await sb.rpc("pur_ungift_items", { p_id: id });
+    if (error) return err(error);
+    const st = await statusOf(sb, data as string);
+    if (st?.status === "submitted") after(() => notifyApprovers(data as string, "changed"));
     refresh();
     return { ok: true };
   } catch (e) {
