@@ -43,6 +43,9 @@ export function columnOf(r: { status: string; pays: string; gift: boolean }): Co
 /** The requester or a Lead can edit a purchase until it's declined or cancelled (pur_edit checks it again). */
 export const canEdit = (r: Pick<PurRequest, "requested_by" | "status">, me: { id: string; role: string }) =>
   (r.requested_by === me.id || me.role === "lead") && r.status !== "declined" && r.status !== "cancelled";
+/** It's a request until it's ordered (or already paid back or gifted), then an order. */
+export const editLabel = (r: Pick<PurRequest, "status" | "order_id">) =>
+  r.order_id || ["ordered", "received", "reimbursed", "gifted"].includes(r.status) ? "Edit order" : "Edit request";
 
 export const OPEN_STATUSES: Status[] = ["draft", "submitted", "approved", "ordered"];
 
@@ -131,8 +134,10 @@ export interface PurRequest {
   edited_from: number | null;
   /** A gift that was part of another purchase (0115). They share a receipt. */
   split_from: string | null; split_est: number | null;
+  /** The store's invoice number, typed in or read from the invoice (0117). */
+  invoice_no: string | null;
 }
-export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gifted_by, gift_covers, check_in, expected_on, edited_from, split_from, split_est";
+export const REQUEST_COLS = "id, num, title, vendor_id, category_id, fund_id, subteam, priority, needed_by, reason, pays, emergency, est_shipping, est_tax, est_total, approved_total, actual_total, purchased_on, status, season, overrun_pending, review_pending, order_id, expense_id, requested_by, submitted_at, approved_at, received_at, closed_note, created_at, updated_at, recurring, sub_cycle_months, sub_next_due, sub_auto_renew, sub_owner, sub_remind_days, sub_account, sub_manage_url, sub_renews, sub_id, gift, gifted_at, gifted_by, gift_covers, check_in, expected_on, edited_from, split_from, split_est, invoice_no";
 
 /** What one person has given (pur_my_gifts), and their answer about being listed as a sponsor. */
 export type GiftListing = "asked" | "published" | "no" | "removed";

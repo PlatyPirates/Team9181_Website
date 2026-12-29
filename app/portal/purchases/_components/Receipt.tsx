@@ -6,8 +6,8 @@ import { appFileUrl } from "@/lib/app-files-client";
 import { fileType } from "@/lib/receipt-photo";
 import { readReceipt } from "@/lib/receipt-reader";
 import { money, shortDate } from "@/lib/purchases";
-import { addsUp, countedTotal, leftOut, receiptText, sameStore, type Receipt, type ReceiptFields, type ReceiptsSum } from "@/lib/receipts";
-import { btnSmall, faint, muted } from "@/app/portal/sponsors/_components/ui";
+import { addsUp, countedTotal, eachText, leftOut, receiptText, sameStore, type Receipt, type ReceiptFields, type ReceiptsSum } from "@/lib/receipts";
+import { btnSmall, faint, muted, card } from "@/app/portal/sponsors/_components/ui";
 import { applyAllReceipts, applyReceiptTotal } from "../receipt-actions";
 import { ReceiptEdit } from "./ReceiptEdit";
 
@@ -184,7 +184,7 @@ export function ReceiptDetails({ file, fresh, check, canRead, sum }: { sum?: Rec
         <span className="font-mono font-semibold tabular-nums text-[color:var(--p-text)]">{r.total == null ? "Total not found" : money(r.total)}</span>
       </div>
       <p className={`text-xs ${muted}`}>
-        {[r.bought_on && shortDate(r.bought_on, true), r.order_no && `#${r.order_no}`, r.subtotal != null && `subtotal ${money(r.subtotal)}`,
+        {[r.bought_on && shortDate(r.bought_on, true), r.order_no && `#${r.order_no}`, r.invoice_no && `invoice ${r.invoice_no}`, r.subtotal != null && `subtotal ${money(r.subtotal)}`,
           r.shipping != null && `shipping ${money(r.shipping)}`, r.discount ? `discount ${money(r.discount)}` : null, r.tax != null && `tax ${money(r.tax)}`].filter(Boolean).join(" · ")}
       </p>
       {out.total > 0 && counts != null && (
@@ -199,7 +199,7 @@ export function ReceiptDetails({ file, fresh, check, canRead, sum }: { sum?: Rec
           <ul className="mt-1 grid gap-1 text-xs text-[color:var(--p-text)]">
             {r.items.map((i, k) => (
               <li key={k} className={`flex justify-between gap-3 ${i.excluded ? faint : ""}`}>
-                <span className="min-w-0 break-words">{i.excluded && <b>Left out: </b>}{i.qty !== 1 && `${i.qty} × `}{i.name}{i.part_no && <span className={`ml-1.5 font-mono ${faint}`}>{i.part_no}</span>}</span>
+                <span className="min-w-0 break-words">{i.excluded && <b>Left out: </b>}{i.qty !== 1 && `${i.qty} × `}{i.name}{i.part_no && <span className={`ml-1.5 font-mono ${faint}`}>{i.part_no}</span>}{eachText(i) && <span className={`ml-1.5 ${faint}`}>{eachText(i)}</span>}</span>
                 <span className={`font-mono tabular-nums ${i.excluded ? "line-through" : ""}`}>{i.amount == null ? "–" : money(i.amount)}</span>
               </li>
             ))}
@@ -279,7 +279,7 @@ export function ReceiptStart({ file, vendors, onFile, onRead }: { file: File | n
 
   return (
     <section
-      className={`portal-surface flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 text-sm ${drag ? "outline-2 outline-offset-2 outline-dashed outline-[color:var(--p-accent)]" : ""}`}
+      className={`${card} flex flex-wrap items-center gap-3 p-5 text-sm ${drag ? "outline-2 outline-offset-2 outline-dashed outline-[color:var(--p-accent)]" : ""}`}
       onDragOver={(e) => { if (busy || !hasFiles(e.dataTransfer)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
       onDrop={(e) => {
         if (busy || !hasFiles(e.dataTransfer)) return;

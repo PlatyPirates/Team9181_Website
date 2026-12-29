@@ -3,7 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { loadRequests, peopleNames, requirePur, waitingCounts, type SB } from "@/lib/purchases-server";
 import { PAYOUT_METHODS, money, ref, shortDate, todayCT, type PurRequest } from "@/lib/purchases";
-import { Empty, Flag, PageHead, PurNav, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Empty, Flag, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Pay back · Purchases" };
 
@@ -48,11 +49,7 @@ export default async function Reimbursements() {
   const reqTitle = new Map(recentReqs.map((r) => [r.id, `${ref(r.num)} ${r.title}`]));
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Pay back" title="Owed to people">
-        Approved out-of-pocket purchases, oldest first. Open one to record the payout once the receipt is in.
-      </PageHead>
-      <PurNav active="payback" can={ctx.can} waiting={waiting} />
+    <PurPage active="payback" ctx={ctx} waiting={waiting} over="BUY · Pay back" title="Owed to people" sub={<>Approved out-of-pocket purchases, oldest first. Open one to record the payout once the receipt is in.</>}>
       {people.length ? (
         <ul className="mt-6 grid gap-4">
           {people.map(([pid, list]) => {
@@ -124,6 +121,6 @@ export default async function Reimbursements() {
           </ul>
         </section>
       )}
-    </main>
+    </PurPage>
   );
 }

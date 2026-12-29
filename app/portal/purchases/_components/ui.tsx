@@ -1,57 +1,8 @@
 // Shared look for the Purchases pages: same tokens and pieces as Finances and Grants & Sponsors.
-import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import Link from "next/link";
-import { Fragment } from "react";
-import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
-import { COLUMN, PRIORITY, columnOf, isLate, money, ref, shortDate, type PurPerm, type PurRequest } from "@/lib/purchases";
-import type { Waiting } from "@/lib/purchases-server";
+import { COLUMN, PRIORITY, columnOf, isLate, money, ref, shortDate, type PurRequest } from "@/lib/purchases";
 
 export * from "@/app/portal/sponsors/_components/ui";
-
-export type PurTab = "home" | "board" | "table" | "approvals" | "order" | "receiving" | "payback" | "vendors" | "prices" | "access" | "permissions" | "settings";
-
-export function PurNav({ active, can, waiting }: { active: PurTab; can: (p: PurPerm) => boolean; waiting?: Waiting }) {
-  const approver = can("approve") || can("approve_big") || can("finance_signoff");
-  const links: { key: PurTab; href: string; label: string; show: boolean; badge?: number; admin?: boolean }[] = [
-    { key: "home", href: "/portal/purchases", label: "Home", show: true },
-    { key: "board", href: "/portal/purchases/board", label: "Board", show: can("view_all") },
-    { key: "table", href: "/portal/purchases/table", label: "Table", show: can("view_all") },
-    { key: "approvals", href: "/portal/purchases/approvals", label: "Approvals", show: approver, badge: waiting?.approvals },
-    { key: "order", href: "/portal/purchases/order", label: "To order", show: can("order"), badge: waiting?.to_order },
-    { key: "receiving", href: "/portal/purchases/receiving", label: "Receiving", show: can("receive"), badge: waiting?.to_receive },
-    { key: "payback", href: "/portal/purchases/reimbursements", label: "Pay back", show: can("pay_out"), badge: waiting?.to_pay },
-    { key: "vendors", href: "/portal/purchases/vendors", label: "Vendors", show: true },
-    { key: "prices", href: "/portal/purchases/prices", label: "Prices", show: true },
-    { key: "access", href: "/portal/purchases/admin/access", label: "Student access", show: can("grant_access") || can("manage_permissions"), admin: true },
-    { key: "permissions", href: "/portal/purchases/admin", label: "Permissions", show: can("manage_permissions"), admin: true },
-    { key: "settings", href: "/portal/purchases/admin/settings", label: "Settings", show: can("settings"), admin: true },
-  ];
-  const shown = links.filter((l) => l.show);
-  return (
-    <>
-    <MobileTabMenu items={shown} active={active} label="Purchases" />
-    <nav className="mt-6 hidden flex-wrap gap-1.5 border-b border-[color:var(--p-border)] pb-3 sm:flex" aria-label="Purchases">
-      {shown.map((l, i) => (
-        <Fragment key={l.key}>
-          {l.admin && !shown[i - 1]?.admin && <AdminTabsLabel />}
-          <Link
-            href={l.href}
-            aria-current={l.key === active ? "page" : undefined}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-mono text-xs uppercase tracking-[0.12em] ${
-              l.key === active
-                ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)]"
-                : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
-            }`}
-          >
-            {l.label}
-            {!!l.badge && <span className="rounded-full bg-[#b91c1c] px-1.5 text-[0.6rem] text-white">{l.badge}</span>}
-          </Link>
-        </Fragment>
-      ))}
-    </nav>
-    </>
-  );
-}
 
 export function StatusChip({ r }: { r: Pick<PurRequest, "status" | "pays" | "gift" | "overrun_pending" | "review_pending" | "edited_from"> }) {
   const c = COLUMN[columnOf(r)] ?? { label: r.status, color: "#64748b" };
@@ -88,7 +39,7 @@ export function RequestCard({ r, vendor, who, fund, today }: { r: PurRequest; ve
   const late = isLate(r, today);
   return (
     <Link href={`/portal/purchases/${r.id}`}
-      className="portal-surface block rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-3 text-sm no-underline hover:border-[color:var(--p-border-strong)]">
+      className="portal-surface block rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-3 text-sm no-underline hover:border-[color:var(--p-border-strong)] in-data-[app-look=new]:rounded-xl in-data-[app-look=new]:border-[color:var(--t-line)] in-data-[app-look=new]:hover:border-[color:var(--p-accent)]">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-mono text-[0.62rem] text-[color:var(--p-text-faint)]">{ref(r.num)}</span>
         <span className="font-mono text-xs tabular-nums text-[color:var(--p-text)]">{money(Number(r.actual_total ?? r.approved_total ?? r.est_total))}</span>

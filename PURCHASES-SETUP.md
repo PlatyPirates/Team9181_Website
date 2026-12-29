@@ -96,12 +96,16 @@ No API key or outside service: the phone, tablet or computer that adds the recei
 - It reads printed receipts in English. Handwriting and badly crumpled or faded receipts often come out wrong.
 - Code: `lib/receipt-reader/` (two PaddleOCR models, Apache 2.0) and `lib/receipt-parse.ts` (the rules that
   pick out the store, date, items and totals; add stores to `STORES` there).
+- Tables with Price, Qty and Total columns fill in the quantity and the price each, as do lines like "2 @ 5.00". Receipts
+  read before this was added need "Read again". Free items ($0.00) are added at $0; $0.00 charges such as shipping or fees aren't.
+- Invoice number (optional): run `supabase/migrations/0117_invoice_number.sql` after 0116, **before** the code is deployed.
+  It's filled in when a receipt or invoice shows one, unless the purchase already has a number. Search finds it too.
 - Receipts added in the Finances ledger are kept in Drive the same way, but not read.
 
 ## Editing a purchase at any point
 Run `supabase/migrations/0113_purchase_edits.sql` after 0062, **before** the code is deployed (the Purchases pages
 read its new column).
-- The person who made the request, or any Lead, has an Edit button until it's declined or cancelled.
+- The person who made the request, or any Lead, has an Edit request button (Edit order once it's ordered) until it's declined or cancelled.
 - Approval is needed again only when the total changes. Before ordering, it goes back to Needs approval. After
   ordering, the order carries on with a "Total changed" flag until someone approves the new total.
 - Gifts never need approval, but turning a gift into something the team pays for does.

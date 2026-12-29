@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { formData, loadLines, loadLinkedParts, loadRequest, requirePur, waitingCounts } from "@/lib/purchases-server";
-import { canEdit, ref } from "@/lib/purchases";
+import { canEdit, editLabel, ref } from "@/lib/purchases";
 import { RequestForm } from "../../_components/client";
-import { PageHead, PurNav } from "../../_components/ui";
+import PurPage from "../../_components/PurPage";
 
 export const metadata: Metadata = { title: "Edit request · Purchases" };
 
@@ -18,10 +18,8 @@ export default async function EditRequest({ params }: { params: Promise<{ id: st
   const [data, lines, waiting] = await Promise.all([formData(ctx, sb, r.season ?? ctx.currentSeason), loadLines(sb, [id]), waitingCounts()]);
   const linkedParts = await loadLinkedParts(sb, lines);
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText={`BUY · ${ref(r.num)}`} title={`Edit: ${r.title}`} />
-      <PurNav active="home" can={ctx.can} waiting={waiting} />
+    <PurPage active="home" body="max-w-[1400px]" ctx={ctx} waiting={waiting} over={`BUY · ${ref(r.num)}`} title={`${editLabel(r)}: ${r.title}`}>
       <div className="mt-6"><RequestForm key={r.updated_at} {...data} request={r} lines={lines} linkedParts={linkedParts} canSubmit={data.canSubmit || r.status !== "draft"} /></div>
-    </main>
+    </PurPage>
   );
 }

@@ -5,7 +5,8 @@ import { canApproveAny, fundOptions, loadLines, loadRequests, peopleNames, requi
 import { isLate, money, ref, shortDate, todayCT, workOrder } from "@/lib/purchases";
 import { redirect } from "next/navigation";
 import { DecidePanel } from "../_components/client";
-import { Empty, Flag, PageHead, PriorityChip, PurNav, StatusChip, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Empty, Flag, PriorityChip, StatusChip, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Approvals · Purchases" };
 
@@ -43,17 +44,12 @@ export default async function Approvals() {
   const funds = fundOptions(ctx);
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Approvals" title="Approvals">
-        Up to {money(ctx.settings.small_max)} takes one approver. Over that it takes someone who can approve large purchases, and over {money(ctx.settings.large_over)} it takes two, one of them with Finance sign-off.
-      </PageHead>
-      <PurNav active="approvals" can={ctx.can} waiting={waiting} />
-
+    <PurPage active="approvals" ctx={ctx} waiting={waiting} over="BUY · Approvals" title="Approvals" sub={<>Up to {money(ctx.settings.small_max)} takes one approver. Over that it takes someone who can approve large purchases, and over {money(ctx.settings.large_over)} it takes two, one of them with Finance sign-off.</>}>
       <section className="mt-6">
         <h2 className={sectionTitle}>Waiting on you <span className={faint}>{mine.length}</span></h2>
         {mine.length ? (
           <ul className="mt-3 grid gap-4">
-            {mine.map((r) => {
+      {mine.map((r) => {
               const b = budgetFor(r.category_id);
               const f = r.fund_id ? fundBy.get(r.fund_id) : null;
               const ls = lines.filter((l) => l.request_id === r.id);
@@ -116,6 +112,6 @@ export default async function Approvals() {
           </ul>
         </section>
       )}
-    </main>
+    </PurPage>
   );
 }

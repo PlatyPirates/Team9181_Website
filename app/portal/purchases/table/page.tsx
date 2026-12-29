@@ -6,7 +6,8 @@ import { COLUMNS, columnOf, isLate, money, ref, seasonLabel, shortDate, todayCT 
 import { prevSeason } from "@/lib/funding";
 import { indentLabel } from "@/lib/finance";
 import { toFilter, type TableParams } from "./filters";
-import { Empty, PageHead, PriorityChip, PurNav, StatusChip, btnCta, btnGhost, faint, inputBase, linkCls, muted } from "../_components/ui";
+import { Empty, PriorityChip, StatusChip, btnCta, btnGhost, faint, inputBase, linkCls, muted, capsNew, card } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Table · Purchases" };
 
@@ -28,13 +29,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
   const sel = `${inputBase} py-1 text-xs`;
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Table" title="All purchases"
-        actions={ctx.can("export") ? <a href={`/portal/purchases/export${qs ? `?${qs}` : ""}`} className={btnGhost}>Download CSV</a> : undefined}>
-        Filter by season, status, category, fund and more. Totals use the actual cost when known.
-      </PageHead>
-      <PurNav active="table" can={ctx.can} waiting={waiting} />
-
+    <PurPage active="table" ctx={ctx} waiting={waiting} over="BUY · Table" title="All purchases" actions={ctx.can("export") ? <a href={`/portal/purchases/export${qs ? `?${qs}` : ""}`} className={btnGhost}>Download CSV</a> : undefined} sub={<>Filter by season, status, category, fund and more. Totals use the actual cost when known.</>}>
       <form className="mt-4 flex flex-wrap items-end gap-2" method="get">
         <input type="search" name="q" defaultValue={sp.q ?? ""} maxLength={200} placeholder="Search items, vendors, receipts" className={`${inputBase} w-60 py-1 text-xs`} aria-label="Search purchases and receipts" />
         <select name="season" defaultValue={season} className={sel} aria-label="Season">
@@ -77,10 +72,10 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
 
       <p className={`mt-3 text-sm ${muted}`}>{rows.length} purchases · {money(total)}</p>
       {rows.length ? (
-        <div className="portal-surface mt-2 overflow-x-auto rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
+        <div className={`${card} mt-2 overflow-x-auto`}>
           <table className="w-full min-w-[1100px] text-sm">
-            <thead>
-              <tr className="border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
+      <thead>
+              <tr className={`border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`}>
                 <th className="px-3 py-2">#</th><th className="px-3 py-2">Purchase</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Vendor</th>
                 <th className="px-3 py-2">Category</th><th className="px-3 py-2">Fund</th><th className="px-3 py-2">By</th><th className="px-3 py-2">Needed</th>
                 <th className="px-3 py-2">Paid with</th><th className="px-3 py-2 text-right">Amount</th>
@@ -108,6 +103,6 @@ export default async function Table({ searchParams }: { searchParams: Promise<Ta
           </table>
         </div>
       ) : <div className="mt-3"><Empty>No purchases match.</Empty></div>}
-    </main>
+    </PurPage>
   );
 }

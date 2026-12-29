@@ -6,7 +6,8 @@ import { money, ref, shortDate, todayCT, vendorUrl, workOrder, type PurRequest }
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { recordOrder } from "../actions";
 import { OrderPicker } from "../_components/client";
-import { Empty, Field, Flag, PageHead, PriorityChip, PurNav, faint, inputCls, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Empty, Field, Flag, PriorityChip, faint, inputCls, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "To order · Purchases" };
 
@@ -26,11 +27,7 @@ export default async function ToOrder({ searchParams }: { searchParams: Promise<
   const today = todayCT();
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · To order" title="To order">
-        Approved purchases grouped by vendor. Tick the ones going on one order, place it on the vendor&apos;s site, then record it here with the real totals.
-      </PageHead>
-      <PurNav active="order" can={ctx.can} waiting={waiting} />
+    <PurPage active="order" ctx={ctx} waiting={waiting} over="BUY · To order" title="To order" sub={<>Approved purchases grouped by vendor. Tick the ones going on one order, place it on the vendor&apos;s site, then record it here with the real totals.</>}>
       {!methods.length && <p className={`${panel} mt-4 text-sm`}>No payment method is set up for you. A Lead can add card holders in Settings.</p>}
       {order.length ? (
         <div className="mt-6 grid gap-6">
@@ -97,6 +94,6 @@ export default async function ToOrder({ searchParams }: { searchParams: Promise<
           })}
         </div>
       ) : <div className="mt-6"><Empty>Nothing approved is waiting to be ordered.</Empty></div>}
-    </main>
+    </PurPage>
   );
 }

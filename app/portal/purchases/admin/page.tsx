@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { requirePur, waitingCounts } from "@/lib/purchases-server";
 import { roleLabel, type Member } from "@/lib/auth";
 import { fundingRoleKey } from "@/lib/funding";
 import { money } from "@/lib/purchases";
 import { PeopleGrid, RoleGrid, type OverrideRow, type PermDef, type PersonRow } from "./PermGrids";
-import { PageHead, PurNav, muted, sectionTitle } from "../_components/ui";
+import { muted, sectionTitle } from "../_components/ui";
+import PurPage, { Choices } from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Permissions · Purchases" };
 
@@ -32,19 +32,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       : p.key === "approve_big" ? { ...p, description: `Approve any size (over ${money(s.large_over)} takes two approvers)` } : p);
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Admin" title="Permissions">
-        Each role has defaults. Override any permission for one person in the People tab. Changes apply right away.
-      </PageHead>
-      <PurNav active="permissions" can={ctx.can} waiting={waiting} />
-      <nav className="mt-4 flex gap-2" aria-label="Permission views">
-        {(["roles", "people"] as const).map((t) => (
-          <Link key={t} href={`?tab=${t}`} aria-current={tab === t ? "page" : undefined}
-            className={`rounded px-3 py-1 text-sm ${tab === t ? "bg-[color:var(--p-hint-bg)] font-semibold text-[color:var(--p-accent)]" : muted}`}>
-            {t === "roles" ? "Role defaults" : "People"}
-          </Link>
-        ))}
-      </nav>
+    <PurPage active="permissions" ctx={ctx} waiting={waiting} over="BUY · Admin" title="Permissions" sub={<>Each role has defaults. Override any permission for one person in the People tab. Changes apply right away.</>}>
+      <div className="mt-4">
+        <Choices label="Permission views" active={tab} size="px-3 py-1" items={[
+          { key: "roles", label: "Role defaults", href: "/portal/purchases/admin?tab=roles" }, { key: "people", label: "People", href: "/portal/purchases/admin?tab=people" },
+        ]} />
+      </div>
       <section className="mt-4">
         {tab === "roles" ? (
           <>
@@ -64,6 +57,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </>
         )}
       </section>
-    </main>
+    </PurPage>
   );
 }

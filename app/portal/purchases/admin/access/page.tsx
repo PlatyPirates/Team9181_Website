@@ -3,7 +3,8 @@ import { requirePur, waitingCounts } from "@/lib/purchases-server";
 import { loadStudentAccess } from "@/lib/app-access";
 import StudentAccessList from "@/components/portal/StudentAccessList";
 import { setStudentAccess } from "../actions";
-import { PageHead, PurNav, muted, sectionTitle } from "../../_components/ui";
+import { muted, sectionTitle } from "../../_components/ui";
+import PurPage from "../../_components/PurPage";
 
 export const metadata: Metadata = { title: "Student access · Purchases" };
 
@@ -11,11 +12,7 @@ export default async function PurStudentAccessPage() {
   const ctx = await requirePur("/portal/purchases/admin/access", ["grant_access", "manage_permissions"]);
   const [{ rows, roleDefaults }, waiting] = await Promise.all([loadStudentAccess("pur"), waitingCounts()]);
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Admin" title="Student access">
-        Students don&apos;t see Purchases unless it&apos;s turned on for them here. Mentors, Leads and parents have it already.
-      </PageHead>
-      <PurNav active="access" can={ctx.can} waiting={waiting} />
+    <PurPage active="access" ctx={ctx} waiting={waiting} over="BUY · Admin" title="Student access" sub={<>Students don&apos;t see Purchases unless it&apos;s turned on for them here. Mentors, Leads and parents have it already.</>}>
       <section className="mt-6">
         <h2 className={sectionTitle}>Students</h2>
         <p className={`mb-3 mt-1 text-sm ${muted}`}>
@@ -25,6 +22,6 @@ export default async function PurStudentAccessPage() {
         </p>
         <StudentAccessList appName="Purchases" students={rows} action={setStudentAccess} />
       </section>
-    </main>
+    </PurPage>
   );
 }

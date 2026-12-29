@@ -142,6 +142,7 @@ export async function saveRequest(id: string | null, _: ActionState, fd: FormDat
       priority: ["low", "normal", "high", "urgent"].includes(str(fd, "priority")) ? str(fd, "priority") : null,
       needed_by: ymdOrNull(str(fd, "needed_by")),
       reason: str(fd, "reason", 2000) || null,
+      invoice_no: str(fd, "invoice_no", 120) || null,
       pays,
       gift,
       gift_covers: giftCovers,

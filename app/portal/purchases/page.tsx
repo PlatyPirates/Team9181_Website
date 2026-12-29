@@ -8,8 +8,9 @@ import PhoneNote from "@/components/portal/PhoneNote";
 import { saveAlertPrefs } from "./actions";
 import PayoutForm from "./_components/PayoutForm";
 import GiftCard from "./_components/GiftCard";
-import { Empty, PageHead, PurNav, RequestCard, btnCta, faint, muted, panel, sectionTitle } from "./_components/ui";
+import { Empty, RequestCard, btnCta, faint, muted, panel, sectionTitle } from "./_components/ui";
 import { Tile } from "@/app/portal/finances/_components/ui";
+import PurPage from "./_components/PurPage";
 
 export const metadata: Metadata = { title: "Purchases" };
 
@@ -40,13 +41,7 @@ export default async function PurchasesHome() {
   ].filter(Boolean) as { label: string; value: number; href: string }[];
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Purchases" title="Purchases"
-        actions={ctx.can("submit") ? <Link href="/portal/purchases/new" className={btnCta}>New request</Link> : undefined}>
-        Ask for parts and supplies, see where your request is, and get paid back for things you bought.
-      </PageHead>
-      <PurNav active="home" can={ctx.can} waiting={waiting} />
-
+    <PurPage active="home" ctx={ctx} waiting={waiting} over="BUY · Purchases" title="Purchases" actions={ctx.can("submit") ? <Link href="/portal/purchases/new" className={btnCta}>New request</Link> : undefined} sub={<>Ask for parts and supplies, see where your request is, and get paid back for things you bought.</>}>
       {!ctx.can("submit") && (
         <p className={`mt-4 text-sm ${muted}`}>Requests are limited to student leaders and selected students right now. Ask a sub-team lead or a Lead to put in what you need.</p>
       )}
@@ -68,7 +63,7 @@ export default async function PurchasesHome() {
         </div>
         {open.length ? (
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {open.map((r) => (
+      {open.map((r) => (
               <div key={r.id} className="grid gap-1">
                 <RequestCard r={r} vendor={r.vendor_id ? vendorName.get(r.vendor_id) : undefined} fund={r.fund_id ? fundName.get(r.fund_id) : null} today={today} />
               </div>
@@ -107,6 +102,6 @@ export default async function PurchasesHome() {
         </div>
       </section>
       <p className={`mt-8 text-xs ${faint}`}>Approved purchases show up in Finances automatically, so budgets and the Sankey stay current.</p>
-    </main>
+    </PurPage>
   );
 }

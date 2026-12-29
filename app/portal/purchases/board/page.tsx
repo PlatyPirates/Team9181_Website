@@ -4,7 +4,8 @@ import { createClient } from "@/utils/supabase/server";
 import { loadRequests, peopleNames, requirePur, waitingCounts } from "@/lib/purchases-server";
 import { COLUMNS, columnOf, money, seasonLabel, todayCT, workOrder, type ColumnKey, type PurRequest } from "@/lib/purchases";
 import { prevSeason } from "@/lib/funding";
-import { PageHead, PurNav, RequestCard, faint, muted } from "../_components/ui";
+import { RequestCard, faint, muted } from "../_components/ui";
+import PurPage, { Choices } from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Board · Purchases" };
 
@@ -30,15 +31,10 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
   const seasons = [ctx.currentSeason, prevSeason(ctx.currentSeason), prevSeason(prevSeason(ctx.currentSeason))];
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Board" title="Board">Every purchase this season by where it is. Open one to act on it.</PageHead>
-      <PurNav active="board" can={ctx.can} waiting={waiting} />
+    <PurPage active="board" ctx={ctx} waiting={waiting} over="BUY · Board" title="Board" sub={<>Every purchase this season by where it is. Open one to act on it.</>}>
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <span className={muted}>Season:</span>
-        {seasons.map((s) => (
-          <Link key={s} href={`?season=${s}`} aria-current={s === season ? "page" : undefined}
-            className={`rounded px-2 py-0.5 ${s === season ? "bg-[color:var(--p-hint-bg)] font-semibold text-[color:var(--p-accent)]" : muted}`}>{seasonLabel(s)}</Link>
-        ))}
+        <Choices label="Season" active={season} items={seasons.map((s) => ({ key: s, label: seasonLabel(s), href: `/portal/purchases/board?season=${s}` }))} />
       </div>
       <div className="mt-4 flex gap-3 overflow-x-auto pb-4">
         {COLUMNS.filter((c) => SHOWN.includes(c.key)).map((c) => {
@@ -64,6 +60,6 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
           );
         })}
       </div>
-    </main>
+    </PurPage>
   );
 }

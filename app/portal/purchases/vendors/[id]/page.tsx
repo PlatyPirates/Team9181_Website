@@ -9,7 +9,8 @@ import { indentLabel } from "@/lib/finance";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { mergeVendor, saveVendor, setVendorCert } from "../../actions";
 import { CertUpload } from "../../_components/client";
-import { Field, PageHead, PurNav, StatusChip, faint, inputCls, linkCls, muted, panel, sectionTitle } from "../../_components/ui";
+import { Field, StatusChip, faint, inputCls, linkCls, muted, panel, sectionTitle, capsNew } from "../../_components/ui";
+import PurPage from "../../_components/PurPage";
 
 export const metadata: Metadata = { title: "Vendor · Purchases" };
 
@@ -33,14 +34,11 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
     spend.set(r.season, (spend.get(r.season) ?? 0) + Number(r.actual_total ?? r.approved_total ?? r.est_total));
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Vendor" title={v.name}>
+    <PurPage active="vendors" ctx={ctx} waiting={waiting} over="BUY · Vendor" title={v.name} sub={<>
         {v.website && <a href={vendorUrl(v.website)!} target="_blank" rel="noreferrer" className={linkCls}>{v.website}</a>}
         {spend.size > 0 && <span className="ml-3">{Array.from(spend.entries()).sort().reverse().map(([s, n]) => `${seasonLabel(s)}: ${money(n)}`).join(" · ")}</span>}
-      </PageHead>
-      <PurNav active="vendors" can={ctx.can} waiting={waiting} />
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
+      </>}>
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <section>
           <h2 className={sectionTitle}>Purchases</h2>
           {visible.length ? (
@@ -62,7 +60,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
+                  <tr className={`border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`}>
                     <th className="py-1.5 pr-2">Item</th><th className="py-1.5 pr-2 text-right">Last price</th><th className="py-1.5 pr-2 text-right">Range</th>
                     <th className="py-1.5 pr-2 text-right">Times</th><th className="py-1.5">Last bought</th>
                   </tr>
@@ -84,13 +82,13 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
                   ))}
                 </tbody>
               </table>
-            </div>
+      </div>
           ) : <p className={`mt-3 text-sm ${muted}`}>Prices show up here once something from this vendor is ordered.</p>}
         </section>
 
         <aside className="grid content-start gap-4">
           <div className={`${panel} text-sm`}>
-            <h2 className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Tax exemption</h2>
+            <h2 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>Tax exemption</h2>
             <p className="mt-1">
               {v.tax_exempt ? "Exempt" : "Not exempt"}
               {v.tax_cert_expires ? ` · certificate good until ${shortDate(v.tax_cert_expires, true)}` : ""}
@@ -101,7 +99,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
 
           {edit ? (
             <div className={panel}>
-              <h2 className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Details</h2>
+              <h2 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>Details</h2>
               <ActionForm action={saveVendor.bind(null, v.id)} className="mt-3 grid gap-3">
                 <Field label="Name"><input name="name" required maxLength={120} defaultValue={v.name} className={inputCls} /></Field>
                 <Field label="Website"><input name="website" maxLength={200} defaultValue={v.website ?? ""} className={inputCls} /></Field>
@@ -147,6 +145,6 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
           )}
         </aside>
       </div>
-    </main>
+    </PurPage>
   );
 }

@@ -2,7 +2,7 @@
 import { MobileTabMenu } from "@/components/portal/MobileTabMenu";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { AdminTabsLabel } from "@/app/portal/sponsors/_components/ui";
+import { AdminTabsLabel, capsNew, panel } from "@/app/portal/sponsors/_components/ui";
 import type { FinPerm } from "@/lib/finance";
 
 export * from "@/app/portal/sponsors/_components/ui";
@@ -55,8 +55,8 @@ export function FinNav({ active, can, pending, subsDue }: {
 
 export function Tile({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad" }) {
   return (
-    <div className="portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4">
-      <div className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">{label}</div>
+    <div className={panel}>
+      <div className={`font-mono text-[0.62rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>{label}</div>
       <div className={`mt-1 font-display text-2xl font-extrabold tabular-nums ${tone === "bad" ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{value}</div>
       {sub && <div className="mt-1 text-xs text-[color:var(--p-text-muted)]">{sub}</div>}
     </div>

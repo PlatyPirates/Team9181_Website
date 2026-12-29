@@ -6,7 +6,8 @@ import { CHECK_IN_STATUSES, nextArrival, ref, shortDate, todayCT, wholeArrival, 
 import { ActButton, ArrivalDates, LinePart, ReceiveRow } from "../_components/client";
 import { TrackLinks } from "../_components/Tracking";
 import { receiveAll, setCheckIn } from "../actions";
-import { Empty, PageHead, PurNav, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Empty, faint, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Receiving · Purchases" };
 
@@ -34,11 +35,7 @@ export default async function Receiving() {
   const groups = ["Late", "Today", "Next 7 days", "Later", "No date yet"].map((title) => ({ title, list: sorted.filter((r) => groupOf(next.get(r.id)) === title) })).filter((g) => g.list.length);
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Receiving" title="Receiving">
-        Box showed up? Check each item in. If something&apos;s damaged or wrong, say so and whoever ordered it gets a heads-up.
-      </PageHead>
-      <PurNav active="receiving" can={ctx.can} waiting={waiting} />
+    <PurPage active="receiving" ctx={ctx} waiting={waiting} over="BUY · Receiving" title="Receiving" sub={<>Box showed up? Check each item in. If something&apos;s damaged or wrong, say so and whoever ordered it gets a heads-up.</>}>
       {groups.length ? groups.map((g) => (
         <section key={g.title} className="mt-6">
         <h2 className={`${sectionTitle} ${g.title === "Late" ? "!text-[color:var(--p-error-text)]" : ""}`}>{g.title}</h2>
@@ -83,6 +80,6 @@ export default async function Receiving() {
         </ul>
         </section>
       )) : <div className="mt-6"><Empty>Nothing on the way.</Empty></div>}
-    </main>
+    </PurPage>
   );
 }

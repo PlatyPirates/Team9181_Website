@@ -5,8 +5,9 @@ import { requirePur, waitingCounts } from "@/lib/purchases-server";
 import { money, shortDate, todayCT, vendorUrl } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { saveVendor } from "../actions";
-import { Field, Flag, PageHead, PurNav, faint, inputCls, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Field, Flag, faint, inputCls, linkCls, muted, panel, sectionTitle, capsNew, card } from "../_components/ui";
 import { indentLabel } from "@/lib/finance";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Vendors · Purchases" };
 
@@ -29,16 +30,11 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const edit = ctx.can("manage_vendors");
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Vendors" title="Vendors">
-        One shared list so names match across requests, the ledger and the card statement.
-      </PageHead>
-      <PurNav active="vendors" can={ctx.can} waiting={waiting} />
-
-      <div className="portal-surface mt-6 overflow-x-auto rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
+    <PurPage active="vendors" ctx={ctx} waiting={waiting} over="BUY · Vendors" title="Vendors" sub={<>One shared list so names match across requests, the ledger and the card statement.</>}>
+      <div className={`${card} mt-6 overflow-x-auto`}>
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
+      <tr className={`border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`}>
               <th className="px-3 py-2">Vendor</th><th className="px-3 py-2">Usual category</th><th className="px-3 py-2">Tax exempt</th>
               <th className="px-3 py-2">Ships in</th><th className="px-3 py-2 text-right">This season</th>
             </tr>
@@ -85,6 +81,6 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
           <p className={`mt-2 text-xs ${faint}`}>Upload the tax-exempt certificate on the vendor&apos;s page after adding it.</p>
         </section>
       )}
-    </main>
+    </PurPage>
   );
 }

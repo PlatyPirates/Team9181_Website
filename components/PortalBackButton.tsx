@@ -32,7 +32,7 @@ function parentOf(path: string): string {
 }
 
 /** "← Back" in the top-left corner of every portal page (styled like the calendar's New event button, but bigger). */
-export default function PortalBackButton({ calendarTabs = false, eventsTabs = false }: { /** The Calendar / Team Events has its new look, with tabs under the header. */ calendarTabs?: boolean; eventsTabs?: boolean }) {
+export default function PortalBackButton({ calendarTabs = false, eventsTabs = false, purchasesTabs = false }: { /** The Calendar / Team Events / Purchases has its new look, with tabs under the header. */ calendarTabs?: boolean; eventsTabs?: boolean; purchasesTabs?: boolean }) {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   if (NO_BACK.has(pathname) || !pathname.startsWith("/portal/")) return null;
   // Inventory has its tabs on top and its own bar on a phone, so it has no Back button at any width.
@@ -40,7 +40,7 @@ export default function PortalBackButton({ calendarTabs = false, eventsTabs = fa
   const href = parentOf(pathname);
   // On wider screens Tasks, Competition, Documentation, Attendance, Settings and Team Credentials have their tabs right under the header, with the apps panel beside them.
   const phoneOnly = /^\/portal\/(tasks|scouting|documentation|attendance|settings|credentials)(\/|$)/.test(pathname) || (calendarTabs && /^\/portal\/calendar(\/|$)/.test(pathname))
-    || (eventsTabs && /^\/portal\/events(\/|$)/.test(pathname));
+    || (eventsTabs && /^\/portal\/events(\/|$)/.test(pathname)) || (purchasesTabs && /^\/portal\/purchases(\/|$)/.test(pathname));
   return (
     <div className={`mx-auto max-w-[1700px] px-4 pt-6 sm:px-6${phoneOnly ? " md:hidden" : ""}`}>
       <Link

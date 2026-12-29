@@ -10,21 +10,27 @@ import { inputBase as calInputBase, btnCta as calBtnCta } from "@/app/portal/cal
 
 export * from "@/app/portal/calendar/styles";
 
+// The in-data-[app-look=new]: parts only count inside an app's new look (Purchases so far: purchases/_components/shell.tsx),
+// where buttons, cards, fields and small headings match Tasks and Calendar.
+export const capsNew = "in-data-[app-look=new]:font-[family-name:var(--font-body)] in-data-[app-look=new]:text-xs in-data-[app-look=new]:font-semibold in-data-[app-look=new]:tracking-[0.06em] in-data-[app-look=new]:text-[color:var(--p-text-muted)]";
+const cardNew = "in-data-[app-look=new]:rounded-[14px] in-data-[app-look=new]:border-[color:var(--t-line)] in-data-[app-look=new]:shadow-[0_1px_2px_rgba(63,15,26,0.06)]";
+
 // Fields are cream in every heritage spot, so give them the dark-on-cream text
 // tokens (.portal-surface) even when they sit on the maroon page, not in a card.
-export const inputBase = `portal-surface ${calInputBase}`;
+export const inputBase = `portal-surface ${calInputBase} in-data-[app-look=new]:rounded-[10px]`;
 export const inputCls = `w-full ${inputBase}`;
 
 // Buttons get a solid fill so they read on Heritage's maroon page, and no
 // underline when they're links.
 export const btnSmall =
-  "portal-surface inline-block rounded border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-2 py-1 text-xs text-[color:var(--p-accent)] no-underline hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)] disabled:opacity-50";
+  "portal-surface inline-block rounded border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-2 py-1 text-xs text-[color:var(--p-accent)] no-underline hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)] disabled:opacity-50 in-data-[app-look=new]:rounded-lg in-data-[app-look=new]:font-semibold";
 export const btnGhost =
-  "portal-surface inline-block rounded border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-3 py-2 text-sm font-semibold text-[color:var(--p-text)] no-underline hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)] disabled:opacity-50";
-export const btnCta = `inline-block no-underline ${calBtnCta}`;
+  "portal-surface inline-block rounded border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-3 py-2 text-sm font-semibold text-[color:var(--p-text)] no-underline hover:bg-[color:var(--p-cta-bg)] hover:text-[color:var(--p-cta-text)] disabled:opacity-50 in-data-[app-look=new]:rounded-xl in-data-[app-look=new]:text-[13px]";
+export const btnCta = `inline-block no-underline ${calBtnCta} in-data-[app-look=new]:rounded-xl in-data-[app-look=new]:px-3.5 in-data-[app-look=new]:py-[7px] in-data-[app-look=new]:text-[13px]`;
 
 export const sectionTitle = "font-display text-xl font-bold text-[color:var(--p-text)]";
-export const panel = "portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-4";
+export const card = `portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] ${cardNew}`;
+export const panel = `${card} p-4`;
 export const faint = "text-[color:var(--p-text-faint)]";
 export const linkCls = "text-[color:var(--p-accent)] underline-offset-2 hover:underline";
 export const tabular = "tabular-nums";
@@ -132,7 +138,7 @@ export const Money = ({ n }: { n: number | null | undefined }) => <span classNam
 export function Field({ label, hint, children, wide, lock }: { label: ReactNode; hint?: ReactNode; children: ReactNode; wide?: boolean; lock?: string }) {
   return (
     <label className={`flex min-w-0 flex-col gap-1 ${wide ? "sm:col-span-2" : ""}`}>
-      <span className="flex flex-wrap items-baseline gap-2 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
+      <span className={`flex flex-wrap items-baseline gap-2 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>
         {label}
         {lock && <span className="rounded bg-[color:var(--p-hint-bg)] px-1.5 text-[0.55rem]">{lock}</span>}
       </span>

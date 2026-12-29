@@ -4,7 +4,7 @@ import { formData, requirePur, waitingCounts } from "@/lib/purchases-server";
 import { shortDate } from "@/lib/purchases";
 import { cycleLabel } from "@/lib/subscriptions";
 import { RequestForm } from "../_components/client";
-import { PageHead, PurNav } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "New request · Purchases" };
 
@@ -22,13 +22,11 @@ export default async function NewRequest({ searchParams }: { searchParams: Promi
     reason: `Renew ${s.name} (${cycleLabel(s.cycle_months).toLowerCase()})${s.next_due ? `, current date ${shortDate(s.next_due, true)}` : ""}.`,
   } : undefined;
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · New request" title={s ? `Renew: ${s.name}` : "Ask for a purchase"}>
+    <PurPage active="home" body="max-w-[1400px]" ctx={ctx} waiting={waiting} over="BUY · New request" title={s ? `Renew: ${s.name}` : "Ask for a purchase"} sub={<>
         One request per vendor. Add every item you need from them, then submit it for approval.
         Subscriptions and things that need renewing (software plans, the domain, licenses) go through here too.
-      </PageHead>
-      <PurNav active="home" can={ctx.can} waiting={waiting} />
+      </>}>
       <div className="mt-6"><RequestForm {...data} prefill={prefill} prefillLines={s ? [{ name: s.name, unit_price: s.amount }] : undefined} /></div>
-    </main>
+    </PurPage>
   );
 }

@@ -13,6 +13,7 @@ import PortalSidebar, { SidebarProvider } from "@/components/PortalSidebar";
 import { appsFor } from "@/lib/app-access";
 import { CAL_LOOK_COOKIE, asCalLook } from "@/lib/calendar/look";
 import { EVT_LOOK_COOKIE, asEvtLook } from "@/lib/events-look";
+import { PUR_LOOK_COOKIE, asPurLook } from "@/lib/purchases-look";
 import { SIDEBAR_COOKIE, type SidebarState } from "@/lib/portal-sidebar";
 import type { PortalTheme } from "@/lib/portal-theme";
 import type { SeasonButton } from "@/components/PortalSeasonToggle";
@@ -59,7 +60,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       {seasonOn && <style dangerouslySetInnerHTML={{ __html: seasonCss(available) }} />}
       <LoadingArtProvider art={art}>
       <Suspense fallback={<PortalLoading full />}>
-        <SignedIn theme={theme} sidebar={sidebar} season={season} festive={festive} calendarTabs={asCalLook(jar.get(CAL_LOOK_COOKIE)?.value) === "new"} eventsTabs={asEvtLook(jar.get(EVT_LOOK_COOKIE)?.value) === "new"} snowRaw={Number(jar.get(SNOW_COOKIE)?.value)}>{children}</SignedIn>
+        <SignedIn theme={theme} sidebar={sidebar} season={season} festive={festive} calendarTabs={asCalLook(jar.get(CAL_LOOK_COOKIE)?.value) === "new"} eventsTabs={asEvtLook(jar.get(EVT_LOOK_COOKIE)?.value) === "new"} purchasesTabs={asPurLook(jar.get(PUR_LOOK_COOKIE)?.value) === "new"} snowRaw={Number(jar.get(SNOW_COOKIE)?.value)}>{children}</SignedIn>
       </Suspense>
       </LoadingArtProvider>
     </div>
@@ -67,8 +68,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
 }
 
 /** The header, the app list and the page, once we know who this is and what they can open. */
-async function SignedIn({ theme, sidebar, season, festive, calendarTabs, eventsTabs, snowRaw, children }: {
-  theme: PortalTheme; sidebar: SidebarState; season: SeasonButton | null; festive: boolean; calendarTabs: boolean; eventsTabs: boolean; snowRaw: number; children: ReactNode;
+async function SignedIn({ theme, sidebar, season, festive, calendarTabs, eventsTabs, purchasesTabs, snowRaw, children }: {
+  theme: PortalTheme; sidebar: SidebarState; season: SeasonButton | null; festive: boolean; calendarTabs: boolean; eventsTabs: boolean; purchasesTabs: boolean; snowRaw: number; children: ReactNode;
 }) {
   const member = await getMember();
   if (!member) return <>{children}</>; // the session has run out
@@ -98,9 +99,9 @@ async function SignedIn({ theme, sidebar, season, festive, calendarTabs, eventsT
       <SidebarProvider apps={apps} initial={sidebar}>
       {/* With decorations on, leave room for the garland at the top and the forest at the bottom. */}
       <div className={`flex${festive ? " pt-16 pb-24" : ""}`}>
-        {active && <PortalSidebar calendarTabs={calendarTabs} eventsTabs={eventsTabs} />}
+        {active && <PortalSidebar calendarTabs={calendarTabs} eventsTabs={eventsTabs} purchasesTabs={purchasesTabs} />}
         <PortalPageArea className="min-w-0 flex-1">
-          <PortalBackButton calendarTabs={calendarTabs} eventsTabs={eventsTabs} />
+          <PortalBackButton calendarTabs={calendarTabs} eventsTabs={eventsTabs} purchasesTabs={purchasesTabs} />
           {children}
         </PortalPageArea>
       </div>

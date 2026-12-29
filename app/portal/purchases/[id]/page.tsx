@@ -5,20 +5,21 @@ import { createClient } from "@/utils/supabase/server";
 import {
   budgetInfo, canOpenInventory, fundOptions, loadFiles, loadLines, loadLinkedParts, loadOrders, loadRequest, loadRules, loadShipments, loadSplits, peopleNames, requirePur, waitingCounts,
 } from "@/lib/purchases-server";
-import { canEdit, CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, wholeArrival, type LineHistory } from "@/lib/purchases";
+import { canEdit, editLabel, CONDITIONS, PAYOUT_METHODS, PRIORITY, lineTotal, money, priceChange, receivableNow, ref, shortDate, todayCT, vendorUrl, wholeArrival, type LineHistory } from "@/lib/purchases";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { addReturn, makeGift, payOut, putBackGift, reclassify, receiveAll, recordGift, refundReceived, saveReceiptTotal, setCheckIn, undoGift, undoPayout, updateOrder } from "../actions";
 import { GiftPart } from "../_components/GiftPart";
 import { TrackingPanel } from "../_components/Tracking";
 import { AUTO_TRACKING, carriersOn } from "@/lib/tracking-carriers";
-import { ActButton, ArrivalDates, CancelButton, DecidePanel, FileBox, LinePart, OwnerActions, ReceiveRow } from "../_components/client";
+import { ActButton, ArrivalDates, CancelButton, DecidePanel, EditButton, FileBox, LinePart, OwnerActions, ReceiveRow } from "../_components/client";
 import {
-  Field, Flag, errorBox, PageHead, PriorityChip, PurNav, StatusChip, btnGhost, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle,
+  Field, Flag, errorBox, PriorityChip, StatusChip, faint, inputBase, inputCls, linkCls, muted, panel, sectionTitle, capsNew,
 } from "../_components/ui";
 import { indentLabel } from "@/lib/finance";
 import { cycleLabel, remindLabel } from "@/lib/subscriptions";
 import { taskHref, tsk } from "@/lib/tasks";
 import { countedTotal, sumReceipts } from "@/lib/receipts";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Purchase · Purchases" };
 
@@ -90,6 +91,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const staff = ctx.can("order") || ctx.can("approve") || ctx.can("approve_big");
   const canCancelAsStaff = !mine && !["received", "reimbursed", "gifted", "declined", "cancelled"].includes(r.status)
     && (ctx.can("approve_big") || ctx.can("order") || (ctx.can("approve") && r.status === "submitted"));
+  const edit = canEdit(r, ctx.me) ? editLabel(r) : null;
   const decideMode = canApprove ? (r.status === "submitted" ? "approve" : r.overrun_pending ? "overrun" : r.review_pending ? "review" : null) : null;
   // Part of it was gifted, or this is that part: one receipt covers both.
   const split = splits.length > 0;
@@ -118,9 +120,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   for (const x of (returns ?? []) as Record<string, unknown>[]) returnsByLine.set(x.line_id as string, [...(returnsByLine.get(x.line_id as string) ?? []), x]);
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText={`BUY · ${ref(r.num)}`} title={r.title}
-        actions={canEdit(r, ctx.me) ? <Link href={`/portal/purchases/${id}/edit`} className={btnGhost}>Edit</Link> : undefined}>
+    <PurPage active="home" ctx={ctx} waiting={waiting} over={`BUY · ${ref(r.num)}`} title={r.title} sub={<>
         <span className="flex flex-wrap items-center gap-3">
           <StatusChip r={r} />
           <span className="font-mono text-lg font-bold tabular-nums text-[color:var(--p-text)]">{money(r.actual_total ?? r.approved_total ?? r.est_total)}</span>
@@ -128,9 +128,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           {r.emergency && <Flag tone="warn">Emergency buy</Flag>}
           {r.recurring !== "none" && <Flag tone="info">{r.recurring === "renewal" ? "Renewal" : "Subscription"} · {cycleLabel(r.sub_cycle_months).toLowerCase()}</Flag>}
         </span>
-      </PageHead>
-      <PurNav active="home" can={ctx.can} waiting={waiting} />
-
+      </>}>
       {r.closed_note && ["declined", "cancelled"].includes(r.status) && (
         <p className={`${panel} mt-4 text-sm`}><b>{r.status === "declined" ? "Declined" : "Cancelled"}:</b> {r.closed_note}</p>
       )}
@@ -144,12 +142,13 @@ export default async function PurchasePage({ params, searchParams }: { params: P
       )}
 
       {mine && (
-        <div className="mt-4"><OwnerActions id={id} status={r.status} neverSubmitted={!r.submitted_at} /></div>
+        <div className="mt-4"><OwnerActions id={id} status={r.status} neverSubmitted={!r.submitted_at} edit={edit} /></div>
       )}
-      {canCancelAsStaff && <div className="mt-4"><CancelButton id={id} /></div>}
+      {canCancelAsStaff && <div className="mt-4"><CancelButton id={id} edit={edit} /></div>}
+      {!mine && !canCancelAsStaff && edit && <div className="mt-4"><EditButton id={id} label={edit} /></div>}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div className="grid min-w-0 content-start gap-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {decideMode && (
             <section className={`${panel} border-2 !border-[color:var(--p-cta-bg)]`}>
               <h2 className={sectionTitle}>{decideMode === "approve" ? "Your decision" : decideMode === "overrun" ? (r.edited_from != null ? "The total changed" : "The cost went up") : "Emergency buy to review"}</h2>
@@ -175,7 +174,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
-                  <tr className="border-b border-[color:var(--p-border)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
+                  <tr className={`border-b border-[color:var(--p-border)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`}>
                     <th className="py-1.5 pr-2">Item</th><th className="py-1.5 pr-2 text-right">Qty</th><th className="py-1.5 pr-2 text-right">Each</th>
                     <th className="py-1.5 pr-2 text-right">Total</th>{checkable && <th className="py-1.5 pl-3">Arrived</th>}
                   </tr>
@@ -460,7 +459,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 files={files.filter((f) => f.request_id === id).map((f) => ({ ...fileProps(f), canRemove: f.uploaded_by === ctx.me.id || ctx.can("order") || ctx.can("pay_out") }))} />
               {linkedOrder && (ctx.can("order") || ctx.can("view_all") || (mine && r.pays === "person")) && (
                 <div className="mt-4">
-                  <h3 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]`}>Order invoice and receipt</h3>
+                  <h3 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>Order invoice and receipt</h3>
                   <div className="mt-1">
                     <FileBox target={{ orderId: linkedOrder.id }} canAdd={ctx.can("order")} defaultKind="invoice"
                       check={{ ...vendorCheck, total: linkedOrder.total, totalLabel: "order total", exact: true, canUse: false }}
@@ -496,6 +495,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <Row k="Priority">{r.priority ? PRIORITY[r.priority]?.label : "—"}</Row>
             {r.needed_by && <Row k="Needed by"><span className={r.needed_by < today && ["draft", "submitted", "approved", "ordered"].includes(r.status) ? "font-semibold text-[color:var(--p-error-text)]" : ""}>{shortDate(r.needed_by, true)}</span></Row>}
             <Row k="Who pays">{r.gift ? "Out of pocket, a gift to the team" : r.pays === "person" ? "Out of pocket, paid back" : "The team"}</Row>
+            {r.invoice_no && <Row k="Invoice #"><span className="break-all font-mono">{r.invoice_no}</span></Row>}
             {r.reason && <Row k="Why">{r.reason}</Row>}
             {r.submitted_at && <Row k="Submitted">{dt(r.submitted_at)}</Row>}
             {r.approved_at && <Row k="Approved">{dt(r.approved_at)}</Row>}
@@ -546,7 +546,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
 
           {(approvals ?? []).length > 0 && (
             <div className={`${panel} text-sm`}>
-              <h2 className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Approvals</h2>
+              <h2 className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>Approvals</h2>
               <ul className="mt-2 grid gap-1.5">
                 {((approvals ?? []) as { id: string; approver_id: string | null; decision: string; note: string | null; superseded: boolean; signoff: boolean; created_at: string }[]).map((a) => (
                   <li key={a.id} className={a.superseded && a.decision === "approve" ? "line-through opacity-60" : ""}>
@@ -560,14 +560,14 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           )}
         </aside>
       </div>
-    </main>
+    </PurPage>
   );
 }
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">{k}</div>
+      <div className={`font-mono text-[0.6rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>{k}</div>
       <div className="text-[color:var(--p-text)]">{children}</div>
     </div>
   );

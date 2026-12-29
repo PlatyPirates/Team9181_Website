@@ -1,6 +1,7 @@
 "use client";
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { uploadAppFile } from "@/lib/app-files-client";
 import { fileType } from "@/lib/receipt-photo";
@@ -16,7 +17,7 @@ import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { LinkSheet } from "@/app/portal/inventory/_components/LinkSheet";
 import { partHref } from "@/lib/inventory";
 import { DownloadButton, ReceiptDetails, ReceiptStart, ReceiptsTotal, saveReading, type ReceiptCheck } from "./Receipt";
-import { Field, btnCta, btnGhost, btnSmall, errorBox, inputBase, inputCls, muted, faint } from "@/app/portal/sponsors/_components/ui";
+import { Field, btnCta, btnGhost, btnSmall, errorBox, inputBase, inputCls, muted, faint, capsNew, card } from "@/app/portal/sponsors/_components/ui";
 
 export type Opt = { id: string; label: string; depth?: number };
 const errText = "text-xs text-[color:var(--p-error-text)]";
@@ -173,6 +174,55 @@ interface LineDraft { key: string; id?: string; name: string; part_no: string; u
 const blank = (): LineDraft => ({ key: crypto.randomUUID(), name: "", part_no: "", url: "", qty: "1", unit_price: "", part: null });
 const n = (v: string) => { const x = parseFloat(v.replace(/[$,\s]/g, "")); return Number.isFinite(x) ? x : 0; };
 
+/** Lets the items be dragged into another order by their handle, or moved with the arrow keys. */
+function useLineOrder(lines: LineDraft[], setLines: (f: (ls: LineDraft[]) => LineDraft[]) => void) {
+  const table = useRef<HTMLTableElement>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+  const move = (key: string, to: (from: number, count: number) => number) => setLines((ls) => {
+    const from = ls.findIndex((l) => l.key === key), at = Math.max(0, Math.min(ls.length - 1, to(from, ls.length)));
+    if (from < 0 || at === from) return ls;
+    const rest = ls.filter((l) => l.key !== key);
+    rest.splice(at, 0, ls[from]);
+    return rest;
+  });
+  const handle = (key: string) => ({
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (e.button !== 0 || stop.current) return;
+      const id = e.pointerId;
+      // On the window, because the handle itself moves in the page while it's dragged.
+      const onMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== id || !table.current) return;
+        const others = [...table.current.querySelectorAll<HTMLElement>("[data-line]")].filter((x) => x.dataset.line !== key);
+        const above = others.filter((x) => { const b = x.getBoundingClientRect(); return b.top + b.height / 2 < ev.clientY; }).length;
+        move(key, () => above);
+      };
+      const end = (ev: PointerEvent) => { if (ev.pointerId === id) stop.current?.(); };
+      stop.current = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+        stop.current = null;
+        setDragging(null);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+      setDragging(key);
+    },
+    onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
+      const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const el = e.currentTarget;
+      move(key, (from) => from + step);
+      requestAnimationFrame(() => el.focus()); // moving it in the page can drop the focus
+    },
+  });
+  return { table, dragging, handle };
+}
+
 export interface FormProps {
   request?: PurRequest;
   lines?: Line[];
@@ -224,6 +274,8 @@ export function RequestForm(p: FormProps) {
   const [boughtOn, setBoughtOn] = useState(r?.purchased_on ?? "");
   const [receipt, setReceipt] = useState<File | null>(null);
   const receiptText = useRef<ReceiptFields | null>(null); // what was read from it
+  const [invoice, setInvoice] = useState(init?.invoice_no ?? "");
+  const { table, dragging, handle } = useLineOrder(lines, setLines);
   const vendor = p.vendors.find((v) => v.id === vendorId);
   // What an edit may touch (pur_edit in 0113 enforces it): approval settles the kind of purchase, an order its vendor, a payout who paid.
   const mine = !r || r.requested_by === p.meId;
@@ -251,13 +303,15 @@ export function RequestForm(p: FormProps) {
   // Saved: attach the receipt this request was started from, then go to the purchase page.
   const saved = !!state.ok && !!state.id;
   const left = useRef(false);
+  const typedInvoice = useRef(invoice); // the form has the last word on the number
+  useEffect(() => { typedInvoice.current = invoice; }, [invoice]);
   useEffect(() => {
     if (!saved || left.current) return;
     left.current = true;
     const page = `/portal/purchases/${state.id}`;
     if (!receipt) { router.push(page); return; }
     addToPurchase({ requestId: state.id }, receipt, "receipt")
-      .then(async (r) => { if (r.id && receiptText.current) await saveReading(r.id, receiptText.current); return r.error; }, () => "failed")
+      .then(async (r) => { if (r.id && receiptText.current) await saveReading(r.id, { ...receiptText.current, invoice_no: typedInvoice.current.trim() || null }); return r.error; }, () => "failed")
       .then((error) => router.push(error ? `${page}?receipt=failed` : page));
   }, [saved, state.id, receipt, router]);
 
@@ -278,6 +332,7 @@ export function RequestForm(p: FormProps) {
     if (!ship.trim() && x.shipping) setShip(x.shipping.toFixed(2));
     if (!tax.trim() && x.tax) setTax(x.tax.toFixed(2));
     if (!paid.trim() && x.total != null) setPaid(x.total.toFixed(2));
+    if (!invoice.trim() && x.invoice_no) setInvoice(x.invoice_no);
     if (!boughtOn && x.bought_on) setBoughtOn(x.bought_on);
     if (pays === "team") setPays("person");
   };
@@ -292,7 +347,7 @@ export function RequestForm(p: FormProps) {
       {!r && !p.prefill && <ReceiptStart file={receipt} vendors={p.vendors.map((v) => v.name)} onRead={fromReceipt}
         onFile={(f) => { receiptText.current = null; setReceipt(f); }} />}
 
-      <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
+      <section className={`${card} grid gap-4 p-5 sm:grid-cols-2`}>
         <Field label="What is it?" wide>
           <input name="title" required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={recurring === "none" ? "e.g. Swerve module spares" : recurring === "renewal" ? "e.g. team9181.org domain renewal" : "e.g. Claude Team plan"} className={inputCls} />
         </Field>
@@ -351,7 +406,9 @@ export function RequestForm(p: FormProps) {
             {p.subteams.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Field>
-        <span />
+        <Field label="Invoice number (optional)">
+          <input name="invoice_no" value={invoice} onChange={(e) => setInvoice(e.target.value)} maxLength={120} className={inputCls} />
+        </Field>
         <Field label="Why do we need it?" wide>
           <textarea name="reason" rows={2} maxLength={2000} defaultValue={init?.reason ?? ""} className={inputCls} placeholder="One or two lines for the approver" />
         </Field>
@@ -363,21 +420,25 @@ export function RequestForm(p: FormProps) {
           if (s.category_id && !category) setCategory(s.category_id);
         }} />}
 
-      <section className="portal-surface rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5">
+      <section className={`${card} p-5`}>
         <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Items</h2>
         {recurring !== "none" && <p className={`mt-1 text-xs ${muted}`}>Enter the price for one billing cycle (for example one month, or one year of the domain).</p>}
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+        {/* The padding leaves room for the highlight around a selected box, which scrolling areas cut off. */}
+        <div className="-mx-1.5 mt-1.5 overflow-x-auto p-1.5">
+          <table ref={table} className="w-full min-w-[720px] text-sm">
             <thead>
-              <tr className="text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">
-                <th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Part #</th><th className="py-1 pr-2">Link</th>
+              <tr className={`text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`}>
+                <th className="w-8"><span className="sr-only">Order</span></th><th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Part #</th><th className="py-1 pr-2">Link</th>
                 <th className="w-20 py-1 pr-2">Qty</th><th className="w-28 py-1 pr-2">Each</th><th className="w-24 py-1 text-right">Total</th><th className="w-8" />
               </tr>
             </thead>
-            <tbody>
               {lines.map((l) => (
-                <Fragment key={l.key}>
+                <tbody key={l.key} data-line={l.key} className={dragging === l.key ? "opacity-60 outline-2 outline-dashed outline-[color:var(--p-accent)]" : undefined}>
                 <tr>
+                  <td className="py-1 pr-1">
+                    {lines.length > 1 && <button type="button" {...handle(l.key)} title="Drag to re-order" aria-label={`Move ${l.name || "item"}. Drag it, or use the up and down arrow keys.`}
+                      className={`grid h-9 w-7 cursor-grab touch-none select-none place-items-center rounded ${faint} hover:text-[color:var(--p-text)] active:cursor-grabbing`}>⋮⋮</button>}
+                  </td>
                   <td className="py-1 pr-2"><input value={l.name} onChange={(e) => set(l.key, { name: e.target.value })} maxLength={200} className={inputCls} aria-label="Item" placeholder="What" /></td>
                   <td className="py-1 pr-2"><input value={l.part_no} onChange={(e) => set(l.key, { part_no: e.target.value })} maxLength={80} className={inputCls} aria-label="Part number" /></td>
                   <td className="py-1 pr-2"><input value={l.url} onChange={(e) => set(l.key, { url: e.target.value })} maxLength={1000} className={inputCls} aria-label="Link" placeholder="https://" /></td>
@@ -388,14 +449,13 @@ export function RequestForm(p: FormProps) {
                     {lines.length > 1 && <button type="button" className={btnSmall} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Remove item">×</button>}
                   </td>
                 </tr>
-                <tr><td colSpan={7} className="pb-1.5">
+                <tr><td /><td colSpan={7} className="pb-1.5">
                   <PriceHint part={l.part_no} name={l.name} exclude={r?.id ?? null} price={n(l.unit_price)} vendorId={vendorId}
                     onPick={(price) => set(l.key, { unit_price: price.toFixed(2) })} />
                   <PartHint part={l.part_no} name={l.name} linked={l.part} onLink={(part) => set(l.key, { part })} />
                 </td></tr>
-                </Fragment>
+                </tbody>
               ))}
-            </tbody>
           </table>
         </div>
         <button type="button" className={`${btnSmall} mt-2`} onClick={() => setLines((ls) => [...ls, blank()])}>+ Add item</button>
@@ -410,10 +470,10 @@ export function RequestForm(p: FormProps) {
         </div>
       </section>
 
-      <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
+      <section className={`${card} grid gap-4 p-5 sm:grid-cols-2`}>
         {settled && <p className={`text-sm ${muted} sm:col-span-2`}>{r?.status === "gifted" ? "This gift is already confirmed" : "This is already paid back"}, so who paid can&apos;t change. Undo that on the purchase page first.</p>}
         <fieldset className="sm:col-span-2" disabled={settled}>
-          <legend className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Who pays?</legend>
+          <legend className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>Who pays?</legend>
           <div className="mt-2 flex flex-wrap gap-4 text-sm text-[color:var(--p-text)]">
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="team" checked={pays === "team"} onChange={() => setPays("team")} /> The team buys it</label>
             <label className="flex items-center gap-2"><input type="radio" name="pays" value="person" checked={pays === "person"} onChange={() => setPays("person")} /> {mine ? "I paid (or will pay) and want to be paid back" : `${buyer} paid (or will pay) and wants to be paid back`}</label>
@@ -523,9 +583,9 @@ function RecurringSection({ kind, setKind, r, subs, members, meId, onRenewPick }
   };
 
   return (
-    <section className="portal-surface grid gap-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-5 sm:grid-cols-2">
+    <section className={`${card} grid gap-4 p-5 sm:grid-cols-2`}>
       <fieldset className="sm:col-span-2">
-        <legend className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">What kind of purchase?</legend>
+        <legend className={`font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)] ${capsNew}`}>What kind of purchase?</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {RECURRING.map((k) => (
             <label key={k.key} className={`flex items-start gap-2 rounded-lg border p-2.5 text-sm text-[color:var(--p-text)] ${kind === k.key ? "border-[color:var(--p-cta-bg)]" : "border-[color:var(--p-border)]"}`}>
@@ -643,30 +703,49 @@ export function DecidePanel({ id, mode, categories, funds, categoryId, fundId }:
   );
 }
 
-export function OwnerActions({ id, status, neverSubmitted }: { id: string; status: string; neverSubmitted: boolean }) {
+/** "Edit request" or "Edit order", after a divider when there's a button to its left. */
+function EditLink({ id, label, divider }: { id: string; label: string; divider: boolean }) {
+  return (
+    <>
+      {divider && <span aria-hidden="true" className="h-6 w-px shrink-0 bg-[color:var(--p-border-strong)]" />}
+      <Link href={`/portal/purchases/${id}/edit`} className={`${btnSmall} shrink-0`}>{label}</Link>
+    </>
+  );
+}
+
+export function OwnerActions({ id, status, neverSubmitted, edit }: { id: string; status: string; neverSubmitted: boolean; edit: string | null }) {
   const [note, setNote] = useState("");
+  const canDelete = status === "draft" && neverSubmitted;
+  const canCancel = !canDelete && ["draft", "submitted", "approved"].includes(status);
   return (
     <div className="flex flex-wrap items-center gap-2">
       {status === "draft" && <ActButton action={submitDraft.bind(null, id)} label="Submit for approval" className={btnCta} />}
-      {status === "draft" && neverSubmitted && <ActButton action={deleteDraft.bind(null, id)} label="Delete draft" confirm="Yes, delete it" after="/portal/purchases" />}
-      {(status === "draft" && !neverSubmitted || status === "submitted" || status === "approved") && (
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (optional)" className={`${inputBase} w-44`} aria-label="Why cancel" />
-          <ActButton action={() => cancelRequest(id, note)} label="Cancel request" confirm="Yes, cancel it" />
-        </span>
-      )}
+      {canCancel && <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (optional)" className={`${inputBase} w-full sm:w-44`} aria-label="Why cancel" />}
+      <span className="inline-flex items-center gap-3">
+        {canDelete && <ActButton action={deleteDraft.bind(null, id)} label="Delete draft" confirm="Yes, delete it" after="/portal/purchases" />}
+        {canCancel && <ActButton action={() => cancelRequest(id, note)} label="Cancel request" confirm="Yes, cancel it" />}
+        {edit && <EditLink id={id} label={edit} divider={canDelete || canCancel} />}
+      </span>
     </div>
   );
 }
 
-export function CancelButton({ id }: { id: string }) {
+export function CancelButton({ id, edit }: { id: string; edit: string | null }) {
   const [note, setNote] = useState("");
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why" className={`${inputBase} w-44`} aria-label="Why cancel" />
-      <ActButton action={() => cancelRequest(id, note)} label="Cancel purchase" confirm="Yes, cancel it" />
-    </span>
+    <div className="flex flex-wrap items-center gap-2">
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why" className={`${inputBase} w-full sm:w-44`} aria-label="Why cancel" />
+      <span className="inline-flex items-center gap-3">
+        <ActButton action={() => cancelRequest(id, note)} label="Cancel purchase" confirm="Yes, cancel it" />
+        {edit && <EditLink id={id} label={edit} divider />}
+      </span>
+    </div>
   );
+}
+
+/** For a Lead who can edit someone else's purchase but no longer cancel it. */
+export function EditButton({ id, label }: { id: string; label: string }) {
+  return <EditLink id={id} label={label} divider={false} />;
 }
 
 // ---------------------------------------------------------------- receiving

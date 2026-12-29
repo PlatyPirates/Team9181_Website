@@ -8,7 +8,7 @@ export interface ReceiptItem { name: string; part_no: string | null; qty: number
 
 /** The parts of a receipt we keep. Payment card, loyalty and cashier details are never read out. */
 export interface ReceiptFields {
-  store: string | null; bought_on: string | null; order_no: string | null;
+  store: string | null; bought_on: string | null; order_no: string | null; invoice_no: string | null;
   subtotal: number | null; shipping: number | null; discount: number | null; tax: number | null; total: number | null;
   items: ReceiptItem[];
 }
@@ -29,8 +29,8 @@ const usd = (x: number) => `$${x.toFixed(2)}`;
 export function receiptText(r: ReceiptFields): string {
   const row = (label: string, v: number | null) => (v == null ? null : `${label}: ${usd(v)}`);
   return [
-    r.store, r.bought_on && `Date: ${r.bought_on}`, r.order_no && `Order or receipt #: ${r.order_no}`,
-    ...r.items.map((i) => `${i.qty === 1 ? "" : `${i.qty} x `}${i.name}${i.part_no ? ` [${i.part_no}]` : ""}${i.amount == null ? "" : `: ${usd(i.amount)}`}${i.excluded ? " (not counted)" : ""}`),
+    r.store, r.bought_on && `Date: ${r.bought_on}`, r.order_no && `Order or receipt #: ${r.order_no}`, r.invoice_no && `Invoice #: ${r.invoice_no}`,
+    ...r.items.map((i) => `${i.qty === 1 ? "" : `${i.qty} x `}${i.name}${i.part_no ? ` [${i.part_no}]` : ""}${eachText(i) ? ` (${eachText(i)})` : ""}${i.amount == null ? "" : `: ${usd(i.amount)}`}${i.excluded ? " (not counted)" : ""}`),
     row("Subtotal", r.subtotal), row("Shipping", r.shipping), row("Discount", r.discount), row("Tax", r.tax), row("Total", r.total),
   ].filter(Boolean).join("\n");
 }
@@ -104,6 +104,12 @@ export function sameStore(a: string, b: string): boolean {
   return x === y || (Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x)))
     || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x)));
 }
+
+/** "3 at $9.99 each", when there is more than one. */
+export const eachText = (i: ReceiptItem): string | null => {
+  const each = i.qty === 1 ? null : priceEach(i);
+  return each == null ? null : `${usd(each)} each`;
+};
 
 /** Price for one, worked out from the line amount when the receipt doesn't show it. */
 export const priceEach = (i: ReceiptItem): number | null =>

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { requirePur, waitingCounts } from "@/lib/purchases-server";
 import { money, priceSummary, ref, shortDate, type PricePoint } from "@/lib/purchases";
-import { Empty, Flag, PageHead, PurNav, btnCta, btnGhost, faint, inputBase, linkCls, muted, panel, sectionTitle } from "../_components/ui";
+import { Empty, Flag, btnCta, btnGhost, faint, inputBase, linkCls, muted, panel, sectionTitle, capsNew } from "../_components/ui";
+import PurPage from "../_components/PurPage";
 
 export const metadata: Metadata = { title: "Prices · Purchases" };
 
@@ -42,7 +43,7 @@ export default async function Prices({ searchParams }: { searchParams: Promise<{
   const byPart = points.filter((p) => p.match === "part");
   const bySimilar = points.filter((p) => p.match === "name");
   const th = "py-1.5 pr-2";
-  const head = "border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]";
+  const head = `border-b border-[color:var(--p-border-strong)] text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`;
 
   const group = (title: string, list: PricePoint[]) => {
     if (!list.length) return null;
@@ -93,12 +94,7 @@ export default async function Prices({ searchParams }: { searchParams: Promise<{
   };
 
   return (
-    <main className="mx-auto max-w-[1600px] px-6 py-10">
-      <PageHead eyebrowText="BUY · Prices" title="Prices">
-        What the team paid before, from past orders. Search a part number or an item name.
-      </PageHead>
-      <PurNav active="prices" can={ctx.can} waiting={waiting} />
-
+    <PurPage active="prices" ctx={ctx} waiting={waiting} over="BUY · Prices" title="Prices" sub={<>What the team paid before, from past orders. Search a part number or an item name.</>}>
       <form method="get" className="mt-6 flex flex-wrap items-center gap-2" role="search">
         <input name="q" defaultValue={q} placeholder="Part number or item, e.g. REV-21-1650 or NEO motor" aria-label="Part number or item"
           className={`${inputBase} min-w-0 flex-1 sm:max-w-md`} />
@@ -110,7 +106,7 @@ export default async function Prices({ searchParams }: { searchParams: Promise<{
       {q ? (
         points.length ? (
           <>
-            {group(byPart.length ? `Part ${byPart[0].part_no ?? q}` : `Items like “${q}”`, byPart.length ? byPart : bySimilar)}
+      {group(byPart.length ? `Part ${byPart[0].part_no ?? q}` : `Items like “${q}”`, byPart.length ? byPart : bySimilar)}
             {byPart.length > 0 && group("Similar items", bySimilar)}
           </>
         ) : <div className="mt-6"><Empty>Nothing bought matches &ldquo;{q}&rdquo; yet. Try fewer words, or the part number.</Empty></div>
@@ -144,6 +140,6 @@ export default async function Prices({ searchParams }: { searchParams: Promise<{
           ) : <div className="mt-3"><Empty>Prices show up here once purchases are ordered.</Empty></div>}
         </section>
       )}
-    </main>
+    </PurPage>
   );
 }
