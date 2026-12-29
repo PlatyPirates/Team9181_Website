@@ -11,7 +11,7 @@ import PortalThemeToggle from "@/components/PortalThemeToggle";
 import Pop, { PopHead, spotOf, type Spot } from "@/app/portal/calendar/Pop";
 import { PersonRow, STATUS_TEXT, StatusIcon, Totals } from "@/app/portal/calendar/WhosOut";
 import { muted } from "@/app/portal/calendar/styles";
-import { InstallStrip } from "./Install";
+import { InstallStrip, useCanInstall, askInstall } from "./Install";
 import type { CalStore } from "./store";
 import { pickAppTheme, useAppTheme } from "./theme";
 
@@ -86,6 +86,53 @@ export function PickedDay({ day, today, events, dues, onNew, onBlock, ...tools }
   );
 }
 
+/** Holds the picked day. Pull it down from its top, or press the handle, to put it away. */
+export function DayPane({ onHide, children }: { onHide: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const hide = useRef(onHide);
+  useEffect(() => { hide.current = onHide; });
+  useEffect(() => {
+    const el = box.current!;
+    let s: { x: number; y: number; dy: number; at: number; on: boolean | null } | null = null;
+    // Beside the month (a wide or sideways screen) there's nothing to pull down to.
+    const beside = () => window.matchMedia("(min-width: 1024px), (max-height: 500px)").matches;
+    const start = (e: globalThis.TouchEvent) => { s = e.touches.length === 1 && el.scrollTop <= 0 && !beside() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, at: e.timeStamp, on: null } : null; };
+    const move = (e: globalThis.TouchEvent) => {
+      if (!s) return;
+      const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+      if (s.on === null && Math.hypot(dx, dy) > 6) s.on = dy > Math.abs(dx);
+      if (!s.on) return;
+      if (e.cancelable) e.preventDefault(); // or the phone scrolls, or reloads the page
+      s.dy = Math.max(0, dy);
+      el.style.transform = `translateY(${s.dy}px)`;
+    };
+    const end = async (e: globalThis.TouchEvent) => {
+      const was = s;
+      s = null;
+      if (!was?.on) return;
+      const away = e.type === "touchend" && (was.dy > Math.min(90, el.offsetHeight / 3) || (was.dy > 30 && was.dy / Math.max(1, e.timeStamp - was.at) > 0.5));
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.style.transform = "";
+      const slide = el.animate([{ transform: `translateY(${was.dy}px)` }, { transform: `translateY(${away ? el.offsetHeight : 0}px)` }], { duration: calm ? 0 : 150, easing: "ease-out", fill: "forwards" });
+      await slide.finished.catch(() => {});
+      if (away) hide.current(); else slide.cancel();
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+  }, []);
+  return (
+    <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] lg:w-[23rem] lg:flex-none lg:border-l lg:border-t-0 [@media(max-height:500px)]:border-l [@media(max-height:500px)]:border-t-0">
+      <button type="button" onClick={onHide} aria-label="Hide the day's details" title="Hide" className="group sticky top-0 z-10 -mb-2 grid h-6 w-full place-items-center bg-[color:var(--p-surface)]">
+        <span className="h-1 w-10 rounded-full bg-[color:var(--p-border-strong)] group-hover:bg-[color:var(--p-accent)]" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
 /** What's coming up, day by day. */
 export function Agenda({ from, days, today, events, dues, ...tools }: DayTools & { from: string; days: number; today: string; events: GridEvent[]; dues: DueItem[] }) {
   const first = DateTime.fromISO(from, { zone: "utc" });
@@ -156,6 +203,7 @@ export default function AppFrame({ ctx, store, title, at, view, onView, onGo, on
   const [now] = useState(() => DateTime.now());
   const picker = useRef<HTMLInputElement>(null);
   const theme = useAppTheme();
+  const canInstall = useCanInstall();
   const link = "flex min-h-11 w-full items-center rounded-lg px-2 text-left text-[15px] font-semibold text-[color:var(--p-accent)]! no-underline hover:bg-[color:var(--p-hint-bg)]";
   const part = "font-[family-name:var(--font-body)]! mb-1! mt-4 text-xs font-bold uppercase tracking-[0.06em] text-[color:var(--p-text-muted)]";
   const say = (fn: () => void) => () => { setMenu(false); setAdd(null); fn(); };
@@ -237,6 +285,7 @@ export default function AppFrame({ ctx, store, title, at, view, onView, onGo, on
             {ctx.perms.includes("approve_requests") && <a className={link} href="/portal/calendar/requests">Event requests</a>}
             <a className={link} href="/portal/calendar/settings">Reminders, Google sync and settings</a>
             <a className={link} href="/portal">Open the team portal</a>
+            {canInstall && <button type="button" className={link} onClick={say(askInstall)}>Install the app</button>}
             <button type="button" className={link} onClick={() => void signOut()}>Sign out</button>
             <p className={`mb-0! mt-auto flex items-center justify-between gap-2 px-2 pt-4 text-xs ${muted}`}>
               <span>{store.busy ? "Updating…" : store.at ? `${store.offline ? "Offline. Last updated" : "Updated"} ${DateTime.fromMillis(store.at).toFormat(DateTime.fromMillis(store.at).hasSame(DateTime.now(), "day") ? "h:mm a" : "MMM d, h:mm a")}` : "Not loaded yet"}</span>

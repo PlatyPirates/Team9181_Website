@@ -27,8 +27,9 @@ import BlockDates from "./BlockDates";
 import DaySheet from "./DaySheet";
 import OutLookMenu from "./OutLookMenu";
 import { live } from "./feeds";
-import AppFrame, { Agenda, PickedDay, Swipe, type AppView, type DueItem } from "@/app/calendar-app/AppFrame";
+import AppFrame, { Agenda, DayPane, PickedDay, Swipe, type AppView, type DueItem } from "@/app/calendar-app/AppFrame";
 import type { CalStore } from "@/app/calendar-app/store";
+import { InstallNudge } from "@/app/calendar-app/Install";
 import { keep, kept } from "@/lib/calendar/kept";
 import { btnCta, btnGhost, chip, hintBox, muted } from "./styles";
 
@@ -80,6 +81,8 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   const [today, setToday] = useState(() => ymd(Date.now()));
   const [view, setViewNow] = useState<AppView>(() => (app && kept<AppView>("view")) || "month");
   const [picked, setPicked] = useState(today);
+  /** The picked day's details are put away, so the month has the whole screen. */
+  const [shut, setShut] = useState(() => Boolean(app && kept<boolean>("shut")));
   const [heading, setHeading] = useState("");
   const [agendaFrom, setAgendaFrom] = useState(today);
   const [dues, setDues] = useState<{ training: DueItem[]; tasks: DueItem[] }>({ training: [], tasks: [] });
@@ -224,10 +227,24 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
 
   const newOn = (date: string) => setForm({ kind: "new", date, time: null });
 
+  const showDay = (open: boolean) => { setShut(!open); keep("shut", !open); };
+  const tapped = useRef({ day: "", at: 0 });
+  /** In the app's month: tap a day for its details, tap it again to put them away. */
+  const tapDay = (day: string) => {
+    // One tap can arrive twice: from the marks under the date and from the day itself.
+    const again = tapped.current.day === day && Date.now() - tapped.current.at < 400;
+    if (again) return;
+    tapped.current = { day, at: Date.now() };
+    showDay(shut || day !== picked);
+    setPicked(day);
+  };
+  // The month has more or less room now, so FullCalendar measures again.
+  useEffect(() => { if (app) requestAnimationFrame(() => calRef.current?.getApi().updateSize()); }, [app, shut]);
+
   const onDateClick = (arg: DateClickArg) => {
     if (Date.now() - held.current < 600) return;
     const date = arg.dateStr.slice(0, 10);
-    if (app && arg.view.type === "dayGridMonth") return setPicked(date);
+    if (app && arg.view.type === "dayGridMonth") return tapDay(date);
     const marks = (arg.jsEvent.target as Element | null)?.closest?.("[data-out-day]");
     // The marks under a date open that day. On a phone the whole day does, because the marks are too small to tap.
     if (att && outs.style !== "off" && arg.allDay && (marks || (narrow && arg.view.type === "dayGridMonth"))) {
@@ -311,7 +328,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
 
   const dayMarks = (day: string) => att && outs.style !== "off" && att.out(day).length > 0 && (
     <button type="button" data-out-day={day} className="out-day" aria-label={`${longDay(day)}: ${att.out(day).length} out`}
-      onClick={(x) => (app && calRef.current?.getApi().view.type === "dayGridMonth" ? setPicked(day) : openDay(day, spotOf(x.currentTarget)))}
+      onClick={(x) => (app && calRef.current?.getApi().view.type === "dayGridMonth" ? tapDay(day) : openDay(day, spotOf(x.currentTarget)))}
       onMouseEnter={(x) => hoverSoon({ day, spot: spotOf(x.currentTarget) })} onMouseLeave={hide}>
       <DayMarks att={att} day={day} look={outs} narrow={narrow} prev={addDays(day, -1)} next={addDays(day, 1)} />
     </button>
@@ -348,7 +365,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     // In the app on a phone, a tap anywhere on a day picks it: its events are right below, big enough to tap.
     if (app && narrow && arg.view.type === "dayGridMonth") {
       const cell = document.elementsFromPoint(arg.jsEvent.clientX, arg.jsEvent.clientY).find((x) => x.matches("td[data-date]"));
-      return setPicked(cell?.getAttribute("data-date") ?? ymd(arg.event.start!.getTime()));
+      return tapDay(cell?.getAttribute("data-date") ?? ymd(arg.event.start!.getTime()));
     }
     if (["training", "task"].includes((arg.event.extendedProps as { kind?: string }).kind ?? "")) {
       window.location.assign((arg.event.extendedProps as { url: string }).url);
@@ -481,8 +498,8 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
           fixedWeekCount={!app}
           dayMaxEvents={app ? true : maxEvents}
           // "+3" picks the day in the app. (Anything but a view's name or nothing keeps FullCalendar's own popover shut.)
-          moreLinkClick={app ? (x) => { setPicked(cellDay(DateTime.fromJSDate(x.date, { zone: displayZone }).setZone("utc", { keepLocalTime: true }).toJSDate())); return true as unknown as string; } : "popover"}
-          dayCellClassNames={app ? (x) => (x.view.type === "dayGridMonth" && cellDay(x.date) === picked ? "cal-picked" : "") : undefined}
+          moreLinkClick={app ? (x) => { tapDay(cellDay(DateTime.fromJSDate(x.date, { zone: displayZone }).setZone("utc", { keepLocalTime: true }).toJSDate())); return true as unknown as string; } : "popover"}
+          dayCellClassNames={app ? (x) => (!shut && x.view.type === "dayGridMonth" && cellDay(x.date) === picked ? "cal-picked" : "") : undefined}
           moreLinkContent={calMoreLink(narrow)}
           dayHeaderContent={dayHeader}
           dayCellContent={dayCell}
@@ -579,7 +596,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
         <AppFrame ctx={ctx} store={app} view={view} title={view === "agenda" ? `${shortDay(agendaFrom)} to ${shortDay(agendaEnd)}` : heading} at={view === "agenda" ? agendaFrom : picked}
           onView={(v) => { if (v === "agenda") setAgendaFrom(picked < today || view === "month" ? today : picked); keep("view", v); setViewNow(v); }}
           onGo={(by) => { if (view === "agenda") setAgendaFrom(addDays(agendaFrom, by * AGENDA_DAYS)); else if (by > 0) cal()?.next(); else cal()?.prev(); }}
-          onToday={() => pick(today)} onDate={pick}
+          onToday={() => pick(today)} onDate={(day) => { showDay(true); pick(day); }}
           groups={filterGroups.map((g) => ({ id: g.id, name: g.name, on: !hidden.has(g.id), toggle: () => toggleGroup(g.id) }))}
           onNew={mayAdd ? () => newOn(view === "agenda" ? today : picked) : undefined}
           onBlock={mayBlock ? () => setBlock({ start: null }) : undefined}
@@ -592,10 +609,10 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
           ) : (
             <div className={`flex min-h-0 flex-1 ${view === "month" ? "flex-col lg:flex-row [@media(max-height:500px)]:flex-row" : "flex-col"}`}>
               <Swipe key={view} className={view === "month" ? "min-h-0 min-w-0 flex-[1.45] lg:flex-1" : "min-h-0 flex-1"} onGo={(by) => (by > 0 ? cal()?.next() : cal()?.prev())}>{grid}</Swipe>
-              {view === "month" && (
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[color:var(--p-border-strong)] lg:w-[23rem] lg:flex-none lg:border-l lg:border-t-0 [@media(max-height:500px)]:border-l [@media(max-height:500px)]:border-t-0">
+              {view === "month" && !shut && (
+                <DayPane onHide={() => showDay(false)}>
                   <PickedDay key={picked} day={picked} today={today} events={shown} dues={due} {...tools} onNew={mayAdd ? () => newOn(picked) : undefined} onBlock={mayBlock ? () => setBlock({ start: { from: picked, to: picked } }) : undefined} />
-                </div>
+                </DayPane>
               )}
             </div>
           )}
@@ -650,6 +667,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
         </>
       )}
 
+      <InstallNudge />
       {notices}
 
       {grid}
