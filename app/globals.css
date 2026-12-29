@@ -899,3 +899,20 @@
   .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event .cal-ev-side { align-self: auto; flex-wrap: wrap; }
   .cal-theme .fc .fc-timeGridWeek-view .fc-timegrid-event .out-ticks { flex-direction: row; width: 100% !important; min-height: 0; height: 4px; }
 }
+
+/* The Calendar app (/calendar-app): the grid fills the space it's given instead of growing the page. */
+.cal-theme.cal-app { --cal-day-min: 0; --cal-slot: 1.7rem; }
+.cal-theme.cal-app .fc .fc-scrollgrid { border-width: 0; }
+.cal-theme.cal-app .fc td.fc-daygrid-day { cursor: pointer; }
+.cal-theme.cal-app .fc .fc-daygrid-day-frame { min-height: 0; }
+.cal-theme.cal-app .fc .cal-picked { border-radius: 6px; box-shadow: inset 0 0 0 2px var(--p-accent); }
+.cal-theme.cal-app .fc .fc-timegrid-axis-cushion { font-size: 0.6rem; }
+.cal-app-menu { animation: cal-app-menu 0.18s ease-out; }
+@keyframes cal-app-menu { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .cal-app-menu { animation: none; } }
+/* A phone held sideways: rows are short, so everything in a day is a little tighter. */
+@media (max-height: 500px) {
+  .cal-theme.cal-app .fc .out-date { padding-block: 1px 0; font-size: 0.75rem; line-height: 1.2; }
+  .cal-theme.cal-app .fc .fc-dayGridMonth-view .fc-daygrid-day-bottom { margin-top: 0 !important; }
+  .cal-theme.cal-app .fc .fc-daygrid-more-link { font-size: 0.65rem; line-height: 1; padding-block: 0; }
+}

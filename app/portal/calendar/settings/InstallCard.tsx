@@ -12,8 +12,8 @@ export default function InstallCard() {
     <section id="install" className={`${card} scroll-mt-24 p-5 lg:col-span-2 [@media(display-mode:standalone)]:hidden`}>
       <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Get the Calendar app</h2>
       <p className={`mt-2 text-sm ${muted}`}>
-        Puts the Calendar on your phone or computer with its own icon. It opens straight to the calendar. Install it from this page or any other Calendar page;
-        you may need to sign in once in the new app.
+        Just the calendar, full screen, with its own icon on your phone or computer. Swipe between months, answer events, and see your calendar even with
+        no connection. <a href="/calendar-app" className="font-semibold text-[color:var(--p-accent)] underline">Open it here</a>, then install it from there. You sign in once.
       </p>
       <dl className="m-0 grid grid-cols-1 gap-4 text-sm md:grid-cols-3">
         {STEPS.map(([device, how]) => <div key={device}><dt className="font-semibold">{device}</dt><dd className={`m-0 mt-1 ${muted}`}>{how}</dd></div>)}

@@ -1,7 +1,7 @@
 // Keeps the scouting app (/scout) working with no connection. It only looks after /scout; the rest of the
 // website never goes through it. Entries aren't here: they're in the page's own storage.
-// Pit Crew uses the same code for /pit-crew, through public/crew-sw.js.
-const { cache: CACHE, page: PAGE } = self.OFFLINE_APP || { cache: "scout-app", page: "/scout" };
+// Pit Crew and the Calendar app use the same code, through public/crew-sw.js and public/calendar-sw.js.
+const { cache: CACHE, page: PAGE, wait: WAIT = 4000 } = self.OFFLINE_APP || { cache: "scout-app", page: "/scout" };
 const LIST = `${PAGE}?files`; // which files the saved page needs
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -21,7 +21,7 @@ self.addEventListener("fetch", (e) => {
 async function page(req) {
   const saved = await (await caches.open(CACHE)).match(PAGE);
   if (!saved) return fetch(req);
-  const slow = new Promise((res) => setTimeout(() => res(null), 4000));
+  const slow = new Promise((res) => setTimeout(() => res(null), WAIT));
   const live = fetch(req).then((r) => (r.ok ? r : null), () => null);
   return (await Promise.race([live, slow])) || saved;
 }

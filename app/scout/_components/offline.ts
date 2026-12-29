@@ -1,5 +1,5 @@
 "use client";
-// Asks the service worker (public/scout-sw.js, or crew-sw.js for Pit Crew) to keep a complete copy of this version of the app.
+// Asks the service worker (public/scout-sw.js, crew-sw.js for Pit Crew, or calendar-sw.js for the Calendar) to keep a complete copy of this version of the app.
 export interface Offline { app: "yes" | "no" | "dev" | "old"; /** The browser promised not to clear it. */ kept: boolean; installed: boolean }
 
 function ask<T>(sw: ServiceWorker, msg: unknown): Promise<T> {

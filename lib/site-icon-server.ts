@@ -40,11 +40,11 @@ export async function screenMetadata(app: Installable, path: string, title: stri
 }
 
 /** What Android and Chrome read to install an app. */
-export async function appManifest(app: Installable, a: { id: string; name: string; short_name: string; description: string; scope?: string; display?: "standalone" | "fullscreen" }): Promise<Response> {
+export async function appManifest(app: Installable, a: { id: string; name: string; short_name: string; description: string; scope?: string; /** Where it opens, when that isn't its id. */ start_url?: string; display?: "standalone" | "fullscreen" }): Promise<Response> {
   const icons = await getSiteIcons();
   const icon = (f: "icon-192" | "icon-512" | "maskable-512", sizes: string, purpose?: string) => ({ src: appIconUrl(app, icons, f), sizes, type: "image/png", ...(purpose && { purpose }) });
   const body = {
-    scope: "/", display: "standalone", ...a, start_url: a.id,
+    scope: "/", display: "standalone", ...a, start_url: a.start_url ?? a.id,
     background_color: icons[app]?.background ?? "#f1e6cf", theme_color: "#3f0f1a",
     icons: [icon("icon-192", "192x192"), icon("icon-512", "512x512"), icon("maskable-512", "512x512", "maskable")],
   };

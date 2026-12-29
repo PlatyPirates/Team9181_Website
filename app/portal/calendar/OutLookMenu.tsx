@@ -13,10 +13,12 @@ const showDays = () => {
 };
 
 /** How "who's out" looks, with sizes. The calendar behind it changes as you go. */
-export default function OutLookMenu({ looks, narrow, lead, team, onChange, className }: {
-  looks: OutLooks; narrow: boolean; lead: boolean; team: OutLooks; onChange: (l: OutLooks) => void; className: string;
+export default function OutLookMenu({ looks, narrow, lead, team, onChange, className = "", onClose }: {
+  looks: OutLooks; narrow: boolean; lead: boolean; team: OutLooks; onChange: (l: OutLooks) => void; className?: string;
+  /** The Calendar app opens it from its own menu, so there's no button here. */ onClose?: () => void;
 }) {
   const [spot, setSpot] = useState<Spot | null>(null);
+  const close = () => { setSpot(null); onClose?.(); };
   const [said, setSaid] = useState<string | null>(null);
   const key = narrow ? "phone" : "wide";
   const look = looks[key];
@@ -34,12 +36,12 @@ export default function OutLookMenu({ looks, narrow, lead, team, onChange, class
 
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" aria-expanded={Boolean(spot)} onClick={(e) => { setSaid(null); setSpot(spotOf(e.currentTarget)); if (narrow) showDays(); }}>
+      {!onClose && <button type="button" className={className} aria-haspopup="dialog" aria-expanded={Boolean(spot)} onClick={(e) => { setSaid(null); setSpot(spotOf(e.currentTarget)); if (narrow) showDays(); }}>
         Who&apos;s out: {OUT_STYLES.find((s) => s.value === style)!.label}
-      </button>
-      {spot && (
-        <Pop spot={spot} label="How who's out looks" onClose={() => setSpot(null)} width={340} clear>
-          <PopHead title="Who's out" sub={narrow ? "For phones. Computers keep their own look." : "For computers. Phones keep their own look."} onClose={() => setSpot(null)} />
+      </button>}
+      {(spot || onClose) && (
+        <Pop spot={spot} label="How who's out looks" onClose={close} width={340} clear>
+          <PopHead title="Who's out" sub={narrow ? "For phones. Computers keep their own look." : "For computers. Phones keep their own look."} onClose={close} />
           <Seg label="Look" active={style} onPick={(k) => change({ style: k as OutStyle })} items={OUT_STYLES.map((s) => ({ key: s.value, label: s.label }))} />
           <p className={`text-xs ${muted}`}>{OUT_STYLES.find((s) => s.value === style)!.hint}</p>
           {style !== "off" && OUT_SIZES[style].map((s, i) => {

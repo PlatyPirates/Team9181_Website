@@ -12,14 +12,13 @@ import useNarrowScreen from "@/components/useNarrowScreen";
 import { DateTime } from "luxon";
 import { CAL_SIZES, CAL_TZ, passesGroupFilter, type CalSize, type CalendarContext, type GridEvent } from "@/lib/calendar/types";
 import { taskHref, todayCT } from "@/lib/tasks";
-import { createClient } from "@/utils/supabase/client";
 import { savePrefs } from "./actions";
 import EventPanel from "./EventPanel";
 import EventForm, { type FormTarget } from "./EventForm";
 import { Seg } from "@/components/portal/look";
 import type { CalLook } from "@/lib/calendar/look";
 import { PageHead } from "./CalendarShell";
-import { addDays, longDay, ymd, type OutLooks } from "@/lib/calendar/attendance";
+import { addDays, longDay, shortDay, ymd, type OutLooks } from "@/lib/calendar/attendance";
 import useAttendance, { answersFor } from "./useAttendance";
 import { DayMarks, EventMarks, PeopleLists, PersonRow, STATUS_TEXT, StatusIcon, Totals } from "./WhosOut";
 import Pop, { PopHead, spotOf, type Spot } from "./Pop";
@@ -27,9 +26,16 @@ import StatusPicker from "./StatusPicker";
 import BlockDates from "./BlockDates";
 import DaySheet from "./DaySheet";
 import OutLookMenu from "./OutLookMenu";
+import { live } from "./feeds";
+import AppFrame, { Agenda, PickedDay, Swipe, type AppView, type DueItem } from "@/app/calendar-app/AppFrame";
+import type { CalStore } from "@/app/calendar-app/store";
+import { keep, kept } from "@/lib/calendar/kept";
 import { btnCta, btnGhost, chip, hintBox, muted } from "./styles";
 
 const cellDay = (d: Date) => DateTime.fromJSDate(d, { zone: "utc" }).toFormat("yyyy-MM-dd");
+const APP_GRID: Record<Exclude<AppView, "agenda">, string> = { month: "dayGridMonth", week: "timeGridWeek", day: "timeGridDay" };
+/** How far the app's agenda goes at a time (who's coming is asked for up to 100 days). */
+const AGENDA_DAYS = 90;
 type Hover = { spot: Spot; ev: GridEvent } | { spot: Spot; day: string };
 
 const browserZone = () => {
@@ -40,7 +46,12 @@ const browserZone = () => {
   }
 };
 
-export default function CalendarClient({ ctx, open = null, look, title }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null; look: CalLook; title: string }) {
+const dueToFc = (t: DueItem, kind: "training" | "task"): FcEvent => ({
+  id: t.id, title: t.title, start: t.date, allDay: true, backgroundColor: t.color, borderColor: t.color, textColor: "#ffffff",
+  classNames: ["cal-training"], extendedProps: { kind, url: t.url, color: t.color },
+});
+
+export default function CalendarClient({ ctx, open = null, look, title, app }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null; look: CalLook; title: string; /** The Calendar app (/calendar-app): its own screen around the same calendar, and a copy on the device. */ app?: CalStore }) {
   const calRef = useRef<FullCalendar>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(ctx.hiddenGroups));
   const [localTz, setLocalTz] = useState(ctx.showLocalTz);
@@ -53,7 +64,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   const [loadError, setLoadError] = useState<string | null>(null);
   // Who's out: what the calendar shows now, and which little window is open.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const { att, missing, reload } = useAttendance(ctx, range?.from ?? null, range?.to ?? null);
+  const { att, missing, reload } = useAttendance(ctx, range?.from ?? null, range?.to ?? null, Boolean(app));
   const [looks, setLooks] = useState<OutLooks>(ctx.outLooks);
   const [shown, setShown] = useState<GridEvent[]>([]);
   const [status, setStatus] = useState<{ ev: GridEvent; spot: Spot } | null>(null);
@@ -64,6 +75,15 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   /** A press and hold just opened my answer, so the click that follows isn't one. */
   const held = useRef(0);
   const who = answersFor(ctx);
+  // Only the app uses these: its view, the picked day, and where the agenda starts.
+  const feeds = app?.feeds ?? live;
+  const [today, setToday] = useState(() => ymd(Date.now()));
+  const [view, setViewNow] = useState<AppView>(() => (app && kept<AppView>("view")) || "month");
+  const [picked, setPicked] = useState(today);
+  const [heading, setHeading] = useState("");
+  const [agendaFrom, setAgendaFrom] = useState(today);
+  const [dues, setDues] = useState<{ training: DueItem[]; tasks: DueItem[] }>({ training: [], tasks: [] });
+  const [lookOpen, setLookOpen] = useState(false);
   const [, startTransition] = useTransition();
   const narrow = useNarrowScreen();
   const outs = looks[narrow ? "phone" : "wide"];
@@ -103,13 +123,10 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   // Refetches whenever the filter changes (new function = new source).
   const events = useCallback(
     (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void, fail: (err: Error) => void) => {
-      const q = new URLSearchParams({ start: info.start.toISOString(), end: info.end.toISOString() });
-      fetch(`/api/calendar/events?${q}`, { cache: "no-store" })
-        .then(async (r) => {
-          const json = await r.json();
-          if (!r.ok) throw new Error(json.error || "Couldn't load events.");
+      feeds.events(info.start.toISOString(), info.end.toISOString())
+        .then((all) => {
           setLoadError(null);
-          const list = (json.events as GridEvent[]).filter((e) =>
+          const list = all.filter((e) =>
             // Team events follow the Show chips even when you made them; only
             // personal events of yours (or your student's) always show.
             passesGroupFilter(e.groupIds, myGroups, hidden, e.isPrivate && (viewerIds.has(e.createdBy ?? "") || viewerIds.has(e.onBehalfOf ?? ""))),
@@ -122,51 +139,56 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
           fail(err);
         });
     },
-    [hidden, myGroups, viewerIds, toFc],
+    [feeds, hidden, myGroups, viewerIds, toFc],
   );
 
   // The member's own training due dates (Training app), as all-day items.
   const trainingDue = useCallback(
     (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void) => {
-      const q = new URLSearchParams({ start: info.startStr.slice(0, 10), end: info.endStr.slice(0, 10) });
-      fetch(`/api/training/due?${q}`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { items: [] }))
-        .then((json: { items?: { id: string; title: string; date: string; url: string; overdue: boolean }[] }) => {
-          ok((json.items ?? []).map((t) => {
-            const color = t.overdue ? "#b91c1c" : "#b45309";
-            return {
-              id: `trn-${t.id}`, title: t.title, start: t.date, allDay: true,
-              backgroundColor: color, borderColor: color, textColor: "#ffffff",
-              classNames: ["cal-training"], extendedProps: { kind: "training", url: t.url, color },
-            };
-          }));
-        })
-        .catch(() => ok([]));
+      feeds.training(info.startStr.slice(0, 10), info.endStr.slice(0, 10)).then((items) => {
+        const list = items.map((t) => ({ id: `trn-${t.id}`, title: t.title, date: t.date, url: t.url, color: t.overdue ? "#b91c1c" : "#b45309" }));
+        setDues((d) => ({ ...d, training: list }));
+        ok(list.map((t) => dueToFc(t, "training")));
+      }).catch(() => ok([]));
     },
-    [],
+    [feeds],
   );
   // The member's own task due dates (Tasks app), straight from Supabase.
   const tasksDue = useCallback(
-    async (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void) => {
-      const { data } = await createClient().rpc("tsk_due", { p_from: info.startStr.slice(0, 10), p_to: info.endStr.slice(0, 10) });
-      const today = todayCT();
-      ok(((data ?? []) as { id: string; number: number; title: string; due_on: string }[]).map((t) => {
-        const color = t.due_on < today ? "#b91c1c" : "#0e7490";
-        return {
-          id: `tsk-${t.id}`, title: `Task due: ${t.title}`, start: t.due_on, allDay: true,
-          backgroundColor: color, borderColor: color, textColor: "#ffffff",
-          classNames: ["cal-training"], extendedProps: { kind: "task", url: taskHref(t.number), color },
-        };
-      }));
+    (info: EventSourceFuncArg, ok: (ev: FcEvent[]) => void) => {
+      feeds.tasks(info.startStr.slice(0, 10), info.endStr.slice(0, 10)).then((items) => {
+        const now = todayCT();
+        const list = items.map((t) => ({ id: `tsk-${t.id}`, title: `Task due: ${t.title}`, date: t.due_on, url: taskHref(t.number), color: t.due_on < now ? "#b91c1c" : "#0e7490" }));
+        setDues((d) => ({ ...d, tasks: list }));
+        ok(list.map((t) => dueToFc(t, "task")));
+      }).catch(() => ok([]));
     },
-    [],
+    [feeds],
   );
   const sources = useMemo(() => [{ events }, { events: trainingDue }, { events: tasksDue }], [events, trainingDue, tasksDue]);
 
   const refresh = () => {
-    calRef.current?.getApi().refetchEvents();
     reload();
+    if (app) void app.reload(); // draws itself again when it's back, below
+    else calRef.current?.getApi().refetchEvents();
   };
+
+  // The app: draw again when its copy changes, and load the agenda, which isn't part of the grid.
+  const version = app?.version;
+  const [drawn, setDrawn] = useState(version);
+  if (version !== drawn) { setDrawn(version); setToday(ymd(Date.now())); }
+  useEffect(() => {
+    if (version === undefined) return;
+    if (view !== "agenda") { calRef.current?.getApi().refetchEvents(); return; }
+    const start = DateTime.fromISO(agendaFrom, { zone: CAL_TZ }), end = start.plus({ days: AGENDA_DAYS });
+    const info = { start: start.toJSDate(), end: end.toJSDate(), startStr: start.toISODate()!, endStr: end.toISODate()!, timeZone: CAL_TZ };
+    const none = () => {};
+    events(info, none, none);
+    trainingDue(info, none);
+    tasksDue(info, none);
+  }, [version, view, agendaFrom, events, trainingDue, tasksDue]);
+  const lastVersion = useRef(version);
+  useEffect(() => { if (lastVersion.current !== version) { lastVersion.current = version; reload(); } }, [version, reload]);
   const say = (message: string) => {
     setToast(message);
     setTimeout(() => setToast(null), 5000);
@@ -205,6 +227,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   const onDateClick = (arg: DateClickArg) => {
     if (Date.now() - held.current < 600) return;
     const date = arg.dateStr.slice(0, 10);
+    if (app && arg.view.type === "dayGridMonth") return setPicked(date);
     const marks = (arg.jsEvent.target as Element | null)?.closest?.("[data-out-day]");
     // The marks under a date open that day. On a phone the whole day does, because the marks are too small to tap.
     if (att && outs.style !== "off" && arg.allDay && (marks || (narrow && arg.view.type === "dayGridMonth"))) {
@@ -288,7 +311,7 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
 
   const dayMarks = (day: string) => att && outs.style !== "off" && att.out(day).length > 0 && (
     <button type="button" data-out-day={day} className="out-day" aria-label={`${longDay(day)}: ${att.out(day).length} out`}
-      onClick={(x) => openDay(day, spotOf(x.currentTarget))}
+      onClick={(x) => (app && calRef.current?.getApi().view.type === "dayGridMonth" ? setPicked(day) : openDay(day, spotOf(x.currentTarget)))}
       onMouseEnter={(x) => hoverSoon({ day, spot: spotOf(x.currentTarget) })} onMouseLeave={hide}>
       <DayMarks att={att} day={day} look={outs} narrow={narrow} prev={addDays(day, -1)} next={addDays(day, 1)} />
     </button>
@@ -304,7 +327,15 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
     if (!arg.view.type.startsWith("timeGrid")) return text;
     return <span className="out-head">{text}{dayMarks(cellDay(arg.date))}</span>;
   };
-  const onDates = (arg: DatesSetArg) => setRange({ from: arg.start.toISOString(), to: arg.end.toISOString() });
+  const onDates = (arg: DatesSetArg) => {
+    setRange({ from: arg.start.toISOString(), to: arg.end.toISOString() });
+    if (!app) return;
+    const first = DateTime.fromJSDate(arg.view.currentStart, { zone: displayZone }), last = DateTime.fromJSDate(arg.view.currentEnd, { zone: displayZone }).minus({ days: 1 });
+    const from = first.toFormat("yyyy-MM-dd"), to = last.toFormat("yyyy-MM-dd");
+    setHeading(arg.view.type === "dayGridMonth" ? first.toFormat("MMMM yyyy") : from === to ? first.toFormat("ccc, MMM d") : first.month === last.month ? `${first.toFormat("MMM d")} to ${last.day}` : `${first.toFormat("MMM d")} to ${last.toFormat("MMM d")}`);
+    // Going to another month picks today if it's there, else the first day.
+    setPicked((d) => (d >= from && d <= to ? d : today >= from && today <= to ? today : from));
+  };
   const onSelect = (arg: DateSelectArg) => {
     calRef.current?.getApi().unselect();
     const from = arg.startStr.slice(0, 10), to = addDays(arg.endStr.slice(0, 10), -1);
@@ -314,6 +345,11 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
   const onEventClick = (arg: EventClickArg) => {
     hide();
     if (Date.now() - held.current < 600) return;
+    // In the app on a phone, a tap anywhere on a day picks it: its events are right below, big enough to tap.
+    if (app && narrow && arg.view.type === "dayGridMonth") {
+      const cell = document.elementsFromPoint(arg.jsEvent.clientX, arg.jsEvent.clientY).find((x) => x.matches("td[data-date]"));
+      return setPicked(cell?.getAttribute("data-date") ?? ymd(arg.event.start!.getTime()));
+    }
     if (["training", "task"].includes((arg.event.extendedProps as { kind?: string }).kind ?? "")) {
       window.location.assign((arg.event.extendedProps as { url: string }).url);
       return;
@@ -413,6 +449,163 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
     </>
   );
 
+  const notices = (
+    <>
+      {/* Floats, so the calendar doesn't jump while you answer a few events in a row. */}
+      {toast && <p className="portal-surface fixed inset-x-4 bottom-20 z-[70] mx-auto w-fit max-w-md rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-4 py-2.5 text-sm font-semibold text-[color:var(--p-text)] shadow-xl md:bottom-6" role="status">{toast}</p>}
+      {draftId && (
+        <div className={`mt-3 flex flex-wrap items-center gap-3 ${hintBox}`} role="status">
+          <span>It&apos;s in Team Events as a draft. Fill in the rest there, then publish it.</span>
+          <a href={`/portal/events/${draftId}/edit`} className={btnCta}>Finish the team event</a>
+          <button type="button" className={`text-xs ${muted} underline`} onClick={() => setDraftId(null)}>Later</button>
+        </div>
+      )}
+      {missing && ctx.me.role === "lead" && <p className={`mt-3 ${hintBox}`}>To see who&apos;s out and coming, run <code>supabase/migrations/0108_calendar_whos_out.sql</code> in Supabase. Only Leads see this.</p>}
+      {loadError && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{loadError}</p>}
+    </>
+  );
+
+  const grid = (
+      <div className={`cal-theme cal-ev-${ctx.eventStyle} ${app ? "cal-app h-full" : `cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 in-data-[cal-look=new]:rounded-[14px] in-data-[cal-look=new]:border-[color:var(--t-line)] sm:mx-0 sm:p-4`}`}>
+        <FullCalendar
+          ref={calRef}
+          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}
+          key={app ? view : "grid"}
+          initialView={app && view !== "agenda" ? APP_GRID[view] : "dayGridMonth"}
+          initialDate={app ? picked : undefined}
+          timeZone={displayZone}
+          headerToolbar={!app && { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay,listMonth" }}
+          buttonText={{ today: "Today", month: "Month", week: "Week", day: "Day", list: "Agenda" }}
+          height={app ? "100%" : "auto"}
+          expandRows={Boolean(app)}
+          fixedWeekCount={!app}
+          dayMaxEvents={app ? true : maxEvents}
+          // "+3" picks the day in the app. (Anything but a view's name or nothing keeps FullCalendar's own popover shut.)
+          moreLinkClick={app ? (x) => { setPicked(cellDay(DateTime.fromJSDate(x.date, { zone: displayZone }).setZone("utc", { keepLocalTime: true }).toJSDate())); return true as unknown as string; } : "popover"}
+          dayCellClassNames={app ? (x) => (x.view.type === "dayGridMonth" && cellDay(x.date) === picked ? "cal-picked" : "") : undefined}
+          moreLinkContent={calMoreLink(narrow)}
+          dayHeaderContent={dayHeader}
+          dayCellContent={dayCell}
+          datesSet={onDates}
+          eventMouseEnter={onHover}
+          eventMouseLeave={hide}
+          eventDidMount={onMount}
+          selectable={Boolean(att) && !ctx.viewOnly}
+          selectMinDistance={8}
+          selectLongPressDelay={500}
+          selectAllow={(s) => s.allDay}
+          select={onSelect}
+          allDayText={narrow ? "all day" : "all-day"}
+          eventDisplay="block"
+          eventContent={eventContent}
+          nowIndicator
+          eventSources={sources}
+          eventClick={onEventClick}
+          dateClick={onDateClick}
+          eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }}
+          slotMinTime={app ? "00:00:00" : "06:00:00"}
+          scrollTime="15:00:00"
+        />
+      </div>
+  );
+
+  const pops = (
+    <>
+      {hover && att && !status && !daySheet && !block && !panel && !form && (
+        <Pop spot={hover.spot} label="Who's out" hover width={"ev" in hover ? 330 : 300}>
+          {"ev" in hover
+            ? <><PopHead title={hover.ev.title} /><Totals sum={att.summary(hover.ev)} /><PeopleLists sum={att.summary(hover.ev)} compact /></>
+            : <><PopHead title={longDay(hover.day)} sub={`${att.out(hover.day).length} out`} /><ul className="grid grid-cols-2 gap-x-3 gap-y-2">{att.out(hover.day).map((p) => <PersonRow key={p.id} p={p} />)}</ul></>}
+        </Pop>
+      )}
+      {daySheet && att && (
+        <DaySheet day={daySheet.day} spot={daySheet.spot} att={att} events={shown} who={who} viewOnly={ctx.viewOnly} zone={displayZone}
+          onClose={() => setDaySheet(null)}
+          onOpen={(e) => { setDaySheet(null); setPanel({ eventId: e.eventId, occurrence: e.occurrence }); }}
+          onStatus={openStatus}
+          onBlock={() => { setBlock({ start: { from: daySheet.day, to: daySheet.day } }); setDaySheet(null); }}
+          onNew={canCreate ? () => { setDaySheet(null); newOn(daySheet.day); } : undefined} />
+      )}
+      {status && att && (
+        <Pop spot={status.spot} label={`Your answer for ${status.ev.title}`} onClose={() => { if (Date.now() - held.current > 600) setStatus(null); }} width={330}>
+          <PopHead title={status.ev.title} sub={`${longDay(ymd(status.ev.start))}${status.ev.allDay ? "" : `, ${DateTime.fromISO(status.ev.start).setZone(displayZone).toFormat("h:mm a")}`}${who === ctx.me.id ? "" : ` · for ${att.people.get(who)?.name ?? "your student"}`}`} onClose={() => setStatus(null)} />
+          <StatusPicker ev={status.ev} who={who} whose={who === ctx.me.id ? "" : att.people.get(who)?.name ?? "Your student"} status={att.status(who, status.ev)}
+            onSaved={() => { setStatus(null); say(`Saved your answer for ${status.ev.title}.`); reload(); }}
+            onBlock={() => { const d = ymd(status.ev.start); setStatus(null); setDaySheet(null); setBlock({ start: { from: d, to: d } }); }} />
+        </Pop>
+      )}
+      {block && (
+        <BlockDates ctx={ctx} att={att} start={block.start} person={who} onClose={() => setBlock(null)} onSaved={(m) => { say(m); reload(); }}
+          onNewEvent={block.dragged && canCreate && block.start ? () => { const d = block.start!.from; setBlock(null); newOn(d); } : undefined} />
+      )}
+
+      {panel && (
+        <EventPanel
+          key={`${panel.eventId}|${panel.occurrence}`}
+          ctx={ctx}
+          eventId={panel.eventId}
+          occurrence={panel.occurrence}
+          zone={displayZone}
+          saved={app && (shown.find((e) => e.eventId === panel.eventId && e.occurrence === panel.occurrence) ?? null)}
+          onClose={() => setPanel(null)}
+          onChanged={(msg) => {
+            if (msg) {
+              setToast(msg);
+              setTimeout(() => setToast(null), 5000);
+            }
+            refresh();
+          }}
+          onBlock={(day) => { setPanel(null); setBlock({ start: { from: day, to: day } }); }}
+          onEdit={(target) => {
+            setPanel(null);
+            setForm(target);
+          }}
+        />
+      )}
+      {form && <EventForm ctx={ctx} target={form} onClose={() => setForm(null)} onDone={done} />}
+    </>
+  );
+
+  if (app) {
+    const tools = { att: outs.style === "off" && !outs.mine ? null : att, who, zone: displayZone, viewOnly: ctx.viewOnly || app.offline, onStatus: openStatus, onOpen: (e: GridEvent) => setPanel({ eventId: e.eventId, occurrence: e.occurrence }) };
+    const due = [...dues.training, ...dues.tasks];
+    const cal = () => calRef.current?.getApi();
+    const agendaEnd = addDays(agendaFrom, AGENDA_DAYS - 1);
+    const pick = (day: string) => { setPicked(day); if (view === "agenda") setAgendaFrom(day); else cal()?.gotoDate(day); };
+    const mayAdd = canCreate && !app.offline;
+    const mayBlock = Boolean(att) && !ctx.viewOnly && !app.offline;
+    return (
+      <>
+        <AppFrame ctx={ctx} store={app} view={view} title={view === "agenda" ? `${shortDay(agendaFrom)} to ${shortDay(agendaEnd)}` : heading} at={view === "agenda" ? agendaFrom : picked}
+          onView={(v) => { if (v === "agenda") setAgendaFrom(picked < today || view === "month" ? today : picked); keep("view", v); setViewNow(v); }}
+          onGo={(by) => { if (view === "agenda") setAgendaFrom(addDays(agendaFrom, by * AGENDA_DAYS)); else if (by > 0) cal()?.next(); else cal()?.prev(); }}
+          onToday={() => pick(today)} onDate={pick}
+          groups={filterGroups.map((g) => ({ id: g.id, name: g.name, on: !hidden.has(g.id), toggle: () => toggleGroup(g.id) }))}
+          onNew={mayAdd ? () => newOn(view === "agenda" ? today : picked) : undefined}
+          onBlock={mayBlock ? () => setBlock({ start: null }) : undefined}
+          onLook={att ? () => setLookOpen(true) : undefined}
+          zone={differentZone ? { label: zoneLabel, other: localTz ? "Show Central time" : "Show my time zone", swap: toggleZone } : null}>
+          {ctx.teamViewOnly && <p className="mb-0! border-b border-[color:var(--p-hint-border)] bg-[color:var(--p-hint-bg)] px-3 py-1 text-center text-xs">{ctx.viewOnly ? "The calendar is view-only for now." : "View-only for members right now. Leads can still make changes."}</p>}
+          {notices}
+          {view === "agenda" ? (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><Agenda from={agendaFrom} days={AGENDA_DAYS} today={today} events={shown} dues={due} {...tools} /></div>
+          ) : (
+            <div className={`flex min-h-0 flex-1 ${view === "month" ? "flex-col lg:flex-row [@media(max-height:500px)]:flex-row" : "flex-col"}`}>
+              <Swipe key={view} className={view === "month" ? "min-h-0 min-w-0 flex-[1.45] lg:flex-1" : "min-h-0 flex-1"} onGo={(by) => (by > 0 ? cal()?.next() : cal()?.prev())}>{grid}</Swipe>
+              {view === "month" && (
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[color:var(--p-border-strong)] lg:w-[23rem] lg:flex-none lg:border-l lg:border-t-0 [@media(max-height:500px)]:border-l [@media(max-height:500px)]:border-t-0">
+                  <PickedDay key={picked} day={picked} today={today} events={shown} dues={due} {...tools} onNew={mayAdd ? () => newOn(picked) : undefined} onBlock={mayBlock ? () => setBlock({ start: { from: picked, to: picked } }) : undefined} />
+                </div>
+              )}
+            </div>
+          )}
+        </AppFrame>
+        {lookOpen && <OutLookMenu looks={looks} narrow={narrow} lead={ctx.me.role === "lead"} team={ctx.teamOutLooks} onChange={setLooks} onClose={() => setLookOpen(false)} />}
+        {pops}
+      </>
+    );
+  }
+
   return (
     <div>
       {isNew ? (
@@ -457,104 +650,10 @@ export default function CalendarClient({ ctx, open = null, look, title }: { ctx:
         </>
       )}
 
-      {/* Floats, so the calendar doesn't jump while you answer a few events in a row. */}
-      {toast && <p className="portal-surface fixed inset-x-4 bottom-20 z-[70] mx-auto w-fit max-w-md rounded-xl border border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] px-4 py-2.5 text-sm font-semibold text-[color:var(--p-text)] shadow-xl md:bottom-6" role="status">{toast}</p>}
-      {draftId && (
-        <div className={`mt-3 flex flex-wrap items-center gap-3 ${hintBox}`} role="status">
-          <span>It&apos;s in Team Events as a draft. Fill in the rest there, then publish it.</span>
-          <a href={`/portal/events/${draftId}/edit`} className={btnCta}>Finish the team event</a>
-          <button type="button" className={`text-xs ${muted} underline`} onClick={() => setDraftId(null)}>Later</button>
-        </div>
-      )}
-      {missing && ctx.me.role === "lead" && <p className={`mt-3 ${hintBox}`}>To see who&apos;s out and coming, run <code>supabase/migrations/0108_calendar_whos_out.sql</code> in Supabase. Only Leads see this.</p>}
-      {loadError && <p className="mt-3 text-sm text-[color:var(--p-error-text)]">{loadError}</p>}
+      {notices}
 
-      <div className={`cal-theme cal-ev-${ctx.eventStyle} cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 in-data-[cal-look=new]:rounded-[14px] in-data-[cal-look=new]:border-[color:var(--t-line)] sm:mx-0 sm:p-4`}>
-        <FullCalendar
-          ref={calRef}
-          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}
-          initialView="dayGridMonth"
-          timeZone={displayZone}
-          headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay,listMonth" }}
-          buttonText={{ today: "Today", month: "Month", week: "Week", day: "Day", list: "Agenda" }}
-          height="auto"
-          dayMaxEvents={maxEvents}
-          moreLinkContent={calMoreLink(narrow)}
-          dayHeaderContent={dayHeader}
-          dayCellContent={dayCell}
-          datesSet={onDates}
-          eventMouseEnter={onHover}
-          eventMouseLeave={hide}
-          eventDidMount={onMount}
-          selectable={Boolean(att) && !ctx.viewOnly}
-          selectMinDistance={8}
-          selectLongPressDelay={500}
-          selectAllow={(s) => s.allDay}
-          select={onSelect}
-          allDayText={narrow ? "all day" : "all-day"}
-          eventDisplay="block"
-          eventContent={eventContent}
-          nowIndicator
-          eventSources={sources}
-          eventClick={onEventClick}
-          dateClick={onDateClick}
-          eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }}
-          slotMinTime="06:00:00"
-          scrollTime="15:00:00"
-        />
-      </div>
-
-      {hover && att && !status && !daySheet && !block && !panel && !form && (
-        <Pop spot={hover.spot} label="Who's out" hover width={"ev" in hover ? 330 : 300}>
-          {"ev" in hover
-            ? <><PopHead title={hover.ev.title} /><Totals sum={att.summary(hover.ev)} /><PeopleLists sum={att.summary(hover.ev)} compact /></>
-            : <><PopHead title={longDay(hover.day)} sub={`${att.out(hover.day).length} out`} /><ul className="grid grid-cols-2 gap-x-3 gap-y-2">{att.out(hover.day).map((p) => <PersonRow key={p.id} p={p} />)}</ul></>}
-        </Pop>
-      )}
-      {daySheet && att && (
-        <DaySheet day={daySheet.day} spot={daySheet.spot} att={att} events={shown} who={who} viewOnly={ctx.viewOnly} zone={displayZone}
-          onClose={() => setDaySheet(null)}
-          onOpen={(e) => { setDaySheet(null); setPanel({ eventId: e.eventId, occurrence: e.occurrence }); }}
-          onStatus={openStatus}
-          onBlock={() => { setBlock({ start: { from: daySheet.day, to: daySheet.day } }); setDaySheet(null); }}
-          onNew={canCreate ? () => { setDaySheet(null); newOn(daySheet.day); } : undefined} />
-      )}
-      {status && att && (
-        <Pop spot={status.spot} label={`Your answer for ${status.ev.title}`} onClose={() => { if (Date.now() - held.current > 600) setStatus(null); }} width={330}>
-          <PopHead title={status.ev.title} sub={`${longDay(ymd(status.ev.start))}${status.ev.allDay ? "" : `, ${DateTime.fromISO(status.ev.start).setZone(displayZone).toFormat("h:mm a")}`}${who === ctx.me.id ? "" : ` · for ${att.people.get(who)?.name ?? "your student"}`}`} onClose={() => setStatus(null)} />
-          <StatusPicker ev={status.ev} who={who} whose={who === ctx.me.id ? "" : att.people.get(who)?.name ?? "Your student"} status={att.status(who, status.ev)}
-            onSaved={() => { setStatus(null); say(`Saved your answer for ${status.ev.title}.`); reload(); }}
-            onBlock={() => { const d = ymd(status.ev.start); setStatus(null); setDaySheet(null); setBlock({ start: { from: d, to: d } }); }} />
-        </Pop>
-      )}
-      {block && (
-        <BlockDates ctx={ctx} att={att} start={block.start} person={who} onClose={() => setBlock(null)} onSaved={(m) => { say(m); reload(); }}
-          onNewEvent={block.dragged && canCreate && block.start ? () => { const d = block.start!.from; setBlock(null); newOn(d); } : undefined} />
-      )}
-
-      {panel && (
-        <EventPanel
-          key={`${panel.eventId}|${panel.occurrence}`}
-          ctx={ctx}
-          eventId={panel.eventId}
-          occurrence={panel.occurrence}
-          zone={displayZone}
-          onClose={() => setPanel(null)}
-          onChanged={(msg) => {
-            if (msg) {
-              setToast(msg);
-              setTimeout(() => setToast(null), 5000);
-            }
-            refresh();
-          }}
-          onBlock={(day) => { setPanel(null); setBlock({ start: { from: day, to: day } }); }}
-          onEdit={(target) => {
-            setPanel(null);
-            setForm(target);
-          }}
-        />
-      )}
-      {form && <EventForm ctx={ctx} target={form} onClose={() => setForm(null)} onDone={done} />}
+      {grid}
+      {pops}
     </div>
   );
 }

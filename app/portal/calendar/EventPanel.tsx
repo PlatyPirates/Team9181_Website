@@ -2,7 +2,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { DateTime } from "luxon";
 import {
-  type CalendarContext, type CalendarEventRow, type EditScope,
+  type CalendarContext, type CalendarEventRow, type EditScope, type GridEvent,
 } from "@/lib/calendar/types";
 import { describeRecurrence, parseRRule } from "@/lib/calendar/recurrence";
 import { formatRange } from "@/lib/calendar/time";
@@ -43,12 +43,14 @@ const KEEPS_TEAM_EVENT = "Its team event stays in Team Events: cancel it there t
 const ago = (iso: string) => DateTime.fromISO(iso).toRelative() ?? "";
 
 export default function EventPanel({
-  ctx, eventId, occurrence, zone, onClose, onChanged, onEdit, onBlock,
+  ctx, eventId, occurrence, zone, saved, onClose, onChanged, onEdit, onBlock,
 }: {
   ctx: CalendarContext;
   eventId: string;
   occurrence: string;
   zone: string;
+  /** The Calendar app: what it knows about the event with no connection. */
+  saved?: GridEvent | null;
   onClose: () => void;
   onChanged: (message?: string) => void;
   onEdit: (target: FormTarget) => void;
@@ -171,7 +173,16 @@ export default function EventPanel({
           <button type="button" onClick={onClose} className="text-2xl leading-none text-[color:var(--p-text-muted)] hover:text-[color:var(--p-text)]" aria-label="Close">×</button>
         </div>
 
-        {error && <p className={`mt-3 ${errorBox}`} role="alert">{error}</p>}
+        {error && !d && saved ? (
+          <>
+            <h2 id="event-panel-title" className="mt-3 font-display text-2xl font-extrabold text-[color:var(--p-text)]">{saved.title}</h2>
+            <p className="mt-1 text-sm font-semibold text-[color:var(--p-text)]">{formatRange(saved.start, saved.end, saved.allDay, zone)}</p>
+            {saved.location && <p className="text-sm">{saved.location}</p>}
+            {saved.description && <p className="whitespace-pre-line text-sm">{saved.description}</p>}
+            {saved.notes && <p className="whitespace-pre-line text-sm">{saved.notes}</p>}
+            <p className={`mt-3 text-sm ${muted}`}>No connection, so this is the copy saved on this device. Answers, comments and changes need a connection.</p>
+          </>
+        ) : error && <p className={`mt-3 ${errorBox}`} role="alert">{error}</p>}
         {!d && !error && <p className={`mt-6 ${muted}`}>Loading…</p>}
 
         {d && ev && (
