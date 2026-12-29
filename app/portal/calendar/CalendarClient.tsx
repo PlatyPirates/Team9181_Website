@@ -16,7 +16,8 @@ import { savePrefs } from "./actions";
 import EventPanel from "./EventPanel";
 import EventForm, { type FormTarget } from "./EventForm";
 import { Seg } from "@/components/portal/look";
-import type { CalLook } from "@/lib/calendar/look";
+import { CAL_PANE_COOKIE, type CalLook } from "@/lib/calendar/look";
+import SidePane, { SIDE_QUERY } from "./SidePane";
 import { PageHead } from "./CalendarShell";
 import { addDays, longDay, shortDay, ymd, type OutLooks } from "@/lib/calendar/attendance";
 import useAttendance, { answersFor } from "./useAttendance";
@@ -52,7 +53,7 @@ const dueToFc = (t: DueItem, kind: "training" | "task" | "pay"): FcEvent => ({
   classNames: ["cal-training"], extendedProps: { kind, url: t.url, color: t.color },
 });
 
-export default function CalendarClient({ ctx, open = null, look, title, app }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null; look: CalLook; title: string; /** The Calendar app (/calendar-app): its own screen around the same calendar, and a copy on the device. */ app?: CalStore }) {
+export default function CalendarClient({ ctx, open = null, look, pane = false, paneW = null, title, app }: { ctx: CalendarContext; open?: { eventId: string; occurrence: string } | null; look: CalLook; /** The details panel on the right is on (computers). */ pane?: boolean; /** How wide it was dragged. */ paneW?: number | null; title: string; /** The Calendar app (/calendar-app): its own screen around the same calendar, and a copy on the device. */ app?: CalStore }) {
   const calRef = useRef<FullCalendar>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(ctx.hiddenGroups));
   const [localTz, setLocalTz] = useState(ctx.showLocalTz);
@@ -65,7 +66,10 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Who's out: what the calendar shows now, and which little window is open.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const { att, missing, reload } = useAttendance(ctx, range?.from ?? null, range?.to ?? null, Boolean(app));
+  const { att, missing, reload: reloadAtt } = useAttendance(ctx, range?.from ?? null, range?.to ?? null, Boolean(app));
+  /** Goes up with each reload, so an event open in the panel on the right loads its answers again too. */
+  const [fresh, setFresh] = useState(0);
+  const reload = useCallback(() => { reloadAtt(); setFresh((n) => n + 1); }, [reloadAtt]);
   const [looks, setLooks] = useState<OutLooks>(ctx.outLooks);
   const [shown, setShown] = useState<GridEvent[]>([]);
   const [status, setStatus] = useState<{ ev: GridEvent; spot: Spot } | null>(null);
@@ -94,6 +98,26 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   const [agendaFrom, setAgendaFrom] = useState(today);
   const [dues, setDues] = useState<{ training: DueItem[]; tasks: DueItem[]; pays: DueItem[] }>({ training: [], tasks: [], pays: [] });
   const [lookOpen, setLookOpen] = useState(false);
+  // The panel on the right (computers): on or hidden, and the day it shows. A clicked event is `panel`, as everywhere.
+  const [paneOn, setPaneOn] = useState(pane && !app);
+  const [sideDay, setSideDay] = useState<string | null>(null);
+  const roomy = useNarrowScreen(SIDE_QUERY);
+  const side = paneOn && roomy;
+  // FullCalendar only notices the window changing size, not the panel beside it being dragged, shown or hidden.
+  const gridBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = gridBox.current;
+    if (!el) return;
+    let w = el.offsetWidth, frame = 0;
+    const watch = new ResizeObserver(() => {
+      if (el.offsetWidth === w) return;
+      w = el.offsetWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => calRef.current?.getApi().updateSize());
+    });
+    watch.observe(el);
+    return () => { watch.disconnect(); cancelAnimationFrame(frame); };
+  }, []);
   const [, startTransition] = useTransition();
   const narrow = useNarrowScreen();
   const outs = looks[narrow ? "phone" : "wide"];
@@ -262,10 +286,20 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   // What the details show: today when no day is picked. While they slide away, still the day they had.
   const paneDay = shut && none && still ? today : picked;
 
+  /** With the panel: a click on a day shows it there. */
+  const showSide = (day: string) => { hide(); setPanel(null); setSideDay(day); };
+  const togglePane = () => {
+    document.cookie = `${CAL_PANE_COOKIE}=${paneOn ? "off" : "on"}; path=/; max-age=31536000; samesite=lax`;
+    setPaneOn(!paneOn);
+    setPanel(null);
+    setSideDay(null);
+  };
+
   const onDateClick = (arg: DateClickArg) => {
     if (notATap()) return;
     const date = arg.dateStr.slice(0, 10);
     if (app && arg.view.type === "dayGridMonth") return tapDay(date);
+    if (side && arg.view.type === "dayGridMonth") return showSide(date);
     const marks = (arg.jsEvent.target as Element | null)?.closest?.("[data-out-day]");
     // The marks under a date open that day. On a phone the whole day does, because the marks are too small to tap.
     if (att && outs.style !== "off" && arg.allDay && (marks || (narrow && arg.view.type === "dayGridMonth"))) {
@@ -282,7 +316,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     setForm({ kind: "new", date: c.toFormat("yyyy-MM-dd"), time: c.toFormat("HH:mm") });
   };
 
-  const openDay = (day: string, spot: Spot) => { hide(); setDaySheet({ day, spot }); };
+  const openDay = (day: string, spot: Spot) => { if (side) return showSide(day); hide(); setDaySheet({ day, spot }); };
   const openStatus = (ev: GridEvent, spot: Spot) => { hide(); setStatus({ ev, spot }); };
   const hide = () => { clearTimeout(hoverTimer.current); setHover(null); };
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
@@ -367,7 +401,12 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   };
   const onDates = (arg: DatesSetArg) => {
     setRange({ from: arg.start.toISOString(), to: arg.end.toISOString() });
-    if (!app) return;
+    if (!app) {
+      // The panel can only show days the calendar has loaded.
+      const at = (d: Date) => DateTime.fromJSDate(d, { zone: displayZone }).toFormat("yyyy-MM-dd");
+      setSideDay((d) => (d && d >= at(arg.start) && d < at(arg.end) ? d : null));
+      return;
+    }
     const first = DateTime.fromJSDate(arg.view.currentStart, { zone: displayZone }), last = DateTime.fromJSDate(arg.view.currentEnd, { zone: displayZone }).minus({ days: 1 });
     const from = first.toFormat("yyyy-MM-dd"), to = last.toFormat("yyyy-MM-dd");
     setHeading(arg.view.type === "dayGridMonth" ? first.toFormat("MMMM yyyy") : from === to ? first.toFormat("ccc, MMM d") : first.month === last.month ? `${first.toFormat("MMM d")} to ${last.day}` : `${first.toFormat("MMM d")} to ${last.toFormat("MMM d")}`);
@@ -396,6 +435,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     const e = arg.event.extendedProps as GridEvent;
     const mine = (arg.jsEvent.target as Element | null)?.closest?.("[data-status]");
     if (mine) return openStatus(e, spotOf(mine));
+    if (side) setSideDay(ymd(e.start));
     setPanel({ eventId: e.eventId, occurrence: e.occurrence });
   };
 
@@ -464,7 +504,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     </>
   );
   const newButton = canCreate && (
-    <button type="button" className={`${btnCta} shrink-0`} onClick={() => setForm({ kind: "new", date: DateTime.now().setZone(CAL_TZ).toFormat("yyyy-MM-dd"), time: null })}>
+    <button type="button" className={`${btnCta} shrink-0`} onClick={() => setForm({ kind: "new", date: (side && sideDay) || DateTime.now().setZone(CAL_TZ).toFormat("yyyy-MM-dd"), time: null })}>
       + New event
     </button>
   );
@@ -476,6 +516,11 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
       className={isNew
         ? "portal-surface whitespace-nowrap rounded-[9px] border border-[color:var(--t-band-line)] bg-[color:var(--p-surface)] px-3 py-[7px] text-xs font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
         : "underline hover:text-[color:var(--p-accent)]"} />
+  );
+  const paneButton = !app && (
+    <button type="button" aria-pressed={paneOn} onClick={togglePane} className={`hidden min-[1200px]:block ${isNew
+      ? "portal-surface whitespace-nowrap rounded-[9px] border border-[color:var(--t-band-line)] bg-[color:var(--p-surface)] px-3 py-[7px] text-xs font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"
+      : "underline hover:text-[color:var(--p-accent)]"}`}>{paneOn ? "Hide details panel" : "Show details panel"}</button>
   );
   const zoneNote = (
     <>
@@ -505,7 +550,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
   );
 
   const grid = (
-      <div className={`cal-theme cal-ev-${ctx.eventStyle} ${app ? "cal-app h-full" : `cal-size-${size} portal-surface -mx-2 mt-4 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 in-data-[cal-look=new]:rounded-[14px] in-data-[cal-look=new]:border-[color:var(--t-line)] sm:mx-0 sm:p-4`}`}>
+      <div className={`cal-theme cal-ev-${ctx.eventStyle} ${app ? "cal-app h-full" : `cal-size-${size} ${side ? "cal-side" : ""} portal-surface -mx-2 rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)] p-1.5 in-data-[cal-look=new]:rounded-[14px] in-data-[cal-look=new]:border-[color:var(--t-line)] sm:mx-0 sm:p-4`}`}>
         <FullCalendar
           ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}
@@ -520,8 +565,8 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
           fixedWeekCount={!app}
           dayMaxEvents={app ? true : maxEvents}
           // "+3" picks the day in the app. (Anything but a view's name or nothing keeps FullCalendar's own popover shut.)
-          moreLinkClick={app ? (x) => { tapDay(cellDay(DateTime.fromJSDate(x.date, { zone: displayZone }).setZone("utc", { keepLocalTime: true }).toJSDate())); return true as unknown as string; } : "popover"}
-          dayCellClassNames={app ? (x) => (!none && x.view.type === "dayGridMonth" && cellDay(x.date) === picked ? "cal-picked" : "") : undefined}
+          moreLinkClick={app ? (x) => { tapDay(cellDay(x.date)); return true as unknown as string; } : side ? (x) => { showSide(cellDay(x.date)); return true as unknown as string; } : "popover"}
+          dayCellClassNames={app ? (x) => (!none && x.view.type === "dayGridMonth" && cellDay(x.date) === picked ? "cal-picked" : "") : side ? (x) => (x.view.type === "dayGridMonth" && cellDay(x.date) === sideDay ? "cal-picked" : "") : undefined}
           moreLinkContent={calMoreLink(narrow)}
           dayHeaderContent={dayHeader}
           dayCellContent={dayCell}
@@ -548,9 +593,35 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
       </div>
   );
 
+  const eventPanel = panel && (
+    <EventPanel
+      key={`${panel.eventId}|${panel.occurrence}`}
+      ctx={ctx}
+      eventId={panel.eventId}
+      occurrence={panel.occurrence}
+      zone={displayZone}
+      inline={side}
+      fresh={fresh}
+      saved={app && (shown.find((e) => e.eventId === panel.eventId && e.occurrence === panel.occurrence) ?? null)}
+      onClose={() => setPanel(null)}
+      onChanged={(msg) => {
+        if (msg) {
+          setToast(msg);
+          setTimeout(() => setToast(null), 5000);
+        }
+        refresh();
+      }}
+      onBlock={(day) => { setPanel(null); setBlock({ start: { from: day, to: day } }); }}
+      onEdit={(target) => {
+        setPanel(null);
+        setForm(target);
+      }}
+    />
+  );
+
   const pops = (
     <>
-      {hover && att && !status && !daySheet && !block && !panel && !form && (
+      {hover && att && !status && !daySheet && !block && (!panel || side) && !form && (
         <Pop spot={hover.spot} label="Who's out" hover width={"ev" in hover ? 330 : 300}>
           {"ev" in hover
             ? <><PopHead title={hover.ev.title} /><Totals sum={att.summary(hover.ev)} /><PeopleLists sum={att.summary(hover.ev)} compact /></>
@@ -578,29 +649,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
           onNewEvent={block.dragged && canCreate && block.start ? () => { const d = block.start!.from; setBlock(null); newOn(d); } : undefined} />
       )}
 
-      {panel && (
-        <EventPanel
-          key={`${panel.eventId}|${panel.occurrence}`}
-          ctx={ctx}
-          eventId={panel.eventId}
-          occurrence={panel.occurrence}
-          zone={displayZone}
-          saved={app && (shown.find((e) => e.eventId === panel.eventId && e.occurrence === panel.occurrence) ?? null)}
-          onClose={() => setPanel(null)}
-          onChanged={(msg) => {
-            if (msg) {
-              setToast(msg);
-              setTimeout(() => setToast(null), 5000);
-            }
-            refresh();
-          }}
-          onBlock={(day) => { setPanel(null); setBlock({ start: { from: day, to: day } }); }}
-          onEdit={(target) => {
-            setPanel(null);
-            setForm(target);
-          }}
-        />
-      )}
+      {!side && eventPanel}
       {form && <EventForm ctx={ctx} target={form} onClose={() => setForm(null)} onDone={done} />}
     </>
   );
@@ -651,10 +700,10 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
     <div>
       {isNew ? (
         <>
-          <PageHead title={title} sub={<p className="hidden md:block">Click a day to add an event, or an event to see who&apos;s coming. Press ✓ on an event to change your answer.</p>} actions={<>{blockButton}{newButton}</>} />
+          <PageHead title={title} sub={<p className="hidden md:block">{side ? "Click a day or an event to see its details and who's coming." : "Click a day to add an event, or an event to see who's coming."} Press ✓ on an event to change your answer.</p>} actions={<>{blockButton}{newButton}</>} />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {groupFilter}
-            <span className="flex flex-wrap items-center gap-2">{outMenu}
+            <span className="flex flex-wrap items-center gap-2">{paneButton}{outMenu}
             <Seg label="Calendar size" active={size} onPick={(k) => changeSize(k as CalSize)} items={CAL_SIZES.map((s) => ({ key: s.value, label: s.label }))} />
             </span>
           </div>
@@ -686,6 +735,7 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
               ))}
             </span>
             {outMenu}
+            {paneButton}
             {zoneNote}
           </div>
         </>
@@ -694,7 +744,15 @@ export default function CalendarClient({ ctx, open = null, look, title, app }: {
       <InstallNudge />
       {notices}
 
-      {grid}
+      <div className="mt-4 flex items-stretch gap-4">
+        <div ref={gridBox} className="min-w-0 flex-1">{grid}</div>
+        {paneOn && (
+          <SidePane width={paneW} day={sideDay} today={today} events={shown} dues={[...dues.training, ...dues.tasks, ...dues.pays]} event={side && eventPanel} onBack={() => setPanel(null)}
+            att={outs.style === "off" && !outs.mine ? null : att} who={who} zone={displayZone} viewOnly={ctx.viewOnly} onStatus={openStatus}
+            onOpen={(e) => setPanel({ eventId: e.eventId, occurrence: e.occurrence })}
+            onNew={canCreate ? newOn : undefined} onBlock={att && !ctx.viewOnly ? (day) => setBlock({ start: { from: day, to: day } }) : undefined} />
+        )}
+      </div>
       {pops}
     </div>
   );

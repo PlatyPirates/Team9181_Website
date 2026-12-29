@@ -903,9 +903,18 @@
 /* The Calendar app (/calendar-app): the grid fills the space it's given instead of growing the page. */
 .cal-theme.cal-app { --cal-day-min: 0; --cal-slot: 1.7rem; }
 .cal-theme.cal-app .fc .fc-scrollgrid { border-width: 0; }
-.cal-theme.cal-app .fc td.fc-daygrid-day { cursor: pointer; }
+.cal-theme:is(.cal-app, .cal-side) .fc td.fc-daygrid-day { cursor: pointer; }
 .cal-theme.cal-app .fc .fc-daygrid-day-frame { min-height: 0; }
-.cal-theme.cal-app .fc .cal-picked { border-radius: 6px; box-shadow: inset 0 0 0 2px var(--p-accent); }
+.cal-theme:is(.cal-app, .cal-side) .fc .cal-picked { border-radius: 6px; box-shadow: inset 0 0 0 2px var(--p-accent); }
+/* The details panel and the edge that changes its width (SidePane.tsx). */
+.cal-pane-box { position: relative; flex: none; width: var(--pane-w, clamp(19rem, 25vw, 26rem)); max-width: 50%; }
+.cal-pane { position: sticky; top: 5rem; min-height: 16rem; max-height: calc(100dvh - 6rem); overflow-y: auto; overscroll-behavior: contain; }
+.cal-pane-edge { position: absolute; inset: 0 100% 0 -1rem; z-index: 5; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+.cal-pane-edge > span { position: sticky; top: calc(50dvh - 1.5rem); display: block; width: 4px; height: 3rem; margin: 6rem auto 1rem; border-radius: 99px; background: var(--p-accent); opacity: 0.45; }
+.cal-pane-edge:is(:hover, :active, :focus-visible) > span { width: 6px; opacity: 1; }
+/* Beside the details panel the days can be narrow: then an event's marks go under its title instead of squeezing it. */
+.cal-theme.cal-side .fc .fc-dayGridMonth-view .cal-ev-sided { flex-wrap: wrap; }
+.cal-theme.cal-side .fc .fc-dayGridMonth-view .cal-ev-sided > .cal-ev-main { flex: 1 1 4.5rem; }
 .cal-theme.cal-app .fc .fc-timegrid-axis-cushion { font-size: 0.6rem; }
 /* Weeks are the same height whatever is in them, so they grow and shrink smoothly with the day's details (MonthSplit). */
 .cal-theme.cal-app .fc .fc-dayGridMonth-view :is(.fc-daygrid-body, .fc-scrollgrid-sync-table) { height: 100% !important; }

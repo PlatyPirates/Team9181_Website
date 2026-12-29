@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { DateTime } from "luxon";
 import { Seg, barCls, slot, slotLabel } from "@/components/portal/look";
-import { longDay, ymd, type Attendance } from "@/lib/calendar/attendance";
+import { longDay, ymd, type Attendance, type Entry, type Summary } from "@/lib/calendar/attendance";
 import type { CalendarContext, GridEvent } from "@/lib/calendar/types";
 import { dropKept } from "@/lib/calendar/kept";
 import { createClient } from "@/utils/supabase/client";
@@ -27,10 +27,30 @@ const VIEWS: { key: AppView; label: string; icon: ReactNode }[] = [
 ];
 const iconBtn = "grid size-10 shrink-0 place-items-center rounded-full text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]";
 
-export interface DayTools { att: Attendance | null; who: string; zone: string; viewOnly: boolean; onOpen: (e: GridEvent) => void; onStatus: (e: GridEvent, spot: Spot) => void }
+export interface DayTools { att: Attendance | null; who: string; zone: string; viewOnly: boolean; onOpen: (e: GridEvent) => void; onStatus: (e: GridEvent, spot: Spot) => void; /** Also each event's details and who's coming (the panel beside the portal's calendar). */ full?: boolean }
+
+/** The rest about an event: its details, notes, and who's coming by name. */
+function More({ e, sum }: { e: GridEvent; sum?: Summary }) {
+  const names = (list: Entry[], why = true) => list.map((p) => (why && p.why ? `${p.name} (${p.why})` : p.name)).join(", ");
+  const line = (label: string, text: string | null | undefined, cls: string) => text?.trim() && (
+    <span className={`mt-1.5 block break-words text-[13px] leading-snug text-[color:var(--p-text)] ${cls}`}>{label && <b>{label}: </b>}{text.trim()}</span>
+  );
+  return (
+    <>
+      {line("", e.description, "line-clamp-6 whitespace-pre-line")}
+      {line("Notes", e.notes, "line-clamp-6 whitespace-pre-line")}
+      {sum && <>
+        {line("Coming", names(sum.coming, false), "line-clamp-4")}
+        {line("Part of it", names(sum.part), "")}
+        {line("Not sure", names(sum.maybe, false), "")}
+        {line("Out", names(sum.out), "")}
+      </>}
+    </>
+  );
+}
 
 /** One day's events, big enough to tap, with my answer on each. */
-export function DayRows({ day, events, dues, att, who, zone, viewOnly, onOpen, onStatus }: DayTools & { day: string; events: GridEvent[]; dues: DueItem[] }) {
+export function DayRows({ day, events, dues, att, who, zone, viewOnly, onOpen, onStatus, full }: DayTools & { day: string; events: GridEvent[]; dues: DueItem[] }) {
   const time = (iso: string) => DateTime.fromISO(iso).setZone(zone).toFormat("h:mm a");
   const row = "flex min-h-[52px] items-center gap-1 rounded-xl border-l-4 bg-[color:var(--p-hint-bg)] pr-1";
   return (
@@ -41,12 +61,13 @@ export function DayRows({ day, events, dues, att, who, zone, viewOnly, onOpen, o
         const starts = ymd(e.start) === day, ends = ymd(Date.parse(e.end) - 1) === day;
         return (
           <li key={`${e.eventId}|${e.occurrence}`} className={row} style={{ borderColor: e.color }}>
-            <button type="button" onClick={() => onOpen(e)} className="flex min-w-0 flex-1 items-start gap-3 px-2.5 py-2 text-left">
-              <span className={`w-[4.1rem] shrink-0 pt-px text-xs leading-[1.45] ${muted}`}>{e.allDay || (!starts && !ends) ? "All day" : <>{starts ? time(e.start) : "until"}<br />{ends ? time(e.end) : "on"}</>}</span>
-              <span className="min-w-0 flex-1">
+            <button type="button" onClick={() => onOpen(e)} className={`flex min-w-0 flex-1 items-start px-2.5 py-2 text-left ${full ? "flex-col gap-0.5" : "gap-3"}`}>
+              <span className={`${full ? "" : "w-[4.1rem]"} shrink-0 pt-px text-xs leading-[1.45] ${muted}`}>{e.allDay || (!starts && !ends) ? "All day" : <>{starts ? time(e.start) : "until"}{full ? (starts && ends ? " to " : " ") : <br />}{ends ? time(e.end) : "on"}</>}</span>
+              <span className={full ? "w-full min-w-0" : "min-w-0 flex-1"}>
                 <b className="block break-words text-[15px] leading-tight text-[color:var(--p-text)]">{e.status === "pending" ? "Pending: " : ""}{e.title}</b>
                 {e.location && <span className={`block truncate text-xs ${muted}`}>{e.location}</span>}
                 {asks && <span className="mt-1 block"><Totals sum={asks.summary(e)} /></span>}
+                {full && <More e={e} sum={asks?.summary(e)} />}
               </span>
             </button>
             {st && (viewOnly
@@ -64,7 +85,7 @@ export function DayRows({ day, events, dues, att, who, zone, viewOnly, onOpen, o
   );
 }
 
-const onDay = (events: GridEvent[], day: string) => events.filter((e) => ymd(e.start) <= day && ymd(Date.parse(e.end) - 1) >= day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
+export const onDay = (events: GridEvent[], day: string) => events.filter((e) => ymd(e.start) <= day && ymd(Date.parse(e.end) - 1) >= day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
 
 /** Under the month (beside it on a wide screen): the picked day. */
 export function PickedDay({ day, today, events, dues, onNew, onBlock, ...tools }: DayTools & { day: string; today: string; events: GridEvent[]; dues: DueItem[]; onNew?: () => void; onBlock?: () => void }) {

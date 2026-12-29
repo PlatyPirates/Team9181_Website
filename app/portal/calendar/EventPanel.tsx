@@ -43,7 +43,7 @@ const KEEPS_TEAM_EVENT = "Its team event stays in Team Events: cancel it there t
 const ago = (iso: string) => DateTime.fromISO(iso).toRelative() ?? "";
 
 export default function EventPanel({
-  ctx, eventId, occurrence, zone, saved, onClose, onChanged, onEdit, onBlock,
+  ctx, eventId, occurrence, zone, saved, inline = false, fresh = 0, onClose, onChanged, onEdit, onBlock,
 }: {
   ctx: CalendarContext;
   eventId: string;
@@ -51,6 +51,10 @@ export default function EventPanel({
   zone: string;
   /** The Calendar app: what it knows about the event with no connection. */
   saved?: GridEvent | null;
+  /** Just the details, for the panel beside the calendar, instead of a drawer over the page. */
+  inline?: boolean;
+  /** Goes up when an answer changed somewhere else on the page. */
+  fresh?: number;
   onClose: () => void;
   onChanged: (message?: string) => void;
   onEdit: (target: FormTarget) => void;
@@ -87,10 +91,11 @@ export default function EventPanel({
   }, [eventId, occurrence, version]);
 
   useEffect(() => {
+    if (inline) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [inline, onClose]);
 
   const name = (id: string | null | undefined) => (id && d?.names[id]) || "Someone";
   const ev = d?.event;
@@ -111,6 +116,7 @@ export default function EventPanel({
     status: ev.status, isPrivate: ev.is_private, categoryId: ev.category_id, groupIds: d?.groupIds ?? [],
   } : null;
   const { att, reload: reloadAtt } = useAttendance(ctx, ask && !ask.isPrivate ? new Date(Date.parse(occStart)).toISOString() : null, ask ? new Date(Date.parse(occEnd)).toISOString() : null);
+  useEffect(() => { if (fresh) reloadAtt(); }, [fresh, reloadAtt]);
   const asks = att && ask && att.asks(ask) ? { att, ev: ask, sum: att.summary(ask) } : null;
   const actors = [{ id: ctx.me.id, label: "Me" }, ...ctx.students.map((s) => ({ id: s.id, label: `${s.full_name || s.username} (my student)` }))];
   const moderator = ctx.perms.includes("moderate_comments");
@@ -152,15 +158,8 @@ export default function EventPanel({
     });
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <aside
-        className="portal-surface h-full w-full max-w-[460px] overflow-y-auto border-l border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="event-panel-title"
-      >
+  const body = (
+    <>
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
             {category && <span className={`${chip} text-white`} style={{ background: category.color }}>{category.name}</span>}
@@ -170,7 +169,7 @@ export default function EventPanel({
             {ev?.status === "rejected" && <span className={`${chip} bg-stone-500 text-white`}>Not approved</span>}
             {d?.exception?.kind === "modified" && <span className={`${chip} border border-[color:var(--p-border-strong)] text-[color:var(--p-text-muted)]`}>Changed for this date</span>}
           </div>
-          <button type="button" onClick={onClose} className="text-2xl leading-none text-[color:var(--p-text-muted)] hover:text-[color:var(--p-text)]" aria-label="Close">×</button>
+          {!inline && <button type="button" onClick={onClose} className="text-2xl leading-none text-[color:var(--p-text-muted)] hover:text-[color:var(--p-text)]" aria-label="Close">×</button>}
         </div>
 
         {error && !d && saved ? (
@@ -354,6 +353,19 @@ export default function EventPanel({
             )}
           </>
         )}
+    </>
+  );
+  if (inline) return <section aria-labelledby="event-panel-title">{body}</section>;
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+      <aside
+        className="portal-surface h-full w-full max-w-[460px] overflow-y-auto border-l border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="event-panel-title"
+      >
+        {body}
       </aside>
     </div>
   );

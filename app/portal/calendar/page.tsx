@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { requireMember } from "@/lib/auth";
 import { getCalendarContext } from "@/lib/calendar/server";
+import { cookies } from "next/headers";
+import { CAL_PANE_COOKIE, CAL_PANE_W_COOKIE, asCalPane, asCalPaneW } from "@/lib/calendar/look";
 import CalendarPage, { getCalLook } from "./CalendarPage";
 import CalendarClient from "./CalendarClient";
 import { eyebrow, h1, errorBox, hintBox } from "./styles";
@@ -32,7 +34,7 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
   }
   return (
     <CalendarPage active="calendar" perms={ctx.perms} over="CREW" title={title} ownHead width="max-w-[1700px] px-4 sm:px-6"
-      sub={<p className="max-w-2xl">Meetings, build nights, outreach events and competition weeks. Click a day to add an event, or an event to see who&apos;s coming and comment.</p>}>
+      sub={<p className="max-w-2xl">Meetings, build nights, outreach events and competition weeks. Click a day for its events or to add one, or an event to see who&apos;s coming and comment.</p>}>
       {ctx.teamViewOnly && (
         <p className={`mb-4 ${hintBox}`}>
           {ctx.viewOnly
@@ -40,7 +42,7 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
             : "The calendar is view-only for members right now. Leads can still make changes. Turn it off under Admin > Site & server usage."}
         </p>
       )}
-      <CalendarClient ctx={ctx} open={open} look={await getCalLook()} title={title} />
+      <CalendarClient ctx={ctx} open={open} look={await getCalLook()} pane={asCalPane((await cookies()).get(CAL_PANE_COOKIE)?.value)} paneW={asCalPaneW((await cookies()).get(CAL_PANE_W_COOKIE)?.value)} title={title} />
     </CalendarPage>
   );
 }
