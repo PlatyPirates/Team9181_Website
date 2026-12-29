@@ -25,6 +25,8 @@ import { getLoadingSetting } from "@/lib/loading-art-server";
 import PortalPageArea from "@/components/PortalPageArea";
 import PresenceTracker from "@/components/presence/PresenceTracker";
 import { DEFAULT_SNOW, FestiveProvider, MAX_SNOW, SNOW_COOKIE } from "@/components/FestiveContext";
+import ReportButton from "@/components/report/ReportButton";
+import { publicReports } from "@/lib/reports-server";
 import FestiveThemeOverlay from "@/components/FestiveThemeOverlay";
 
 // Portal reads cookies + DB on every render; skip the Next 16
@@ -43,7 +45,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const theme = await getPortalTheme();
   // Signed-out visitors see the auth shells directly; those apply their own
   // .portal-root wrapper so the chosen theme still takes effect.
-  if (!jar.getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"))) return <>{children}</>;
+  if (!jar.getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"))) return <>{children}{(await publicReports()) && <ReportButton theme={theme} signedIn={false} />}</>;
   // App switcher on the left of app pages; remembers if it was collapsed.
   const sidebar = jar.get(SIDEBAR_COOKIE)?.value === "collapsed" ? "collapsed" : "open";
   // Seasonal theme (Christmas, …): offered only while a Lead-enabled season is in
@@ -106,6 +108,7 @@ async function SignedIn({ theme, sidebar, season, festive, calendarTabs, eventsT
         </PortalPageArea>
       </div>
       </SidebarProvider>
+      <ReportButton theme={theme} signedIn apps={apps.map(({ key, title, href }) => ({ key, title, href }))} />
     </FestiveProvider>
   );
 }

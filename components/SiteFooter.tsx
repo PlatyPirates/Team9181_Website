@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Wrap, externalLink } from "@/components/ui";
 import { liveSeasons } from "@/lib/site-seasons-server";
+import { ReportLink } from "@/components/report/ReportButton";
+import { publicReports } from "@/lib/reports-server";
 import { SOCIALS } from "@/lib/socials";
 
 const SITE_LINKS = [
@@ -53,7 +55,7 @@ export default async function SiteFooter() {
         <div className="mt-7 flex flex-wrap justify-between gap-2 border-t border-parchment/20 pt-[18px] font-mono text-[0.75rem] text-fog">
           <span>&copy; 2026 PlatyPirates, FRC Team 9181.</span>
           <span>
-            <Link href="/privacy" className={link}>Privacy</Link> · Built with Next.js &amp; Vercel.
+            <Link href="/privacy" className={link}>Privacy</Link> · <ReportLink visitors={await publicReports()} className={link} /> Built with Next.js &amp; Vercel.
           </span>
         </div>
       </Wrap>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { appFileUrl } from "@/lib/app-files-client";
 import { fileType } from "@/lib/receipt-photo";
+import { hasFiles, useFileDrag } from "@/lib/use-file-drag";
 import { readReceipt } from "@/lib/receipt-reader";
 import { money, shortDate } from "@/lib/purchases";
 import { addsUp, countedTotal, eachText, leftOut, receiptText, sameStore, type Receipt, type ReceiptFields, type ReceiptsSum } from "@/lib/receipts";
@@ -226,38 +227,6 @@ export function ReceiptDetails({ file, fresh, check, canRead, sum }: { sum?: Rec
       <p className={`mt-1.5 text-xs ${faint}`}>{r.edited ? "Corrected by hand." : "Read automatically, so check it against the photo."}</p>
     </div>
   );
-}
-
-const hasFiles = (d: DataTransfer | null) => !!d?.types.includes("Files");
-
-/** True while files are dragged over the page. A near miss does nothing, instead of the browser opening the file and losing the form. */
-function useFileDrag(): boolean {
-  const [drag, setDrag] = useState(false);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const end = () => { clearTimeout(timer); setDrag(false); };
-    const over = (e: DragEvent) => {
-      if (!hasFiles(e.dataTransfer)) return;
-      setDrag(true);
-      clearTimeout(timer);
-      timer = setTimeout(end, 700); // dragover keeps repeating, so silence means the drag left or was cancelled
-      if (e.defaultPrevented) return; // a drop spot took it
-      e.preventDefault();
-      e.dataTransfer!.dropEffect = "none";
-    };
-    const drop = (e: DragEvent) => { if (hasFiles(e.dataTransfer)) e.preventDefault(); end(); };
-    const leave = (e: DragEvent) => { if (!e.relatedTarget) end(); };
-    window.addEventListener("dragover", over);
-    window.addEventListener("drop", drop);
-    window.addEventListener("dragleave", leave);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("dragover", over);
-      window.removeEventListener("drop", drop);
-      window.removeEventListener("dragleave", leave);
-    };
-  }, []);
-  return drag;
 }
 
 /** New request: start from a receipt you already have, picked or dropped on the panel. The photo is uploaded once the request is saved. */

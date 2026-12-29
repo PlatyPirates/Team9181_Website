@@ -145,6 +145,7 @@ const APPS: Entry[] = [
   { label: "Public calendar refresh", words: "cache website", app: "website", hash: "public-refresh" },
   { label: "Calendar view-only", words: "freeze lock website", app: "website", hash: "calendar-view-only" },
   { label: "App icons", words: "website icon favicon logo home screen shortcut install phone browser tab image picture portal attendance kiosk pit crew tasks dashboard tv scouting tablet", app: "website", hash: "website-icon" },
+  { label: "Reports from visitors", words: "website feedback bug problem report issue button public signed in", app: "website", hash: "reports" },
   { label: "Loading screen picture", words: "gif animation image mascot video website portal", app: "website", hash: "loading-screen" },
   { label: "Seasonal themes", words: "christmas snow decorations website dates", app: "website", hash: "seasons" },
 ];

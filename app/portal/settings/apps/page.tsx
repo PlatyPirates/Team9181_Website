@@ -25,6 +25,8 @@ import { getScoutIcon } from "@/lib/scouting-icon-server";
 import { getSiteIcons } from "@/lib/site-icon-server";
 import LoadingForm from "@/app/portal/admin/loading/LoadingForm";
 import { getLoadingSetting } from "@/lib/loading-art-server";
+import ReportSwitch from "@/app/portal/admin/reports/ReportSwitch";
+import { publicReports } from "@/lib/reports-server";
 import TeamStatsTiles from "@/app/portal/roster/_components/TeamStatsTiles";
 import { InvProvider } from "@/app/portal/inventory/_components/shell";
 import { SettingsSections as InventorySettings } from "@/app/portal/inventory/_components/Settings";
@@ -67,6 +69,10 @@ async function Body({ app, me, access, q }: { app: string; me: Member; access: A
         <section id="website-icon" className="mt-8 scroll-mt-24">
           <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">App icons</h3>
           <AppIcons saved={await getSiteIcons()} scouting={await getScoutIcon()} />
+        </section>
+        <section id="reports" className="mt-8 scroll-mt-24">
+          <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">Report button</h3>
+          <ReportSwitch on={await publicReports()} />
         </section>
         <section id="loading-screen" className="mt-8 scroll-mt-24">
           <h3 className="mb-3 font-display text-xl font-extrabold text-[color:var(--t-title)]">Loading screen</h3>

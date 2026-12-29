@@ -305,4 +305,5 @@ export const ALERT_KINDS: { key: string; label: string }[] = [
   { key: "overdue", label: "A task is late" },
   { key: "review", label: "A task is ready for me to check, or mine was sent back" },
   { key: "idea", label: "Someone suggests a task on a board I run" },
+  { key: "report", label: "Someone reports a problem with the website, if I run the Website feedback board" },
 ];

@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { SiteFestiveProvider } from "@/components/SiteFestive";
+import ReportButton from "@/components/report/ReportButton";
+import { publicReports } from "@/lib/reports-server";
 import { getPublicSeasons } from "@/lib/portal-seasons-server";
 
 // What a phone installs from the public pages. The kiosk, pit and TV screens have their own.
@@ -17,6 +19,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       <SiteHeader />
       <main>{children}</main>
       <SiteFooter />
+      <ReportButton visitors={await publicReports()} />
     </SiteFestiveProvider>
   );
 }

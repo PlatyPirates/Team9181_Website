@@ -36,6 +36,18 @@ A commit message that names a task, like `Fix odometry TSK-142`, puts a link to 
 
 Until the secret is set, that address refuses everything.
 
+### Report button (0118)
+
+A "Report" tab sits on the right edge of every portal page, and of the public pages for anyone signed in. What people send becomes
+a task on the **Website feedback** board, with their screenshots, the page and their screen size.
+
+1. Run `supabase/migrations/0118_reports.sql` in the Supabase SQL editor. It makes the board.
+2. The Team Admin is told about each report. To add or change who is, open the board's ⚙ and edit "People who run it".
+3. Visitors who aren't signed in can't send reports until a Lead turns it on: Settings → App settings → Website → Report button.
+
+Only mentors and Leads can open the board. Everyone else sees their own reports, and how they're going, under Report → My reports.
+Visitors can send 5 an hour each, and 50 a day altogether.
+
 ## 3. When alerts go out
 
 | Alert | Who | When |
@@ -45,6 +57,7 @@ Until the secret is set, that address refuses everything.
 | Due tomorrow | People on the task | The afternoon before |
 | Late | People on the task | 1 and 3 days late, then weekly |
 | Late, to the people who run the board | See above | 3 days late (setting), then weekly |
+| Website report | The people picked to run the Website feedback board | Right away |
 | New suggestion | People who run the board | Off until someone turns it on |
 
 Everyone picks their own under My tasks → My alerts.

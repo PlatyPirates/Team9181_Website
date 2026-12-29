@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "How PlatyPirates, FRC Team 9181, handles information on team9181.org and in the member portal.",
 };
 
-const UPDATED = "November 22, 2026";
+const UPDATED = "December 29, 2026";
 const CONTACT = "team@platypirates.org";
 
 const h2 = "mt-10 mb-3 text-2xl";
@@ -39,6 +39,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Things you add in the portal:</strong> calendar events, RSVPs, comments, alert settings and similar team records.
+          </li>
+          <li>
+            <strong>Problem reports:</strong> what you write and any screenshots you add, the page you were on, and your screen size and browser.
+            If you&apos;re signed in, your name too. If you&apos;re not, your name or email only if you choose to give it.
           </li>
           <li>
             <strong>Basic technical data:</strong> a sign-in cookie that keeps you logged in, and standard server logs from our hosting provider.
