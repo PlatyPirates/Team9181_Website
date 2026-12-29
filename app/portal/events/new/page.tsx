@@ -4,7 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { getTypes, requireEvt } from "@/lib/events-server";
 import { SUBTEAMS } from "@/lib/profile";
 import { EventForm } from "../_components/EventForm";
-import { PageHead } from "../_components/ui";
+import EvtPage from "../_components/EvtPage";
 
 export const metadata: Metadata = { title: "New · Team Events" };
 
@@ -15,11 +15,9 @@ export default async function NewEvent({ searchParams }: { searchParams: Promise
   const sb = await createClient();
   const [types, { data: scouting }] = await Promise.all([getTypes(sb), sb.rpc("sct_can", { want: "manage_event" })]);
   return (
-    <main className="mx-auto max-w-[900px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Team Events" title={pitch ? "Pitch an event" : "New team event"}>
-        {pitch ? "Tell us the basics. A mentor or Lead approves it, and then you help organize it." : "The basics first. Shifts, roles and organizers come next."}
-      </PageHead>
+    <EvtPage active={pitch ? "pitches" : "home"} ctx={ctx} inner width="max-w-[900px]" body="max-w-[1000px]" title={pitch ? "Pitch an event" : "New team event"}
+      sub={<>{pitch ? "Tell us the basics. A mentor or Lead approves it, and then you help organize it." : "The basics first. Shifts, roles and organizers come next."}</>}>
       <div className="mt-6"><EventForm mode={pitch ? "pitch" : "create"} types={types} subteams={SUBTEAMS} scouting={scouting === true} /></div>
-    </main>
+    </EvtPage>
   );
 }

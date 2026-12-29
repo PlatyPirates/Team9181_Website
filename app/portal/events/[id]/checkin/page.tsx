@@ -5,7 +5,8 @@ import { createClient } from "@/utils/supabase/server";
 import { activeMembers, getEvtSettings, loadEvent, requireEvt } from "@/lib/events-server";
 import { whenLabel } from "@/lib/events";
 import { CheckinBoard, type CrewPerson } from "../../_components/CheckinBoard";
-import { PageHead, btnGhost, hintBox } from "../../_components/ui";
+import EvtPage from "../../_components/EvtPage";
+import { btnGhost, hintBox } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Check-in · Team Events" };
 
@@ -34,14 +35,12 @@ export default async function CheckinPage({ params }: { params: Promise<{ id: st
   }).sort((a, z) => a.name.localeCompare(z.name));
   const others = members.filter((m) => !ids.includes(m.id)).map((m) => ({ id: m.id, name: m.name }));
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Check-in" title={ev.title} actions={<Link href={`/portal/events/${id}`} className={btnGhost}>Back to the event</Link>}>
-        {whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}{ev.location ? ` · ${ev.location}` : ""}
-      </PageHead>
+    <EvtPage active="home" ctx={ctx} inner over="EVT · Check-in" title={ev.title} actions={<Link href={`/portal/events/${id}`} className={btnGhost}>Back to the event</Link>}
+      sub={<>{whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}{ev.location ? ` · ${ev.location}` : ""}</>}>
       {ev.status === "done" && <p className={`${hintBox} mt-5`}>This crew list is Done. Changes here don&apos;t change hours until a Lead reopens it.</p>}
       <div className="mt-6">
         <CheckinBoard eventId={id} crew={crew} others={others} canOverride={ctx.can("check_in") || ctx.can("edit_any")} startQr={settings.checkin_default === "qr"} />
       </div>
-    </main>
+    </EvtPage>
   );
 }

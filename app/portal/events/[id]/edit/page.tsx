@@ -8,7 +8,8 @@ import { wallParts } from "@/lib/events";
 import { EventForm } from "../../_components/EventForm";
 import { AddToCrew, OrganizersEditor, ShiftsRolesEditor } from "../../_components/CrewSetup";
 import { ListsEditor } from "../../_components/lists";
-import { PageHead, btnGhost } from "../../_components/ui";
+import EvtPage from "../../_components/EvtPage";
+import { btnGhost } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Edit · Team Events" };
 
@@ -27,10 +28,8 @@ export default async function EditEvent({ params }: { params: Promise<{ id: stri
   ]);
   const ev = b.event;
   return (
-    <main className="mx-auto max-w-[1000px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Edit" title={ev.title} actions={<Link href={`/portal/events/${id}`} className={btnGhost}>Back to the event</Link>}>
-        Changes to the time, place or title update the team Calendar too, and people signed up get a note if the time or place moves.
-      </PageHead>
+    <EvtPage active="home" ctx={ctx} inner over="EVT · Edit" width="max-w-[1000px]" body="max-w-[1000px]" title={ev.title} actions={<Link href={`/portal/events/${id}`} className={btnGhost}>Back to the event</Link>}
+      sub={<>Changes to the time, place or title update the team Calendar too, and people signed up get a note if the time or place moves.</>}>
       <div className="mt-6 space-y-6">
         <EventForm mode="edit" types={types} subteams={SUBTEAMS} event={ev} />
         <ShiftsRolesEditor eventId={id} defaultDate={wallParts(ev.starts_at).date}
@@ -46,6 +45,6 @@ export default async function EditEvent({ params }: { params: Promise<{ id: stri
           <AddToCrew eventId={id} shifts={b.shifts.map((s) => ({ id: s.id, label: s.label }))} members={members} />
         )}
       </div>
-    </main>
+    </EvtPage>
   );
 }

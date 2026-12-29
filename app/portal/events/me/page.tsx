@@ -7,8 +7,8 @@ import { EVENT_COLS, HOUR_TYPES, SIGNUP_COLS, hoursLabel, nowMs, type EvtEvent, 
 import { answerParentOk } from "../actions";
 import { Act } from "../_components/Act";
 import { AlertsForm } from "../_components/AlertsForm";
-import { EvtNav } from "../_components/nav";
-import { EventRow, PageHead, Stat, btnSmall, muted, panel, sectionTitle } from "../_components/ui";
+import EvtPage from "../_components/EvtPage";
+import { EventRow, Stat, btnSmall, muted, panel, sectionTitle } from "../_components/ui";
 
 export const metadata: Metadata = { title: "My events · Team Events" };
 
@@ -51,11 +51,8 @@ export default async function MyEvents() {
   };
 
   return (
-    <main className="mx-auto max-w-[1100px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Team Events" title={ctx.can("use") ? "My events" : "My students"}>
-        What you&apos;re signed up for, what&apos;s waiting on you, and your hours this season.
-      </PageHead>
-      <EvtNav active="mine" ctx={ctx} />
+    <EvtPage active="mine" ctx={ctx} width="max-w-[1100px]" title={ctx.can("use") ? "My events" : "My students"}
+      sub={<>What you&apos;re signed up for, what&apos;s waiting on you, and your hours this season.</>}>
 
       {okPending.length > 0 && (
         <section className="mt-6">
@@ -114,6 +111,6 @@ export default async function MyEvents() {
         <p className={`mb-3 text-sm ${muted}`}>Reminders the day before and 2 hours before, waitlist spots, changes, cancellations and parent OKs.</p>
         <AlertsForm email={prefs?.evt_email ?? true} push={prefs?.evt_push ?? true} />
       </section>
-    </main>
+    </EvtPage>
   );
 }

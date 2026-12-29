@@ -3,9 +3,9 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { getTypes, peopleNames, requireEvt } from "@/lib/events-server";
 import { EVENT_COLS, type EvtEvent } from "@/lib/events";
-import { EvtNav } from "../_components/nav";
 import { PitchDecision } from "../_components/forms";
-import { EventRow, PageHead, btnCta, muted, panel, sectionTitle } from "../_components/ui";
+import EvtPage from "../_components/EvtPage";
+import { EventRow, btnCta, muted, panel, sectionTitle } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Pitches · Team Events" };
 
@@ -23,12 +23,9 @@ export default async function PitchesPage() {
   const names = await peopleNames(sb, pitches.map((p) => p.pitched_by));
   const typeOf = (k: string) => types.find((t) => t.key === k);
   return (
-    <main className="mx-auto max-w-[1000px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Team Events" title={approver ? "Pitches" : "My pitches"}
-        actions={ctx.can("pitch") ? <Link href="/portal/events/new?pitch=1" className={btnCta}>Pitch an event</Link> : undefined}>
-        {approver ? "Ideas from the team. Approve one and it goes on the Calendar as a Draft, with the person who pitched it as an organizer." : "Ideas you've sent. A mentor or Lead approves them."}
-      </PageHead>
-      <EvtNav active="pitches" ctx={ctx} />
+    <EvtPage active="pitches" ctx={ctx} width="max-w-[1000px]" title={approver ? "Pitches" : "My pitches"}
+        actions={ctx.can("pitch") ? <Link href="/portal/events/new?pitch=1" className={btnCta}>Pitch an event</Link> : undefined}
+      sub={<>{approver ? "Ideas from the team. Approve one and it goes on the Calendar as a Draft, with the person who pitched it as an organizer." : "Ideas you've sent. A mentor or Lead approves them."}</>}>
       <section className="mt-6 space-y-4">
         <h2 className={sectionTitle}>Waiting</h2>
         {pitches.length ? pitches.map((e) => (
@@ -47,6 +44,6 @@ export default async function PitchesPage() {
           </div>
         </section>
       )}
-    </main>
+    </EvtPage>
   );
 }

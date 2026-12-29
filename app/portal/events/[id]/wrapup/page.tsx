@@ -13,7 +13,8 @@ import { LeadHours, type HoursPerson } from "../../_components/LeadHours";
 import { MediaGrid } from "../../_components/MediaGrid";
 import { PrepDocs } from "../../_components/PrepDocs";
 import { MediaUploader, WrapupForm } from "../../_components/forms";
-import { PageHead, Stat, btnCta, btnGhost, hintBox, muted, panel } from "../../_components/ui";
+import EvtPage from "../../_components/EvtPage";
+import { Stat, btnCta, btnGhost, hintBox, muted, panel } from "../../_components/ui";
 
 export const metadata: Metadata = { title: "Wrap-up · Team Events" };
 
@@ -78,10 +79,8 @@ export default async function WrapupPage({ params }: { params: Promise<{ id: str
   }
 
   return (
-    <main className="mx-auto max-w-[900px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Wrap-up" title={ev.title} actions={<Link href={`/portal/events/${id}`} className={btnGhost}>Back to the event</Link>}>
-        {whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}. This goes into the Impact log for award write-ups and grant reports.
-      </PageHead>
+    <EvtPage active="home" ctx={ctx} inner over="EVT · Wrap-up" width="max-w-[900px]" body="max-w-[1000px]" title={ev.title} actions={<Link href={`/portal/events/${id}`} className={btnGhost}>Back to the event</Link>}
+      sub={<>{whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}. This goes into the Impact log for award write-ups and grant reports.</>}>
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label="Checked in" value={checkins.length} />
         <Stat label="Crew hours (about)" value={hoursLabel(hrs)} sub={!counted ? "not counted in Attendance / Hours" : done ? "in Attendance / Hours" : "counted when Done"} />
@@ -139,6 +138,6 @@ export default async function WrapupPage({ params }: { params: Promise<{ id: str
             partners={ev.partners ?? ""} links={ev.media_links ?? []} highlights={(priv?.highlights as string) ?? ""} showHighlights />
         </section>
       </div>
-    </main>
+    </EvtPage>
   );
 }

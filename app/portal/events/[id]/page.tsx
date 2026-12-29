@@ -18,7 +18,8 @@ import { MatchDay } from "@/components/scouting/MatchDay";
 import { MediaGrid } from "../_components/MediaGrid";
 import { PrepDocs } from "../_components/PrepDocs";
 import { MediaUploader, PitchDecision, ReflectionForm, SignupBox, type SignupPerson } from "../_components/forms";
-import { PageHead, Pill, StatusChip, TypeChip, btnCta, btnGhost, btnSmall, hintBox, muted, panel, sectionTitle } from "../_components/ui";
+import EvtPage from "../_components/EvtPage";
+import { Pill, StatusChip, TypeChip, btnCta, btnGhost, btnSmall, hintBox, muted, panel, sectionTitle } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Team event" };
 
@@ -98,21 +99,19 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   );
 
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-      <Link href="/portal/events" className="mb-3 inline-block text-sm font-semibold text-[color:var(--p-text-muted)] hover:text-[color:var(--p-text)]">← All team events</Link>
-      <PageHead eyebrowText="EVT · Team Events"
-        title={<span className="break-words">{ev.title}</span>}
-        actions={manages ? <>
-          {ev.status !== "pitch" && ev.status !== "declined" && <Link href={`/portal/events/${id}/edit`} className={btnGhost}>Edit</Link>}
-          {["open", "closed", "done"].includes(ev.status) && <Link href={`/portal/events/${id}/checkin`} className={btnGhost}>Check-in</Link>}
-          {["open", "closed", "done"].includes(ev.status) && started && <Link href={`/portal/events/${id}/wrapup`} className={btnCta}>Wrap-up</Link>}
-        </> : undefined}>
-        <span className="flex flex-wrap items-center gap-2">
-          <TypeChip type={type} /> <StatusChip status={ev.status} />
-          <span>{whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}{ev.location ? ` · ${ev.location}` : ""}</span>
-        </span>
-      </PageHead>
-
+    <EvtPage active={ev.status === "pitch" || ev.status === "declined" ? "pitches" : "home"} ctx={ctx} inner
+      crumb={<Link href="/portal/events" className="text-sm font-semibold text-[color:var(--p-text-muted)] hover:text-[color:var(--p-text)]">← All team events</Link>}
+      title={ev.title}
+      actions={manages ? <>
+        {ev.status !== "pitch" && ev.status !== "declined" && <Link href={`/portal/events/${id}/edit`} className={btnGhost}>Edit</Link>}
+        {["open", "closed", "done"].includes(ev.status) && <Link href={`/portal/events/${id}/checkin`} className={btnGhost}>Check-in</Link>}
+        {["open", "closed", "done"].includes(ev.status) && started && <Link href={`/portal/events/${id}/wrapup`} className={btnCta}>Wrap-up</Link>}
+      </> : undefined}
+      sub={<span className="flex flex-wrap items-center gap-2">
+        {/* Cream behind the see-through chips, so they read on Heritage's maroon page. */}
+        {[<TypeChip key="t" type={type} />, <StatusChip key="s" status={ev.status} />].map((c) => <span key={c.key} className="inline-flex rounded-full in-data-[portal-theme=heritage]:bg-[#f7ecd2]">{c}</span>)}
+        <span>{whenLabel(ev.starts_at, ev.ends_at, ev.all_day)}{ev.location ? ` · ${ev.location}` : ""}</span>
+      </span>}>
       {ev.status === "pitch" && (
         <section className={`${hintBox} mt-5 space-y-3`}>
           <p><b>Pitched by {name(ev.pitched_by)}.</b> {ev.pitch_note}</p>
@@ -307,6 +306,6 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           )}
         </aside>
       </div>
-    </main>
+    </EvtPage>
   );
 }

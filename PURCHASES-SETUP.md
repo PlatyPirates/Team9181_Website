@@ -66,6 +66,10 @@ Purchases pages read its new columns). It doesn't change any stock when it runs.
   without Inventory access don't see it; someone who receives or orders can link later.
 - An item can also be linked from the purchase page, Receiving, or Inventory > Orders. If it already arrived,
   linking adds the stock then, unless you tick that it was already counted.
+- Inventory > Orders has the same Received and "Everything arrived" buttons as Receiving, for people who can receive.
+  It goes item by item: what hasn't arrived is under Open and what has is under Received, so an order that came in
+  part shows in both. Gifts and paid-back purchases that are being checked in work the same way.
+- "Add to Inventory" there turns an item Inventory doesn't have into a part, and adds what already arrived.
 - Out-of-pocket purchases and gifts: tick "Check these items in through Receiving" (off by default), or turn it
   on later on the purchase page. Paying back and recording the gift don't wait for it.
 

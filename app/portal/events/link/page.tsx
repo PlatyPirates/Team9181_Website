@@ -5,7 +5,8 @@ import { createClient } from "@/utils/supabase/server";
 import { getTypes, requireEvt } from "@/lib/events-server";
 import { whenLabel } from "@/lib/events";
 import { LinkForm } from "../_components/LinkForm";
-import { PageHead, muted, panel } from "../_components/ui";
+import EvtPage from "../_components/EvtPage";
+import { muted, panel } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Make it a team event · Team Events" };
 
@@ -26,8 +27,8 @@ export default async function LinkPage({ searchParams }: { searchParams: Promise
   const start = occ || (cal.starts_at as string);
   const end = occ ? new Date(Date.parse(occ) + Date.parse(cal.ends_at as string) - Date.parse(cal.starts_at as string)).toISOString() : (cal.ends_at as string);
   return (
-    <main className="mx-auto max-w-[700px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Team Events" title={cal.title as string}>{whenLabel(start, end, !!cal.all_day)}</PageHead>
+    <EvtPage active="home" ctx={ctx} inner width="max-w-[700px]" body="max-w-[700px]" title={cal.title as string}
+      sub={<>{whenLabel(start, end, !!cal.all_day)}</>}>
       <div className={`${panel} mt-6`}>
         {ctx.can("create") ? (
           <>
@@ -38,6 +39,6 @@ export default async function LinkPage({ searchParams }: { searchParams: Promise
           <p className={muted}>This Calendar event isn&apos;t in Team Events. <Link className="underline" href="/portal/events">See team events</Link>.</p>
         )}
       </div>
-    </main>
+    </EvtPage>
   );
 }

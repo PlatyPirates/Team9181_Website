@@ -3,8 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { getTypes, needsMe, requireEvt } from "@/lib/events-server";
 import { EVENT_COLS, SIGNUP_COLS, nowMs, type EvtEvent, type Signup } from "@/lib/events";
-import { EvtNav } from "./_components/nav";
-import { Choices, EventRow, PageHead, btnCta, btnGhost, hintBox, muted, sectionTitle } from "./_components/ui";
+import EvtPage, { Choices } from "./_components/EvtPage";
+import { EventRow, btnCta, btnGhost, hintBox, muted, sectionTitle } from "./_components/ui";
 
 export const metadata: Metadata = { title: "Team Events" };
 
@@ -44,15 +44,12 @@ export default async function EventsHome({ searchParams }: { searchParams: Promi
 
   const anyNeed = need.parentOks + need.wrapups + need.reflections + need.pitches > 0;
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Team Events" title="Team Events"
+    <EvtPage active="home" ctx={ctx} title="Team Events"
         actions={<>
           {ctx.can("create") && <Link href="/portal/events/new" className={btnCta}>+ New team event</Link>}
           {ctx.can("pitch") && <Link href="/portal/events/new?pitch=1" className={btnGhost}>Pitch an event</Link>}
-        </>}>
-        Service, outreach, competitions and parties: sign up, see who&apos;s going, and log your hours.
-      </PageHead>
-      <EvtNav active="home" ctx={ctx} />
+        </>}
+      sub={<>Service, outreach, competitions and parties: sign up, see who&apos;s going, and log your hours.</>}>
 
       {anyNeed && (
         <section className={`${hintBox} mt-5`}>
@@ -95,6 +92,6 @@ export default async function EventsHome({ searchParams }: { searchParams: Promi
       <p className={`mt-8 text-sm ${muted}`}>
         Looking for past events? They&apos;re in the <Link className="underline" href="/portal/events/impact">Impact log</Link>.
       </p>
-    </main>
+    </EvtPage>
   );
 }

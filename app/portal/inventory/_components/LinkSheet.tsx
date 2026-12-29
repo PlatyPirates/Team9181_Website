@@ -68,7 +68,7 @@ export function LinkSheet({ line, checkInOff, onClose, onDone }: {
         ))}
       </div>
       <ErrorLine>{err}</ErrorLine>
-      <p className={`mt-2 text-sm ${muted}`}>Not in Inventory yet? <Link href={`/portal/inventory/new?name=${encodeURIComponent(line.name)}`} className="underline">Create the part</Link>, then link it.</p>
+      <p className={`mt-2 text-sm ${muted}`}>Not in Inventory yet? <Link href={`/portal/inventory/new?line=${line.id}&name=${encodeURIComponent(line.name)}`} className="underline">Create the part</Link>. It gets linked to this item when you save it.</p>
     </Sheet>
   );
 }

@@ -9,7 +9,7 @@ import { AUDIENCES, bytesLabel } from "@/lib/events";
 import {
   decidePitch, finishMediaUpload, saveReflection, saveWrapup, signUp, startMediaUpload, type ActionState,
 } from "../actions";
-import { Field, btnCta, btnGhost, btnSmall, errorBox, inputCls, muted } from "./ui";
+import { Field, btnCta, btnGhost, btnSmall, errorBox, inputCls, labelCls, muted } from "./ui";
 
 /** "✓ Saved" beside a Save button after a successful save, or the error. */
 export function SavedNote({ state }: { state: ActionState }) {
@@ -138,7 +138,7 @@ export function WrapupForm({ id, reached, estimate, audience, outcome, partners,
     <form onSubmit={submit} className="space-y-4">
       <input type="hidden" name="id" value={id} />
       <div className="flex flex-col gap-1">
-        <label htmlFor="reached" className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">People reached</label>
+        <label htmlFor="reached" className={labelCls}>People reached</label>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="w-36"><input id="reached" type="number" name="reached" min={0} max={1000000} defaultValue={reached ?? ""} className={inputCls} /></div>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--p-text)]">

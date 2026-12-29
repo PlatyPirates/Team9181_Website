@@ -1,23 +1,59 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { CARD_TYPES, cardKey, locHref, money, partHref, qty, shortDate, signed, treeOrder, when, type Card, type CardType, type MoveReply, type PartRow } from "@/lib/inventory";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
+import { fetchOrders, left, nextDue, notChecked, statusText, type Req } from "./orders-data";
 import { InvPage, useInv } from "./shell";
 import { SearchBox } from "./Search";
-import { Empty, ErrorLine, Loading, PartLine, QuickPlusMinus, Toaster, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
+import { Empty, ErrorLine, Loading, PartLine, QuickPlusMinus, Sheet, Toaster, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted } from "./ui";
 
 type Data = Record<string, unknown>;
 interface Dash { cards: Card[]; data: Data }
+
+/** 1 column on a phone, 2 from `md`, 3 from `xl`. */
+const WIDE = ["(min-width: 48rem)", "(min-width: 80rem)"];
+const useColumns = () => useSyncExternalStore(
+  (on) => { const qs = WIDE.map((q) => window.matchMedia(q)); qs.forEach((q) => q.addEventListener("change", on)); return () => qs.forEach((q) => q.removeEventListener("change", on)); },
+  () => 1 + WIDE.filter((q) => window.matchMedia(q).matches).length,
+  () => 1,
+);
+
+/** Cards go in order, each to the column that's shortest so far, so a long card doesn't leave a hole beside it.
+ *  Heights are judged by how many rows a card has. */
+function inColumns(cards: Card[], data: Data, count: number) {
+  const cols = Array.from({ length: count }, () => ({ height: 0, cards: [] as { c: Card; i: number }[] }));
+  cards.forEach((c, i) => {
+    const d = data[cardKey(c)], rows = Array.isArray(d) ? d.length : 1;
+    const col = cols.reduce((a, b) => (b.height < a.height ? b : a));
+    col.cards.push({ c, i });
+    col.height += 1.5 + Math.max(1, c.type === "fav_categories" ? Math.ceil(rows / 2) : rows);
+  });
+  return cols;
+}
+
+/** The Active purchase orders card goes by the Orders tab's Open list, soonest first. */
+async function loadDash(): Promise<Dash | null> {
+  const d = await rpc<Dash | null>("inv_dashboard");
+  if (!d?.cards.some((c) => c.type === "active_pos")) return d;
+  // Purchases failing to answer shouldn't take the rest of the dashboard with it.
+  const open = await fetchOrders("open").catch(() => null);
+  if (!open) return { ...d, data: { ...d.data, active_pos: "failed" } };
+  open.sort((a, b) => (nextDue(a) ?? "9999").localeCompare(nextDue(b) ?? "9999") || a.num - b.num);
+  const size = d.cards.some((c) => c.type === "active_pos" && c.size === "tall") ? 10 : 5;
+  return { ...d, data: { ...d.data, active_pos: open.slice(0, size), active_pos_more: open.length - Math.min(open.length, size) } };
+}
 
 export default function Home() {
   const { can, ready, catalog } = useInv();
   const [dash, setDash] = useState<Dash | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [alerts, setAlerts] = useState(false);
+  const columns = useColumns();
 
   const load = useCallback(() => {
-    rpc<Dash | null>("inv_dashboard").then((d) => d && setDash(d)).catch((e) => setErr(errMsg(e)));
+    loadDash().then((d) => d && setDash(d)).catch((e) => setErr(errMsg(e)));
   }, []);
   useEffect(() => { if (ready) load(); }, [ready, load]);
 
@@ -39,6 +75,7 @@ export default function Home() {
         <h2 className="!m-0 font-display !text-xl font-bold text-[color:var(--t-title)]">Your dashboard</h2>
         <div className="flex flex-wrap items-center gap-2">
           {can("add_parts") && <Link href="/portal/inventory/new" className={`${btnCta} hidden md:inline-block`}>+ New part</Link>}
+          <button type="button" className={btnGhost} onClick={() => setAlerts(true)}>My alerts</button>
           <button type="button" className={btnGhost} onClick={() => setEditing((e) => !e)}>{editing ? "Done" : "Edit dashboard"}</button>
         </div>
       </div>
@@ -46,18 +83,21 @@ export default function Home() {
       <ErrorLine>{err}</ErrorLine>
       {!dash ? <div className="mt-3"><Loading /></div> : editing ? (
         <DashEditor cards={dash.cards} locations={treeOrder(catalog?.locations ?? [])} onSaved={() => { setEditing(false); load(); }} />
-      ) : (
+      ) : dash.cards.length === 0 ? <div className="mt-3"><Empty>Your dashboard is empty. Tap Edit dashboard to add cards.</Empty></div> : (
         <div className="mt-3 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {dash.cards.map((c, i) => <DashCard key={`${cardKey(c)}-${i}`} c={c} data={dash.data[cardKey(c)]} onMove={patch} />)}
-          {dash.cards.length === 0 && <Empty>Your dashboard is empty. Tap Edit dashboard to add cards.</Empty>}
+          {inColumns(dash.cards, dash.data, columns).map((col, n) => (
+            <div key={n} className="grid min-w-0 gap-4 empty:hidden">
+              {col.cards.map(({ c, i }) => <DashCard key={`${cardKey(c)}-${i}`} c={c} data={dash.data[cardKey(c)]} more={c.type === "active_pos" ? Number(dash.data.active_pos_more ?? 0) : 0} onMove={patch} />)}
+            </div>
+          ))}
         </div>
       )}
-      <MyAlerts />
+      {alerts && <MyAlerts onClose={() => setAlerts(false)} />}
     </InvPage>
   );
 }
 
-function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: string, r: MoveReply) => void }) {
+function DashCard({ c, data, more: hidden, onMove }: { c: Card; data: unknown; /** Rows left out of the card. */ more: number; onMove: (id: string, r: MoveReply) => void }) {
   const { catalog } = useInv();
   const meta = CARD_TYPES.find((t) => t.type === c.type);
   const loc = c.type === "location" ? catalog?.locations.find((l) => l.id === c.location_id) : null;
@@ -97,22 +137,10 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
         ) : <p className={`py-2 text-sm ${muted}`}>Star a category on the Parts page.</p>)}
         {c.type === "active_pos" && (rows.length ? (
           <ul className="divide-y divide-[color:var(--p-border)]">
-            {rows.map((r) => (
-              <li key={String(r.id)} className="py-2">
-                <Link href={`/portal/purchases/${r.id}`} className="block no-underline">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <b className="min-w-0 truncate text-[color:var(--p-text)]">{String(r.vendor ?? r.title)}</b>
-                    <span className="font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">{String(r.status)}</span>
-                  </div>
-                  <div className="text-xs text-[color:var(--p-text-muted)]">
-                    {r.po_no ? `PO ${r.po_no}` : `Request #${r.num}`} · {money(Number(r.total))} · {String(r.items)} items
-                    {r.expected_on ? ` · expected ${shortDate(String(r.expected_on))}` : ""}{Number(r.linked) ? ` · ${r.linked} linked` : ""}
-                  </div>
-                </Link>
-              </li>
-            ))}
+            {(rows as unknown as Req[]).map((r) => <OpenOrder key={r.id} r={r} />)}
+            {hidden > 0 && <li className="py-2 text-sm"><Link href="/portal/inventory/orders" className="text-[color:var(--p-accent)] underline">{hidden} more</Link></li>}
           </ul>
-        ) : <p className={`py-2 text-sm ${muted}`}>No open orders you can see.</p>)}
+        ) : <p className={`py-2 text-sm ${muted}`}>{data === "failed" ? "Couldn't load the orders. Reload the page to try again." : "No open orders you can see."}</p>)}
         {c.type === "incoming" && (rows.length ? (
           <ul className="divide-y divide-[color:var(--p-border)]">
             {rows.map((r, i) => (
@@ -151,6 +179,24 @@ function DashCard({ c, data, onMove }: { c: Card; data: unknown; onMove: (id: st
         {c.type === "pending_edits" && <PendingEdits data={data as { to_approve: number; mine: Record<string, unknown>[] } | undefined} />}
       </div>
     </section>
+  );
+}
+
+function OpenOrder({ r }: { r: Req }) {
+  const waiting = r.lines.filter((l) => left(l) > 0), due = nextDue(r);
+  return (
+    <li className="py-2">
+      <Link href={`/portal/inventory/orders?order=${r.num}`} className="block no-underline">
+        <div className="flex items-baseline justify-between gap-2">
+          <b className="min-w-0 truncate text-[color:var(--p-text)]">{r.title}</b>
+          <span className="shrink-0 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)]">{statusText(r)}</span>
+        </div>
+        <div className="text-xs text-[color:var(--p-text-muted)]">
+          {[r.vendor?.name, r.order?.po_no ? `PO ${r.order.po_no}` : `Request #${r.num}`, money(r.actual_total ?? r.approved_total ?? r.est_total),
+            notChecked(r) ? "not being checked in" : `${waiting.length} of ${r.lines.length} item${r.lines.length === 1 ? "" : "s"} to come`, due && `expected ${shortDate(due)}`].filter(Boolean).join(" · ")}
+        </div>
+      </Link>
+    </li>
   );
 }
 
@@ -257,9 +303,10 @@ function DashEditor({ cards, locations, onSaved }: { cards: Card[]; locations: {
 }
 
 /** Low-stock alerts by email / ntfy push (notification_prefs, same row as the other apps). */
-function MyAlerts() {
+function MyAlerts({ onClose }: { onClose: () => void }) {
   const [prefs, setPrefs] = useState<{ inv_email: boolean; inv_push: boolean } | null>(null);
   const [me, setMe] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     const client = sb();
     client.auth.getUser().then(async ({ data }) => {
@@ -270,17 +317,20 @@ function MyAlerts() {
       setPrefs({ inv_email: p?.inv_email !== false, inv_push: p?.inv_push !== false });
     });
   }, []);
-  if (!prefs || !me) return null;
   const set = async (k: "inv_email" | "inv_push", v: boolean) => {
-    setPrefs((p) => p && { ...p, [k]: v });
-    await sb().from("notification_prefs").upsert({ user_id: me, [k]: v });
+    const was = prefs;
+    setPrefs((p) => p && { ...p, [k]: v }); setErr(null);
+    const { error } = await sb().from("notification_prefs").upsert({ user_id: me, [k]: v });
+    if (error) { setPrefs(was); setErr(error.message); }
   };
   return (
-    <details className={`${card} mt-8 p-4`}>
-      <summary className="cursor-pointer font-display text-lg font-bold">My alerts</summary>
-      <p className={`mt-1 text-sm ${muted}`}>Low-stock alerts for parts you starred (and, for approvers, your subteam&apos;s parts). Phone pushes use the topic you set up in <Link href="/portal/settings#phone" className="underline">Settings</Link>.</p>
-      <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={prefs.inv_email} onChange={(e) => set("inv_email", e.target.checked)} /> Email me</label>
-      <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={prefs.inv_push} onChange={(e) => set("inv_push", e.target.checked)} /> Push to my phone</label>
-    </details>
+    <Sheet title="My alerts" onClose={onClose}>
+      <p className={`text-sm ${muted}`}>Low-stock alerts for parts you starred (and, for approvers, your subteam&apos;s parts). Phone pushes use the topic you set up in <Link href="/portal/settings#phone" className="underline">Settings</Link>.</p>
+      {!prefs || !me ? <div className="mt-3"><Loading rows={1} /></div> : <>
+        <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={prefs.inv_email} onChange={(e) => set("inv_email", e.target.checked)} /> Email me</label>
+        <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={prefs.inv_push} onChange={(e) => set("inv_push", e.target.checked)} /> Push to my phone</label>
+      </>}
+      <ErrorLine>{err}</ErrorLine>
+    </Sheet>
   );
 }

@@ -4,8 +4,8 @@ import { createClient } from "@/utils/supabase/server";
 import { getTypes, requireEvt } from "@/lib/events-server";
 import { loadImpact, seasonRange } from "@/lib/events-impact";
 import { HOUR_TYPES, hoursLabel } from "@/lib/events";
-import { EvtNav } from "../_components/nav";
-import { Choices, PageHead, Stat, TypeChip, btnGhost, muted, sectionTitle, table, td, th } from "../_components/ui";
+import EvtPage, { Choices, getEvtLook } from "../_components/EvtPage";
+import { Stat, TypeChip, btnGhost, muted, panel, sectionTitle, table, td, th } from "../_components/ui";
 
 export const metadata: Metadata = { title: "Impact log · Team Events" };
 
@@ -20,13 +20,11 @@ export default async function ImpactPage({ searchParams }: { searchParams: Promi
   const byType = HOUR_TYPES.map((h) => ({ ...h, hours: events.filter((e) => (e.hours_as ?? hourType(e.type_key)) === h.key).reduce((a, e) => a + e.hours, 0) }));
   const years = [season.year + 1, season.year, season.year - 1, season.year - 2];
   const showNoShows = members.some((m) => m.no_shows > 0);
+  const tableBox = (await getEvtLook()) === "new" ? `${panel} py-2!` : "";
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-      <PageHead eyebrowText="EVT · Team Events" title="Impact log"
-        actions={ctx.can("export") ? <a href={`/portal/events/impact/export?year=${season.year}`} className={btnGhost}>Download CSV</a> : undefined}>
-        Every finished team event for the {season.label} season, for Impact and Inspire award write-ups and grant reports.
-      </PageHead>
-      <EvtNav active="impact" ctx={ctx} />
+    <EvtPage active="impact" ctx={ctx} title="Impact log"
+      actions={ctx.can("export") ? <a href={`/portal/events/impact/export?year=${season.year}`} className={btnGhost}>Download CSV</a> : undefined}
+      sub={<>Every finished team event for the {season.label} season, for Impact and Inspire award write-ups and grant reports.</>}>
       <div className="mt-5"><Choices active={String(season.year)} items={years.map((y) => ({ key: String(y), label: `${y}-${String((y + 1) % 100).padStart(2, "0")}`, href: `/portal/events/impact?year=${y}` }))} /></div>
 
       <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -38,7 +36,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: Promi
       <section className="mt-8">
         <h2 className={sectionTitle}>Events</h2>
         {events.length ? (
-          <div className="mt-3 overflow-x-auto">
+          <div className={`mt-3 overflow-x-auto ${tableBox}`}>
             <table className={`${table} min-w-[720px]`}>
               <thead><tr><th className={th}>Date</th><th className={th}>Event</th><th className={th}>Crew</th><th className={th}>Hours</th><th className={th}>Reached</th><th className={th}>What happened</th></tr></thead>
               <tbody>
@@ -61,7 +59,7 @@ export default async function ImpactPage({ searchParams }: { searchParams: Promi
       <section className="mt-8">
         <h2 className={sectionTitle}>{ctx.can("impact") ? "Hours by member" : "Your hours"}</h2>
         {members.length ? (
-          <div className="mt-3 overflow-x-auto">
+          <div className={`mt-3 overflow-x-auto ${tableBox}`}>
             <table className={`${table} min-w-[560px]`}>
               <thead><tr><th className={th}>Member</th><th className={th}>Events</th>{HOUR_TYPES.map((h) => <th key={h.key} className={th}>{h.label}</th>)}{showNoShows && <th className={th}>No-shows</th>}</tr></thead>
               <tbody>
@@ -78,6 +76,6 @@ export default async function ImpactPage({ searchParams }: { searchParams: Promi
           </div>
         ) : <p className={`mt-2 text-sm ${muted}`}>No event hours yet this season.</p>}
       </section>
-    </main>
+    </EvtPage>
   );
 }

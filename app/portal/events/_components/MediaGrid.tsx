@@ -16,7 +16,7 @@ export function MediaGrid({ media, names, ctx, manages, noConsent }: {
       {media.length ? (
         <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {media.map((m) => (
-            <li key={m.id} className="min-w-0 overflow-hidden rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
+            <li key={m.id} className="portal-surface min-w-0 overflow-hidden rounded-lg border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
               <a href={m.web_link ?? "#"} target="_blank" rel="noreferrer" className="block aspect-square bg-[color:var(--p-hint-bg)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/api/events/media/${m.id}/thumb`} alt={m.name} loading="lazy" className="size-full object-cover" />

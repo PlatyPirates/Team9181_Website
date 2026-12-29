@@ -85,6 +85,9 @@ function PartForm() {
   // From the Scan page: a code nobody has linked yet, to attach to the new part.
   const scanned = !editCode && !dupCode ? sp.get("code") : null;
   const scannedFmt = sp.get("fmt");
+  // From a purchased item: fills in what the purchase knows, and links the item when the part is saved.
+  const lineId = !editCode && !dupCode ? sp.get("line") : null;
+  const [line, setLine] = useState<{ id: string; qty_received: number; condition: string | null } | null>(null);
   const [base, setBase] = useState<PartView | null>(null);
   const [d, setD] = useState<Draft | null>(editCode || dupCode ? null : { ...BLANK, name: sp.get("name") ?? "", category_id: sp.get("cat") ?? "" });
   const [startQty, setStartQty] = useState("");
@@ -136,6 +139,24 @@ function PartForm() {
       setD(dupCode ? { ...dr, name: `${dr.name} (copy)`, photos: [], locked: false, ipn_suffix: null } : dr);
     }).catch((e) => setErr(errMsg(e)));
   }, [ready, editCode, dupCode]);
+
+  useEffect(() => {
+    if (!ready || !lineId) return;
+    let live = true;
+    sb().from("pur_lines").select("id, part_no, url, unit_price, qty_received, condition, inventory_item_id, request:pur_requests(vendor_id)").eq("id", lineId).maybeSingle()
+      .then(({ data, error }) => {
+        if (!live) return;
+        const l = data as unknown as { id: string; part_no: string | null; url: string | null; unit_price: number; qty_received: number; condition: string | null;
+          inventory_item_id: string | null; request: { vendor_id: string | null } | null } | null;
+        if (error || !l) { setErr("Couldn't open the purchased item, so this part won't be linked to it."); return; }
+        if (l.inventory_item_id) { setErr("That purchased item is already linked to a part, so this one won't be linked to it."); return; }
+        setLine({ id: l.id, qty_received: Number(l.qty_received), condition: l.condition });
+        setD((x) => x && { ...x, part_no: x.part_no ?? l.part_no, url: x.url ?? l.url, vendor_id: x.vendor_id ?? l.request?.vendor_id ?? null,
+          price: x.price || (Number(l.unit_price) > 0 ? String(l.unit_price) : "") });
+      });
+    return () => { live = false; };
+  }, [ready, lineId]);
+  const lineArrived = line && (line.condition ?? "good") === "good" ? line.qty_received : 0;
 
   // Picking a category the first time sets its usual shape.
   const cats = useMemo(() => treeOrder(catalog?.categories ?? []), [catalog]);
@@ -198,7 +219,7 @@ function PartForm() {
         // again: the second try would be refused because the first one already has the IPN.
         const failed: string[] = [];
         let partId = base?.part.id;
-        if (!editing && (n(startQty) || adds.length)) {
+        if (!editing && (n(startQty) || adds.length || line)) {
           try {
             const v = await rpc<PartView>("inv_part_view", { p_code: code });
             partId = v.part.id;
@@ -206,9 +227,10 @@ function PartForm() {
               if (v.part.track_pieces) await rpc("inv_add_pieces", { p_part: partId, p_location: startLoc || null, p_count: n(startQty) });
               else await rpc("inv_move", { p_part: partId, p_location: startLoc || rec.default_location_id, p_qty: n(startQty), p_kind: "add", p_reason: "Starting count" });
             }
-          } catch (e) { failed.push(partId ? `Starting count: ${errMsg(e)}` : `Starting count and codes: ${errMsg(e)}`); }
+          } catch (e) { failed.push(partId ? `Starting count: ${errMsg(e)}` : `Starting count, codes and the purchased item: ${errMsg(e)}`); }
         }
         if (partId) {
+          if (line) await rpc("inv_link_line", { p_line: line.id, p_part: partId, p_add: true }).catch((e) => failed.push(`Linking the purchased item: ${errMsg(e)}`));
           for (const id of removed) await rpc("inv_remove_code", { p_id: id }).catch((e) => failed.push(errMsg(e)));
           for (const a of adds) {
             await rpc("inv_add_code", { p_part: partId, p_code: a.code, p_format: a.format, p_label: a.label }).catch((e) => failed.push(`${a.code}: ${errMsg(e)}`));
@@ -393,7 +415,10 @@ function PartForm() {
               {d.track_pieces && <Check label="Keep one full piece uncut (warn when the last one is cut)" v={d.keep_uncut} on={(v) => set("keep_uncut", v)} />}
             </>
           )}
-          {!editing && direct && !d.is_virtual && (
+          {lineArrived > 0 && direct && (
+            <p className={`text-sm sm:col-span-2 ${muted}`}>{lineArrived} already arrived. Saving adds {lineArrived} × pack size to the stock.</p>
+          )}
+          {!editing && direct && !d.is_virtual && !(lineArrived > 0) && (
             <>
               <L label={d.track_pieces ? "Full pieces on hand now" : "Count on hand now"}><input value={startQty} onChange={(e) => setStartQty(e.target.value)} inputMode="decimal" className={inputCls} /></L>
               <L label="Put them in">

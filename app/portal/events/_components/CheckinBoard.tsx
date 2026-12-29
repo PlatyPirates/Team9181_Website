@@ -54,7 +54,7 @@ export function CheckinBoard({ eventId, crew, others, canOverride, startQr }: {
           <input className={`${inputCls} sm:max-w-xs`} placeholder="Find a name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a name" />
           <span className={`text-sm ${muted}`}>{here} here · {done} checked out · {crew.length - here - done} not yet</span>
         </div>
-        <ul className="divide-y divide-[color:var(--p-border)] rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
+        <ul className="portal-surface divide-y divide-[color:var(--p-border)] rounded-xl border border-[color:var(--p-border)] bg-[color:var(--p-surface)]">
           {shown.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
               <div className="min-w-0 flex-1">
