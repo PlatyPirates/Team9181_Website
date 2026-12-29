@@ -8,7 +8,7 @@ import { describeRecurrence, parseRRule } from "@/lib/calendar/recurrence";
 import { formatRange } from "@/lib/calendar/time";
 import { ymd, type AskEvent } from "@/lib/calendar/attendance";
 import useAttendance, { answersFor } from "./useAttendance";
-import { PeopleLists, Totals } from "./WhosOut";
+import { NamesPicker, PeopleLists, Totals } from "./WhosOut";
 import StatusPicker from "./StatusPicker";
 import { addComment, deleteEvent, removeComment } from "./actions";
 import type { FormTarget } from "./EventForm";
@@ -210,7 +210,7 @@ export default function EventPanel({
                       onBlock={() => onBlock(ymd(occStart))} />
                   </div>
                 )}
-                <Totals sum={asks.sum} />
+                <div className="flex flex-wrap items-center justify-between gap-2"><Totals sum={asks.sum} /><NamesPicker /></div>
                 <div className="mt-3"><PeopleLists sum={asks.sum} /></div>
               </section>
             )}

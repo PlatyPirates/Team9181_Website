@@ -5,7 +5,7 @@ import { DayRows, onDay, type DayTools, type DueItem } from "@/app/calendar-app/
 import { CAL_PANE_W_COOKIE } from "@/lib/calendar/look";
 import { longDay } from "@/lib/calendar/attendance";
 import type { GridEvent } from "@/lib/calendar/types";
-import { PersonRow } from "./WhosOut";
+import { NamesPicker, PersonRow } from "./WhosOut";
 import { btnCta, btnGhost, card, muted } from "./styles";
 
 /** How wide the window has to be for the panel. SIDE_CLS is the same width for Tailwind. */
@@ -64,6 +64,7 @@ export default function SidePane({ day, today, events, dues, event, onBack, onNe
       ) : day ? (
         <section aria-label={longDay(day)} className="grid content-start gap-3">
           <h2 aria-live="polite" className="mb-0! font-display text-xl font-extrabold leading-tight text-[color:var(--p-text)]">{day === today ? "Today, " : ""}{longDay(day)}</h2>
+          {list.some((e) => tools.att?.asks(e)) && <NamesPicker />}
           {list.length + due.length > 0 ? <DayRows day={day} events={list} dues={due} full {...tools} /> : <p className={`mb-0! text-sm ${muted}`}>Nothing on this day.</p>}
           {out.length > 0 && (
             <div>

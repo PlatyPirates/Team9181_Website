@@ -9,7 +9,7 @@ import { dropKept } from "@/lib/calendar/kept";
 import { createClient } from "@/utils/supabase/client";
 import PortalThemeToggle from "@/components/PortalThemeToggle";
 import Pop, { PopHead, spotOf, type Spot } from "@/app/portal/calendar/Pop";
-import { PersonRow, STATUS_TEXT, StatusIcon, Totals } from "@/app/portal/calendar/WhosOut";
+import { ComingNames, Names, PersonRow, STATUS_TEXT, StatusIcon, Totals } from "@/app/portal/calendar/WhosOut";
 import { muted } from "@/app/portal/calendar/styles";
 import { InstallStrip, useCanInstall, askInstall } from "./Install";
 import type { CalStore } from "./store";
@@ -31,19 +31,21 @@ export interface DayTools { att: Attendance | null; who: string; zone: string; v
 
 /** The rest about an event: its details, notes, and who's coming by name. */
 function More({ e, sum }: { e: GridEvent; sum?: Summary }) {
-  const names = (list: Entry[], why = true) => list.map((p) => (why && p.why ? `${p.name} (${p.why})` : p.name)).join(", ");
   const line = (label: string, text: string | null | undefined, cls: string) => text?.trim() && (
     <span className={`mt-1.5 block break-words text-[13px] leading-snug text-[color:var(--p-text)] ${cls}`}>{label && <b>{label}: </b>}{text.trim()}</span>
+  );
+  const group = (label: string, list: Entry[], why = false) => list.length > 0 && (
+    <span className="mt-2 block text-[13px] text-[color:var(--p-text)]"><b className="mb-0.5 block text-xs">{label}</b><Names list={list} why={why} /></span>
   );
   return (
     <>
       {line("", e.description, "line-clamp-6 whitespace-pre-line")}
       {line("Notes", e.notes, "line-clamp-6 whitespace-pre-line")}
       {sum && <>
-        {line("Coming", names(sum.coming, false), "line-clamp-4")}
-        {line("Part of it", names(sum.part), "")}
-        {line("Not sure", names(sum.maybe, false), "")}
-        {line("Out", names(sum.out), "")}
+        {sum.coming.length > 0 && <span className="mt-2 block"><ComingNames list={sum.coming} /></span>}
+        {group("Part of it", sum.part, true)}
+        {group("Not sure", sum.maybe)}
+        {group("Out", sum.out, true)}
       </>}
     </>
   );

@@ -8,13 +8,18 @@ export type Answer = "yes" | "maybe" | AwayKind;
 
 interface AwayRow { id: string; who: string; event: string | null; occ: string | null; from: string | null; to: string | null; kind: AwayKind; at: string | null; note: string | null; /** Missing until the latest 0108 is run. */ shared?: boolean }
 export interface AttendanceData {
-  people: { id: string; name: string; /** Parents and alumni: only counted when they answer. */ guest: boolean }[];
+  people: { id: string; name: string; /** Parents and alumni: only counted when they answer. */ guest: boolean; /** Not there if the roles couldn't be read. */ side?: Side }[];
   groups: Record<string, string[]>;
   away: AwayRow[];
   answers: { who: string; event: string; occ: string; say: "yes" | "no" | "maybe" }[];
 }
 
-export interface Person { id: string; name: string; initials: string; hue: number }
+/** Leads are coaches, so they're with the mentors. */
+export type Side = "student" | "mentor" | "parent";
+export const SIDES: { key: Side; one: string; many: string }[] = [
+  { key: "student", one: "student", many: "students" }, { key: "mentor", one: "mentor", many: "mentors" }, { key: "parent", one: "parent", many: "parents" },
+];
+export interface Person { id: string; name: string; /** First name, with the last initial if someone else has the same one. */ short: string; side?: Side; initials: string; hue: number }
 /** yes = coming, part = there for some of it or online. sure = they answered, instead of being assumed. */
 export interface Status { is: "yes" | "no" | "maybe" | "part"; why: string; sure: boolean; answer: Answer | null; at: string | null; note: string | null; /** The team can see the note. */ shared: boolean }
 export type Entry = Person & Status;
@@ -36,6 +41,16 @@ const initials = (name: string) => {
   const w = name.trim().split(/\s+/);
   return ((w[0]?.[0] ?? "?") + (w.length > 1 ? w[w.length - 1][0] : w[0]?.[1] ?? "")).toUpperCase();
 };
+/** First names. Two people with the same one get their last initial, or the full name if that's the same too. */
+export function shortNames(names: string[]): string[] {
+  const parts = names.map((n) => {
+    const w = n.trim().split(/\s+/), first = (w[0] ?? "").replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+    return { first, initial: w.length > 1 ? `${first} ${w[w.length - 1][0].toUpperCase()}.` : first };
+  });
+  const count = (list: string[]) => list.reduce((m, x) => m.set(x.toLowerCase(), (m.get(x.toLowerCase()) ?? 0) + 1), new Map<string, number>());
+  const firsts = count(parts.map((p) => p.first)), initialed = count(parts.map((p) => p.initial));
+  return parts.map((p, i) => (firsts.get(p.first.toLowerCase()) === 1 ? p.first : initialed.get(p.initial.toLowerCase()) === 1 ? p.initial : names[i]));
+}
 const at = (day: string, t: string) => DateTime.fromISO(`${day}T${t}`, { zone: CAL_TZ }).toMillis();
 
 export class Attendance {
@@ -54,9 +69,10 @@ export class Attendance {
     this.groups = data.groups;
     this.kinds = new Map(groups.map((g) => [g.id, g.kind]));
     this.quiet = new Set(categories.filter((c) => c.ask_coming === false).map((c) => c.id));
+    const short = shortNames(data.people.map((p) => p.name));
     data.people.forEach((p, i) => {
       // Neighbours on the list get colors far apart.
-      this.people.set(p.id, { id: p.id, name: p.name, initials: initials(p.name), hue: Math.round((i * 137.5) % 360) });
+      this.people.set(p.id, { id: p.id, name: p.name, short: short[i], side: p.side, initials: initials(p.name), hue: Math.round((i * 137.5) % 360) });
       if (!p.guest) this.members.push(p.id);
     });
     const put = <V,>(m: Map<string, Map<string, V>>, k: string, who: string, v: V) => { if (!m.has(k)) m.set(k, new Map()); m.get(k)!.set(who, v); };

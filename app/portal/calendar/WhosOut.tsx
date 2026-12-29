@@ -1,7 +1,8 @@
 "use client";
 // Who's out and who's coming, drawn on the calendar in one of three looks (lib/calendar/attendance.ts). Styles: .out-* in globals.css.
 import type { CSSProperties, ReactNode } from "react";
-import type { Attendance, DayOut, Entry, OutLook, Person, Status, Summary } from "@/lib/calendar/attendance";
+import { SIDES, type Attendance, type DayOut, type Entry, type OutLook, type Person, type Status, type Summary } from "@/lib/calendar/attendance";
+import { NAME_STYLES, nameIn, pickNameStyle, useNameStyle, type NameStyle } from "./names";
 import { muted } from "./styles";
 
 const ICON = { yes: "m5 12.5 4.5 4.5L19 7.5", no: "M6.5 6.5l11 11M17.5 6.5l-11 11", part: "M12 7v5.2l3.4 2" } as const;
@@ -64,12 +65,58 @@ export function EventMarks({ sum, look, blocked }: { sum: Summary; look: OutLook
   return only.length ? <span className="out-evdots">{only.slice(0, 3).map((p) => <Initials key={p.id} p={p} size={size} />)}{only.length > 3 && <span className="out-more">+{only.length - 3}</span>}</span> : null;
 }
 
+/** How names are shown, for every list of who's coming on this device. */
+export function NamesPicker() {
+  const style = useNameStyle();
+  return (
+    <label className={`flex items-center gap-1.5 text-xs ${muted}`}>
+      Show
+      <select value={style} onChange={(e) => pickNameStyle(e.target.value as NameStyle)} aria-label="How to show who's coming"
+        className="min-w-0 rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-input-bg)] px-1.5 py-1 text-xs font-semibold text-[color:var(--p-text)]">
+        {NAME_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** A few people, in the picked style. Hover a name or a bubble for the full name. Spans only, so it can go in a button. */
+export function Names({ list, why = false }: { list: Entry[]; /** Also why: out until 6 PM, and so on. */ why?: boolean }) {
+  const style = useNameStyle();
+  const because = (p: Entry) => (why && p.why ? ` (${p.why})` : "");
+  // Why someone is late can't be read off a bubble, so those get their name too.
+  if (style === "chips" || style === "bubbles") {
+    return (
+      <span className="who-set">
+        {list.map((p) => style === "bubbles" && !because(p)
+          ? <span key={p.id} title={p.name} className="who-dot"><span aria-hidden><Initials p={p} size={28} /></span><span className="sr-only">{p.name}</span></span>
+          : <span key={p.id} title={p.name} className="who-chip"><span aria-hidden className="who-dot"><Initials p={p} size={20} /></span><span>{p.short}{because(p)}</span></span>)}
+      </span>
+    );
+  }
+  return <span className="block break-words leading-relaxed">{list.map((p, i) => <span key={p.id} title={p.name}>{i > 0 && ", "}{nameIn(p, style)}{because(p)}</span>)}</span>;
+}
+
+/** Who's coming: students, then mentors, then any parents who said they are. */
+export function ComingNames({ list }: { list: Entry[] }) {
+  const style = useNameStyle();
+  const groups = SIDES.map((s) => ({ ...s, who: list.filter((p) => p.side === s.key) })).filter((g) => g.who.length > 0);
+  const rest = list.filter((p) => !p.side);
+  if (rest.length) groups.push({ key: "student", one: groups.length ? "other" : "coming", many: groups.length ? "others" : "coming", who: rest });
+  if (style === "count") return <span className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">{groups.map((g) => <span key={g.many}><b>{g.who.length}</b> {g.who.length === 1 ? g.one : g.many}</span>)}</span>;
+  return (
+    <span className="grid gap-2 text-[13px] text-[color:var(--p-text)]">
+      {groups.map((g) => <span key={g.many} className="block"><b className="mb-0.5 block text-xs">{g.who.length} {g.who.length === 1 ? g.one : g.many}</b><Names list={g.who} /></span>)}
+    </span>
+  );
+}
+
 export function PersonRow({ p, children }: { p: (Entry | DayOut) & { why: string; note?: string | null }; children?: ReactNode }) {
+  const style = useNameStyle();
   return (
     <li className="flex min-w-0 items-center gap-2 text-[13px] leading-tight">
       <Initials p={p} size={24} />
       <span className="min-w-0 flex-1">
-        <b className="font-semibold text-[color:var(--p-text)]">{p.name}</b>
+        <b title={p.name} className="font-semibold text-[color:var(--p-text)]">{nameIn(p, style)}</b>
         {p.why && <span className={`block text-xs ${muted}`}>{p.why}</span>}
         {p.note && <span className={`block text-xs italic ${muted}`}>{p.note}</span>}
       </span>
@@ -105,7 +152,7 @@ export function PeopleLists({ sum, compact = false }: { sum: Summary; compact?: 
       {sum.coming.length > 0 && (
         <div>
           {!compact && <h4 className="font-[family-name:var(--font-body)]! mb-1.5 text-xs font-bold text-[color:var(--p-text)]">{sum.coming.length} coming</h4>}
-          <p className={`text-xs leading-relaxed ${muted}`}>{compact && <b className="text-[color:var(--p-text)]">Coming: </b>}{sum.coming.map((p) => p.name).join(", ")}</p>
+          <ComingNames list={sum.coming} />
         </div>
       )}
     </div>

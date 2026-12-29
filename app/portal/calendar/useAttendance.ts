@@ -1,12 +1,19 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Attendance, type Answer, type AskEvent, type AttendanceData } from "@/lib/calendar/attendance";
+import { Attendance, type Answer, type AskEvent, type AttendanceData, type Side } from "@/lib/calendar/attendance";
 import type { CalendarContext } from "@/lib/calendar/types";
 import { keepOut, keptOut } from "@/lib/calendar/kept";
 import { createClient } from "@/utils/supabase/client";
 
 interface Loaded { from: number; to: number; data: AttendanceData }
 const DAY = 86400000;
+
+let sides: Promise<Map<string, Side>> | null = null;
+/** Who's a student, a mentor or a parent. Asked for once. Without it, everyone's in one list. */
+const loadSides = () => (sides ??= Promise.resolve(createClient().from("profiles").select("id, role")).then(({ data }) => {
+  if (!data) sides = null;
+  return new Map((data ?? []).map((p) => [p.id as string, p.role === "student" || p.role === "parent" ? p.role : "mentor"]));
+}).catch(() => { sides = null; return new Map<string, Side>(); }));
 
 /**
  * Who's coming between two times, straight from Supabase (0108). null while loading, or before the migration is run.
@@ -27,9 +34,10 @@ export default function useAttendance(ctx: CalendarContext, from: string | null,
     if (!ask) return;
     let alive = true, fresh = false;
     if (save) void Promise.resolve(keptOut<AttendanceData>(ask.from + 7 * DAY, ask.from + 49 * DAY)).then((had) => { if (alive && had && !fresh) setLoaded(had); });
-    void createClient().rpc("cal_attendance", { p_from: new Date(ask.from).toISOString(), p_to: new Date(ask.to).toISOString() }).then(({ data: d, error }) => {
+    void Promise.all([createClient().rpc("cal_attendance", { p_from: new Date(ask.from).toISOString(), p_to: new Date(ask.to).toISOString() }), loadSides()]).then(([{ data: got, error }, side]) => {
       if (!alive) return;
-      if (d) { fresh = true; setLoaded({ ...ask, data: d as AttendanceData }); if (save) keepOut(ask.from, ask.to, d); }
+      const d = got && { ...(got as AttendanceData), people: (got as AttendanceData).people.map((p) => ({ ...p, side: side.get(p.id) })) };
+      if (d) { fresh = true; setLoaded({ ...ask, data: d }); if (save) keepOut(ask.from, ask.to, d); }
       setMissing(error?.code === "PGRST202");
     });
     return () => { alive = false; };
