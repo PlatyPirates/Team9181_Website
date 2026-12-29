@@ -1,6 +1,6 @@
 "use client";
 // The Calendar app's screen: one bar on top, the calendar, the picked day's events, the views along the bottom, and a + button.
-import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { DateTime } from "luxon";
 import { Seg, barCls, slot, slotLabel } from "@/components/portal/look";
 import { longDay, ymd, type Attendance } from "@/lib/calendar/attendance";
@@ -86,49 +86,98 @@ export function PickedDay({ day, today, events, dues, onNew, onBlock, ...tools }
   );
 }
 
-/** Holds the picked day. Pull it down from its top, or press the handle, to put it away. */
-export function DayPane({ onHide, children }: { onHide: () => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const hide = useRef(onHide);
-  useEffect(() => { hide.current = onHide; });
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** On a wide or sideways screen the day is beside the month (.cal-split in globals.css). */
+const beside = () => window.matchMedia("(min-width: 1024px), (max-height: 500px)").matches;
+/** Something under the finger still has room to scroll that way, so the swipe is for that. */
+function scrolls(from: EventTarget | null, root: Element, down: boolean) {
+  for (let el = from as Element | null; el && el !== root; el = el.parentElement) {
+    const room = down ? el.scrollTop : el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (room > 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+  }
+  return false;
+}
+
+/**
+ * The month with the picked day under it. Swipe down anywhere to put the day away and up to bring it back: it follows the
+ * finger, and the month grows and shrinks with it. --v is how much of the day shows, from 0 to 1.
+ */
+export function MonthSplit({ open, day, onSwipe, onOpen, onHide, onSettled, month, children }: {
+  open: boolean; /** The day it shows. */ day: string; /** The finger is swiping, so letting go isn't a tap. */ onSwipe: () => void; onOpen: () => void; onHide: () => void; /** It stopped moving. */ onSettled: () => void; month: ReactNode; children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null), pane = useRef<HTMLDivElement>(null);
+  const [first] = useState(open ? 1 : 0);
+  const v = useRef(first), frame = useRef(0);
+  const now = useRef({ open, onSwipe, onOpen, onHide, onSettled });
+  useEffect(() => { now.current = { open, onSwipe, onOpen, onHide, onSettled }; });
+
+  const put = useCallback((to: number) => { v.current = to; box.current?.style.setProperty("--v", String(to)); }, []);
+  const glide = useCallback((to: number) => {
+    cancelAnimationFrame(frame.current);
+    const from = v.current, ms = calm() || beside() ? 0 : 140 + 160 * Math.abs(to - from);
+    let began = 0;
+    const step = (t: number) => {
+      began ||= t;
+      const k = ms ? Math.min(1, (t - began) / ms) : 1;
+      put(from + (to - from) * (1 - (1 - k) ** 3));
+      if (k < 1) frame.current = requestAnimationFrame(step); else now.current.onSettled();
+    };
+    frame.current = requestAnimationFrame(step);
+  }, [put]);
+  useEffect(() => { glide(open ? 1 : 0); return () => cancelAnimationFrame(frame.current); }, [open, glide]);
+  useEffect(() => { pane.current!.scrollTop = 0; }, [day]);
+
   useEffect(() => {
     const el = box.current!;
-    let s: { x: number; y: number; dy: number; at: number; on: boolean | null } | null = null;
-    // Beside the month (a wide or sideways screen) there's nothing to pull down to.
-    const beside = () => window.matchMedia("(min-width: 1024px), (max-height: 500px)").matches;
-    const start = (e: globalThis.TouchEvent) => { s = e.touches.length === 1 && el.scrollTop <= 0 && !beside() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, at: e.timeStamp, on: null } : null; };
+    let s: { x: number; y: number; at: number; from: number; dy: number; path: { y: number; at: number }[]; on: boolean | null } | null = null;
+    const start = (e: globalThis.TouchEvent) => {
+      const t = e.touches[0];
+      s = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: e.timeStamp, from: 0, dy: 0, path: [], on: null } : null;
+    };
     const move = (e: globalThis.TouchEvent) => {
       if (!s) return;
-      const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
-      if (s.on === null && Math.hypot(dx, dy) > 6) s.on = dy > Math.abs(dx);
+      const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (s.on === null) {
+        if (Math.hypot(dx, dy) <= 6) return;
+        // Sideways goes to another month (Swipe). After a press and hold it's picking days or opening an answer.
+        s.on = Math.abs(dx) <= Math.abs(dy) * 1.3 && e.timeStamp - s.at < 400 && (dy > 0) === now.current.open && !scrolls(e.target, el, dy > 0);
+        if (s.on) { cancelAnimationFrame(frame.current); s.from = v.current; }
+      }
       if (!s.on) return;
       if (e.cancelable) e.preventDefault(); // or the phone scrolls, or reloads the page
-      s.dy = Math.max(0, dy);
-      el.style.transform = `translateY(${s.dy}px)`;
+      now.current.onSwipe();
+      s.path = [...s.path.filter((q) => e.timeStamp - q.at < 100), { y: t.clientY, at: e.timeStamp }];
+      s.dy = dy;
+      if (!beside()) put(Math.max(0, Math.min(1, s.from - dy / pane.current!.offsetHeight)));
     };
-    const end = async (e: globalThis.TouchEvent) => {
+    const end = (e: globalThis.TouchEvent) => {
       const was = s;
       s = null;
       if (!was?.on) return;
-      const away = e.type === "touchend" && (was.dy > Math.min(90, el.offsetHeight / 3) || (was.dy > 30 && was.dy / Math.max(1, e.timeStamp - was.at) > 0.5));
-      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      el.style.transform = "";
-      const slide = el.animate([{ transform: `translateY(${was.dy}px)` }, { transform: `translateY(${away ? el.offsetHeight : 0}px)` }], { duration: calm ? 0 : 150, easing: "ease-out", fill: "forwards" });
-      await slide.finished.catch(() => {});
-      if (away) hide.current(); else slide.cancel();
+      now.current.onSwipe();
+      const { open: isOpen } = now.current, far = isOpen ? was.dy : -was.dy;
+      // How fast it was going at the end, in px a millisecond. Zero if the finger stopped first.
+      const a = was.path[0], z = was.path[was.path.length - 1];
+      const speed = e.timeStamp - z.at > 100 || z.at === a.at ? 0 : ((z.y - a.y) / (z.at - a.at)) * (isOpen ? 1 : -1);
+      const go = e.type === "touchend" && speed > -0.2 && (far > pane.current!.offsetHeight * 0.22 || (far > 24 && speed > 0.4));
+      if (!go) glide(isOpen ? 1 : 0); else if (isOpen) now.current.onHide(); else now.current.onOpen();
     };
     el.addEventListener("touchstart", start, { passive: true });
     el.addEventListener("touchmove", move, { passive: false });
     el.addEventListener("touchend", end);
     el.addEventListener("touchcancel", end);
     return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
-  }, []);
+  }, [glide, put]);
+
   return (
-    <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] lg:w-[23rem] lg:flex-none lg:border-l lg:border-t-0 [@media(max-height:500px)]:border-l [@media(max-height:500px)]:border-t-0">
-      <button type="button" onClick={onHide} aria-label="Hide the day's details" title="Hide" className="group sticky top-0 z-10 -mb-2 grid h-6 w-full place-items-center bg-[color:var(--p-surface)]">
-        <span className="h-1 w-10 rounded-full bg-[color:var(--p-border-strong)] group-hover:bg-[color:var(--p-accent)]" />
-      </button>
-      {children}
+    <div ref={box} data-open={open} className="cal-split" style={{ "--v": first } as CSSProperties}>
+      <div className="cal-split-month">{month}</div>
+      <div ref={pane} inert={!open} className="cal-split-day border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)]">
+        <button type="button" onClick={onHide} aria-label="Hide the day's details" title="Hide" className="group sticky top-0 z-10 -mb-2 grid h-6 w-full place-items-center bg-[color:var(--p-surface)]">
+          <span className="h-1 w-10 rounded-full bg-[color:var(--p-border-strong)] group-hover:bg-[color:var(--p-accent)]" />
+        </button>
+        {children}
+      </div>
     </div>
   );
 }
@@ -152,11 +201,10 @@ export function Agenda({ from, days, today, events, dues, ...tools }: DayTools &
 }
 
 /** Follows the finger, then slides to the next or last month, week or day. */
-export function Swipe({ onGo, children, className }: { onGo: (by: 1 | -1) => void; children: ReactNode; className: string }) {
+export function Swipe({ onGo, onSwipe, children, className }: { onGo: (by: 1 | -1) => void; onSwipe: () => void; children: ReactNode; className: string }) {
   const box = useRef<HTMLDivElement>(null);
   const t = useRef<{ x: number; y: number; dx: number; on: boolean | null } | null>(null);
   const busy = useRef(false);
-  const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const slide = (from: number, to: number, ms: number) => box.current!.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: calm() ? 0 : ms, easing: "ease-out", fill: "forwards" });
 
   const start = (e: TouchEvent) => { t.current = e.touches.length === 1 && !busy.current ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: null } : null; };
@@ -166,6 +214,7 @@ export function Swipe({ onGo, children, className }: { onGo: (by: 1 | -1) => voi
     s.dx = e.touches[0].clientX - s.x;
     const dy = e.touches[0].clientY - s.y;
     if (s.on === null && Math.hypot(s.dx, dy) > 10) s.on = Math.abs(s.dx) > Math.abs(dy) * 1.3;
+    if (s.on) onSwipe();
     if (s.on && !calm()) box.current.style.transform = `translateX(${s.dx}px)`;
   };
   const end = async () => {
