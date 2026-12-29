@@ -68,7 +68,7 @@ export default async function NotificationsPage() {
         {open("finances") && <AlertRow id="finances" app="finances" what="Subscriptions about to renew" {...v("sub_email", "sub_push")} phone={phone("finances")} />}
         {open("documentation") && <AlertRow id="documentation" app="documentation" what="My docs that need a check, and docs I asked for" {...v("doc_email", "doc_push")} phone={phone("documentation")} />}
         <KindsRow id="dashboard" app="dashboard" what="My timers, countdowns and number alerts" {...v("dash_email", "dash_push")} phone={phone("dashboard")}
-          kinds={[{ key: "team", label: "Also send me the Team Dashboard's announcements and timers" }]} on={p.dash_team === false ? [] : ["team"]} save="dashboard" />
+          kinds={[{ key: "team", label: "Also send me the Team Dashboard's announcements, polls and timers" }]} on={p.dash_team === false ? [] : ["team"]} save="dashboard" />
         {access.lead && <KindsRow id="join" app="recruiting" what="Join Us forms and new accounts" {...v("join_email", "join_push")} phone={phone("join")}
           kinds={JOIN_KINDS.map((k) => ({ key: k, label: ALERT_LABEL[k] }))} on={(p.kinds as string[] | undefined) ?? [...JOIN_KINDS]} save="join" />}
       </div>

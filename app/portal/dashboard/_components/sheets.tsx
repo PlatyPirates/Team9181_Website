@@ -283,27 +283,62 @@ export function AskHelp({ onClose, onDone }: { onClose: () => void; onDone: () =
 }
 
 // ------------------------------------------------------------------ polls, shout-outs and TVs
+interface PollWho { aud: string[]; people: string[] }
+/** Who can see a poll. null = the whole team. */
+function PollAudience({ value, set }: { value: PollWho | null; set: (v: PollWho | null) => void }) {
+  const [got, setGot] = useState<{ me: string; people: { id: string; n: string }[]; groups: { k: string; n: string; ids: string[] }[] } | null>(null), [find, setFind] = useState(""), [err, setErr] = useState("");
+  const some = !!value;
+  useEffect(() => {
+    if (!some) return;
+    let live = true;
+    rpc<NonNullable<typeof got>>("dash_poll_groups").then((d) => { if (live) setGot(d); }).catch((e) => { if (live) setErr(errMsg(e)); });
+    return () => { live = false; };
+  }, [some]);
+  const v = value ?? { aud: [], people: [] }, f = find.trim().toLowerCase();
+  const all = new Set([...v.people, ...(got?.groups ?? []).filter((g) => v.aud.includes(g.k)).flatMap((g) => g.ids)]);
+  const nameOf = (id: string) => { const p = got?.people.find((x) => x.id === id); return p ? (id === got?.me ? `${p.n} (you)` : p.n) : ""; };
+  const flip = (k: string) => set({ ...v, aud: v.aud.includes(k) ? v.aud.filter((x) => x !== k) : [...v.aud, k] });
+  const list = (got?.people ?? []).filter((p) => !v.people.includes(p.id) && f && p.n.toLowerCase().includes(f)).slice(0, 20);
+  const add = (id: string) => { set({ ...v, people: [...v.people, id] }); setFind(""); };
+  return (
+    <fieldset className="grid gap-2"><legend className={`mb-1.5 ${monoLabel}`}>Who can see it</legend>
+      <select value={some ? "some" : "team"} onChange={(e) => set(e.target.value === "some" ? { aud: [], people: [] } : null)} aria-label="Who can see it" className={field}><option value="team">The whole team</option><option value="some">Only certain groups or people</option></select>
+      {some && !got && !err && <p className={`text-sm ${muted}`}>Loading…</p>}
+      {err && <p className={errorBox}>{err}</p>}
+      {some && got && <>
+        <div className="flex flex-wrap gap-1.5">{got.groups.map((g) => { const on = v.aud.includes(g.k); return <button key={g.k} type="button" aria-pressed={on} onClick={() => flip(g.k)} className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-[#7c3aed] bg-[#7c3aed] font-semibold text-white" : "border-[color:var(--p-border-strong)] hover:border-[#7c3aed]"}`}>{on ? "✓ " : ""}{g.n} <span className="opacity-80">{g.ids.length}</span></button>; })}</div>
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (list[0]) add(list[0].id); } }} placeholder="Add a person by name" aria-label="Add a person by name" className={field} />
+        {!!f && <ul className="max-h-40 overflow-y-auto rounded-lg border border-[color:var(--p-border)]">{list.map((p) => <li key={p.id}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-[color:var(--p-hint-bg)]" onClick={() => add(p.id)}>{nameOf(p.id)}</button></li>)}{!list.length && <li className={`px-3 py-2 text-sm ${muted}`}>Nobody else by that name.</li>}</ul>}
+        {!!v.people.length && <div className="flex flex-wrap gap-1.5">{v.people.map((id) => <button key={id} type="button" className={`${btnSmall} font-semibold`} aria-label={`Take ${nameOf(id)} off`} onClick={() => set({ ...v, people: v.people.filter((x) => x !== id) })}>{nameOf(id)} ×</button>)}</div>}
+        <p className={`text-xs ${muted}`}>{all.size ? `${all.size} ${all.size === 1 ? "person" : "people"} can vote. ` : "Pick at least one group or person. "}{all.size && !all.has(got.me) ? "You're not one of them: you'll see it, but can't vote. " : ""}Leads can always see it. It isn&apos;t shown on TVs.</p>
+      </>}
+    </fieldset>
+  );
+}
 export function NewPoll({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [q, setQ] = useState(""), [o, setO] = useState(["", ""]), [multi, setMulti] = useState(false), [named, setNamed] = useState(false), [phone, setPhone] = useState(false), [closes, setCloses] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [q, setQ] = useState(""), [o, setO] = useState(["", ""]), [multi, setMulti] = useState(false), [named, setNamed] = useState(false), [phone, setPhone] = useState(false), [closes, setCloses] = useState(""), [nudge, setNudge] = useState("60"), [who, setWho] = useState<PollWho | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   return (
     <Sheet title="New poll" onClose={onClose}>
       <form className="grid gap-4" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setErr("");
-        try { await rpc("dash_poll_new", { p: { q, o, multi, named, phone, closes: closes ? new Date(closes).toISOString() : null } }); if (phone) sendAlerts(); toast({ text: "The poll is up." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
+        try { await rpc("dash_poll_new", { p: { q, o, multi, named, phone, closes: closes ? new Date(closes).toISOString() : null, nudge: closes ? nudge : null, ...(who ? { aud: who.aud, people: who.people } : {}) } }); if (phone) sendAlerts(); toast({ text: "The poll is up." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
       }}>
         <F label="Question"><input value={q} onChange={(e) => setQ(e.target.value)} required maxLength={200} placeholder="What's for lunch on Saturday?" className={field} /></F>
         <fieldset className="grid gap-2"><legend className={`mb-1.5 ${monoLabel}`}>Answers</legend>
           {o.map((x, i) => <div key={i} className="flex gap-2"><input value={x} onChange={(e) => setO(o.map((y, n) => (n === i ? e.target.value : y)))} required={i < 2} maxLength={80} aria-label={`Answer ${i + 1}`} className={field} />{o.length > 2 && <button type="button" className={btnSmall} aria-label={`Remove answer ${i + 1}`} onClick={() => setO(o.filter((_, n) => n !== i))}>×</button>}</div>)}
           {o.length < 8 && <button type="button" className={`${btnSmall} w-fit`} onClick={() => setO([...o, ""])}>+ Add an answer</button>}
         </fieldset>
+        <PollAudience value={who} set={setWho} />
         <F label="Closes (optional)"><input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} className={field} /></F>
+        {closes && <F label="Remind people who haven't voted" note="A phone message to members who left Team Dashboard alerts on. On a short poll it waits until half the time is up."><select value={nudge} onChange={(e) => setNudge(e.target.value)} className={field}>
+          <option value="15">15 minutes before it closes</option><option value="60">1 hour before it closes</option><option value="180">3 hours before it closes</option><option value="1440">1 day before it closes</option><option value="">No reminder</option></select></F>}
         <div className="grid gap-2">
           <Tick on={multi} set={setMulti}>People can pick more than one</Tick>
           <Tick on={named} set={setNamed} note="Good for food orders. Voters are told.">Show who picked what</Tick>
           <Tick on={phone} set={setPhone} note="To members who left Team Dashboard alerts on.">Send it to phones</Tick>
         </div>
         {err && <p className={errorBox}>{err}</p>}
-        <button type="submit" disabled={busy} className={solidBtn}>{busy ? "Starting…" : "Start the poll"}</button>
+        <button type="submit" disabled={busy || (!!who && !who.aud.length && !who.people.length)} className={solidBtn}>{busy ? "Starting…" : "Start the poll"}</button>
       </form>
     </Sheet>
   );

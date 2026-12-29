@@ -363,8 +363,13 @@ export interface MeetData extends EventsData {
 export interface EventDay { id: string; name: string; starts: string | null; ends: string | null; code: string | null; today: boolean }
 export interface SoFar { name?: string; us?: { rank?: number; rp?: number; record?: [number, number, number] } | null; at?: string | null; n?: number; m?: [match: string, us: number, them: number][] }
 export interface Scouted { name?: string; seen: number; of: number; missed: [match: string, robots: number][]; teams: number; pits: number[]; on: { k: string; who: [station: string, name: string | null][] }[] }
+/** Sent to the window after a vote, so the bar and the widget keep up with each other. */
+export const POLLS_CHANGED = "dash-polls";
 export interface PollData {
   id: string; q: string; o: string[]; multi: boolean; named: boolean; at: string; closes: string | null; over: boolean; by: string | null; run: boolean; people: number;
+  /** May delete it: Leads only. */ del?: boolean;
+  /** Who it's for, like "Mechanical, Drive Team". Null for the whole team. */ for?: string | null;
+  /** False when they may look but aren't in the group: the person who started it, and Leads. */ asked?: boolean;
   /** Positions from 1. */ mine: number[] | null;
   /** Null until this person has voted. */ n: number[] | null; who: string[][] | null;
 }

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runBackgroundJobs } from "@/lib/background-jobs";
+import { sendDashboardAlerts } from "@/lib/dashboard-notify";
 import { syncDirtyLinks } from "@/lib/calendar/google-sync";
 
 // Called by Supabase pg_cron + pg_net (cron_tick, on the Lead's schedule) with
@@ -29,7 +30,9 @@ async function run(req: NextRequest) {
   let tickMinutes = 30;
   const google = { push: true, pull: true };
   if (req.method === "POST") {
-    const body = (await req.json().catch(() => null)) as { minutes?: unknown; google_push?: unknown; google_pull?: unknown; only_google?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { minutes?: unknown; google_push?: unknown; google_pull?: unknown; only_google?: unknown; only_dash?: unknown } | null;
+    // A poll is about to close (0111): just the dashboard's messages.
+    if (body?.only_dash === true) return NextResponse.json({ dashboard: await sendDashboardAlerts() });
     if (typeof body?.minutes === "number" && body.minutes > 0) tickMinutes = body.minutes;
     google.push = body?.google_push !== false;
     google.pull = body?.google_pull !== false;

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { Button, Cfg, EventDay, Item } from "@/lib/dashboard";
 
 /** Windows a widget can open over the page. */
-export type Ask = { k: "poll" | "shout" } | { k: "poll-del"; id: string; name: string };
+export type Ask = { k: "poll" | "poll-past" | "shout" } | { k: "poll-del"; id: string; name: string };
 
 export interface DashCtx {
   team: boolean;

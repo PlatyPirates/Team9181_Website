@@ -1,7 +1,7 @@
 "use client";
 // The widgets that change while you watch: our matches, scouting, batteries, polls, shout-outs, countdowns, weather and the drive.
 import Link from "next/link";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { ColorPill, Steps, useLive } from "@/components/scouting/MatchDay";
 import { BLUE_BG, RED_BG, batteryFacts, callFor, dayRows, isRed, until, type Battery, type BatteryUse, type Day, type Row as MatchRow } from "@/lib/match-day";
 import type { Live } from "@/lib/nexus";
@@ -10,8 +10,9 @@ import { OUR_TEAM, STATIONS, matchName } from "@/lib/scouting";
 import { clockTime, lookFor, tripKey, whenText, type Cfg, type FlaggedData, type Item, type PollData, type Scouted, type ShoutData, type SoFar, type TripData } from "@/lib/dashboard";
 import { toast } from "@/app/portal/inventory/_components/ui";
 import Big from "./Big";
+import PollCard from "./PollCard";
 import { useDash, useNow } from "./ctx";
-import { dim, Gate, Meter, press, Row, Rows, scroll, solid, upcoming, useSource } from "./parts";
+import { dim, Gate, Meter, press, Row, Rows, scroll, upcoming, useSource } from "./parts";
 
 // ------------------------------------------------------------------ our matches
 const LiveCtx = createContext<{ live: Live | null; now: number }>({ live: null, now: 0 });
@@ -116,49 +117,14 @@ export function BatteryBoard() {
 // ------------------------------------------------------------------ polls
 export function Polls() {
   const s = useSource<PollData[]>("polls"), { again, ask, tv, canPoll } = useDash(), now = useNow(30_000);
-  const [mine, setMine] = useState<Record<string, number[]>>({}), [busy, setBusy] = useState(""), [names, setNames] = useState("");
-  const run = async (id: string, f: () => Promise<unknown>) => {
-    setBusy(id);
-    try { await f(); await again(["polls"]); setMine((m) => { const c = { ...m }; delete c[id]; return c; }); } catch (e) { toast({ text: errMsg(e), bad: true }); }
-    setBusy("");
-  };
   return <Gate of={s}>{(list) => (
     <div className="grid gap-[1em]">
       {!list.length && <p className={`m-0! ${dim}`}>No poll right now.</p>}
-      {list.map((p) => {
-        const over = p.over || (!!p.closes && Date.parse(p.closes) <= now), picks = mine[p.id] ?? p.mine ?? [], most = Math.max(1, ...(p.n ?? []));
-        const changed = mine[p.id] !== undefined;
-        const tap = (i: number) => {
-          if (p.multi) { setMine((m) => ({ ...m, [p.id]: picks.includes(i) ? picks.filter((x) => x !== i) : [...picks, i] })); return; }
-          run(p.id, () => rpc("dash_vote", { p_poll: p.id, p_picks: picks.includes(i) ? [] : [i] }));
-        };
-        return (
-          <section key={p.id} aria-label={p.q}>
-            <b className="block text-[1.1em] leading-snug [overflow-wrap:anywhere]">{p.q}</b>
-            <ul className="m-0! mt-[0.4em] grid gap-[0.35em]">{p.o.map((o, n) => {
-              const i = n + 1, on = picks.includes(i), c = p.n?.[n], share = c && p.people ? Math.round((c / p.people) * 100) : 0;
-              const inner = (
-                <>
-                  {p.n && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#7c3aed] opacity-25 transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${((c ?? 0) / most) * 100}%` }} />}
-                  <span className="relative flex items-baseline gap-[0.5em]"><span aria-hidden className={`font-bold ${on ? "" : "opacity-0"}`}>✓</span><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o}</span>{p.n && <span className="shrink-0 tabular-nums"><b>{c}</b> <span className={dim}>{share}%</span></span>}</span>
-                </>
-              );
-              const cls = `relative block w-full overflow-hidden rounded-[0.5em] border px-[0.6em] py-[0.45em] text-left ${on ? "border-2 border-[#7c3aed] font-semibold" : "border-[color:var(--p-border-strong)]"}`;
-              return <li key={n}>{tv || over ? <div className={cls}>{inner}</div> : <button type="button" aria-pressed={on} disabled={busy === p.id} onClick={() => tap(i)} className={`${cls} hover:border-[#7c3aed]`}>{inner}</button>}
-                {names === p.id && !!p.who?.[n]?.length && <span className={`block px-[0.6em] text-[0.88em] ${dim}`}>{p.who[n].join(", ")}</span>}</li>;
-            })}</ul>
-            {p.multi && changed && !over && <button type="button" disabled={busy === p.id} className={`${solid} mt-[0.4em]`} onClick={() => run(p.id, () => rpc("dash_vote", { p_poll: p.id, p_picks: picks }))}>Vote</button>}
-            <div className={`mt-[0.35em] flex flex-wrap items-center gap-x-[0.8em] gap-y-[0.2em] text-[0.88em] ${dim}`}>
-              <span>{p.people} {p.people === 1 ? "person" : "people"} voted{over ? " · Closed" : p.closes ? ` · Closes ${whenText(p.closes, false, now)}` : ""}{!p.n && !over ? " · Vote to see the results" : p.multi && !over ? " · Pick as many as you like" : ""}</span>
-              {p.named && p.who && <button type="button" className="underline" aria-expanded={names === p.id} onClick={() => setNames(names === p.id ? "" : p.id)}>{names === p.id ? "Hide names" : "Who picked what"}</button>}
-              {p.named && !p.who && !tv && <span>Names are shown with the answers</span>}
-              {p.run && <><button type="button" className="underline" onClick={() => run(p.id, () => rpc("dash_poll_set", { p_poll: p.id, p_do: over ? "open" : "close" }))}>{over ? "Open again" : "Close"}</button>
-                <button type="button" className="underline" onClick={() => ask({ k: "poll-del", id: p.id, name: p.q })}>Delete</button></>}
-            </div>
-          </section>
-        );
-      })}
-      {canPoll && !tv && <button type="button" className={`${press} w-fit`} onClick={() => ask({ k: "poll" })}>+ New poll</button>}
+      {list.map((p) => <PollCard key={p.id} p={p} now={now} tv={!!tv} reload={() => again(["polls"])} onDelete={() => ask({ k: "poll-del", id: p.id, name: p.q })} />)}
+      {!tv && <div className="flex flex-wrap gap-[0.6em]">
+        {canPoll && <button type="button" className={press} onClick={() => ask({ k: "poll" })}>+ New poll</button>}
+        <button type="button" className={press} onClick={() => ask({ k: "poll-past" })}>Past polls</button>
+      </div>}
     </div>
   )}</Gate>;
 }

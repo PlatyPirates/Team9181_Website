@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Link from "next/link";
 import { alertPart, errMsg, publishTeam, rpc, saveMine, sendAlerts, usePage, usePing } from "@/lib/dashboard-client";
 import {
-  addItem, arrange, dayStarter, keysOf, layoutOf, MAX_WIDGETS, PHONE_STRUCTURES, places, PREFS, settle, showsFor, SIZES, starter, STRUCTURES, teamLayout, teamPages, titleOf, withPlaces,
+  addItem, arrange, dayStarter, keysOf, layoutOf, MAX_WIDGETS, PHONE_STRUCTURES, places, POLLS_CHANGED, PREFS, settle, showsFor, SIZES, starter, STRUCTURES, teamLayout, teamPages, titleOf, withPlaces,
   type Button, type Cfg, type Item, type Loaded, type Prefs, type Size, type TimerValue, type WidgetType,
 } from "@/lib/dashboard";
 import { Confirm, Sheet, Toaster, btnGhost, btnSmall, errorBox, hintBox, muted, toast } from "@/app/portal/inventory/_components/ui";
@@ -14,6 +14,8 @@ import type { Day } from "@/lib/match-day";
 import { DashProvider, type Ask, type DashCtx } from "./ctx";
 import Frame from "./Frame";
 import Grid from "./Grid";
+import PollBar from "@/components/PollBar";
+import { PastPolls } from "./PollSheets";
 import { CountStrip, LiveDay, usesLive } from "./live";
 import { AskHelp, Builder, freshIds, Library, NewPoll, NewShout, QuickTask, Tvs, Versions, WidgetSettings } from "./sheets";
 
@@ -199,6 +201,10 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
   }, [team, saved, main, flush, load, setPage]);
 
   const again = async (keys: string[]) => { const have = page?.data ?? {}; await need(keys.filter((k) => k in have), true); };
+  // A vote from the bar at the top shows in the widget right away.
+  const polls = useRef(() => {});
+  useEffect(() => { polls.current = () => { if (shown) again(["polls"]); }; });
+  useEffect(() => { const f = () => polls.current(); window.addEventListener(POLLS_CHANGED, f); return () => window.removeEventListener(POLLS_CHANGED, f); }, []);
   const taskKeys = () => Object.keys(page?.data ?? {}).filter((k) => /^(wait|boards|help)$|^num\|.*(tasks|help)|^chart\|.*tasks/.test(k));
   // Scouts and scores: asked for again at most every 10 seconds, and only what's on the page.
   const [scouted, setScouted] = useState(0), comp = useRef<{ at: number; t?: ReturnType<typeof setTimeout> }>({ at: 0 }), refresh = useRef(() => {});
@@ -296,6 +302,7 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
         <>
           {!editing && !team && fresh && <p className={`${hintBox} mb-4`}>Here&apos;s a page to start with. Press Edit to move things around, change their size, or add your own.</p>}
           {!editing && team && lock && !lock.me && page.can.edit && <p className={`mb-3 text-sm ${muted}`}>{lock.name} is editing this page now.</p>}
+          {!editing && shown && page.can.view && <PollBar live />}
           {!editing && all.every((i) => i.type !== "season") && <CountStrip />}
           {team && (editing || (event?.today && auto)) && (
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -345,8 +352,9 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
       {open?.k === "versions" && <Versions onClose={() => setOpen(null)} onBack={() => { setOpen(null); sendAlerts(); load(); toast({ text: "Put back. Everyone sees it now." }); }} />}
       {open?.k === "tv" && <Tvs canEdit={canEdit} onClose={() => setOpen(null)} />}
       {open?.k === "poll" && <NewPoll onClose={() => setOpen(null)} onDone={() => need(["polls"], true)} />}
+      {open?.k === "poll-past" && <PastPolls onClose={() => setOpen(null)} onDeleted={() => again(["polls"])} />}
       {open?.k === "shout" && <NewShout onClose={() => setOpen(null)} onDone={() => need(["shouts"], true)} />}
-      {open?.k === "poll-del" && <Confirm title="Delete this poll?" confirmLabel="Delete" onCancel={() => setOpen(null)} onConfirm={async () => { const id = open.id; setOpen(null); try { await rpc("dash_poll_set", { p_poll: id, p_do: "delete" }); need(["polls"], true); } catch (e) { toast({ text: errMsg(e), bad: true }); } }}>&quot;{open.name}&quot; and its votes are gone for everyone.</Confirm>}
+      {open?.k === "poll-del" && <Confirm title="Delete this poll?" confirmLabel="Delete" onCancel={() => setOpen(null)} onConfirm={async () => { const id = open.id; setOpen(null); try { await rpc("dash_poll_set", { p_poll: id, p_do: "delete" }); need(["polls"], true); } catch (e) { toast({ text: errMsg(e), bad: true }); } }}>&quot;{open.name}&quot; and its votes are gone for everyone, and it won&apos;t be in Past polls. To keep the results, close it instead.</Confirm>}
       {open?.k === "task" && <QuickTask onClose={() => setOpen(null)} onDone={() => need(["tasks", ...taskKeys()].filter((k) => k in (page?.data ?? {})), true)} />}
       {open?.k === "help" && <AskHelp onClose={() => setOpen(null)} onDone={() => need(taskKeys(), true)} />}
     </DashProvider>

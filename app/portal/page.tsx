@@ -7,6 +7,7 @@ import { appsFor } from "@/lib/app-access";
 import PortalTile, { TileAction, TileBadge, TileNote } from "@/components/PortalTile";
 import SnowPlay from "@/components/SnowPlay";
 import HomeDeck from "@/components/HomeDeck";
+import PollBar from "@/components/PollBar";
 import AttTileCheckIn from "@/components/AttTileCheckIn";
 import { clock, type MeetingWindow } from "@/lib/attendance";
 import { createClient } from "@/utils/supabase/server";
@@ -232,6 +233,7 @@ export default async function PortalDashboard() {
   return (
     <HomeDeck start="apps" locked={locked}>
     <main className="mx-auto max-w-[1200px] px-4 pb-24 pt-8 sm:px-6 sm:pt-10 md:pb-10">
+      {!locked && <PollBar />}
       <div className="mb-10">
         <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">
           {roleLabel(m)}

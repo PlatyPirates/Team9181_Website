@@ -4,6 +4,8 @@
    Safe to run twice. If 0085 or 0092 is ever run again, run 0097 again after it.
    Then run `0098_dashboard_live.sql` (competition, polls, shout-outs, countdowns, TV, weather). Also safe to run twice.
    If 0097 is ever run again, run 0098 again after it.
+   Then run `0111_past_polls.sql` (past polls, the vote bar, poll reminders), after 0106. If 0098 or 0106 is ever run again, run 0111 again after it.
+   Then run `0112_poll_groups.sql` (polls for certain groups or people). If 0098, 0106 or 0111 is ever run again, run 0112 again last.
 2. No new packages and no new environment variables. Phone alerts use ntfy and email uses Resend, as in the other apps.
 3. Commit and push. Open the portal and click the left edge, or swipe right on a phone.
 
@@ -30,7 +32,13 @@ for example when a money graph won't show for students.
 - **Scores** come from The Blue Alliance, checked at most every 2 minutes, while someone has a dashboard or Competition open.
 - **TV.** Team Dashboard → TV. Open `/team-tv` on a signed-in screen, or press Add a TV and type the code on the TV.
   TVs never show money, anyone's personal data, or our scouting numbers on other teams.
-- **Polls.** Anyone who can edit the team page can start one. Results show after you vote.
+- **Polls.** Anyone who can edit the team page can start one. Results show after you vote. Needs `0111_past_polls.sql` for the next four:
+  - **Past polls**, in the polls widget, keeps every closed poll with its final results, for everyone who can see the team page. Names show only if the poll said so.
+  - **For certain groups or people** (0112): only they see it, get asked and get the alerts. Whoever started it and Leads can look too. Never on a TV.
+    The groups are roles, Drive Team and subteams, as set on each member's account.
+  - Only Leads can delete a poll. Editors can close one and open it again for 2 days.
+  - A bar on the portal home and the dashboards asks people to vote until they do, or the poll closes.
+  - With a closing time, people who haven't voted get a phone message before it closes (1 hour unless you pick another time). The database looks every 5 minutes.
 - **Shout-outs.** Anyone who can see the team page can post, 10 a day. The giver, the person thanked and editors can take one down.
 - **Countdowns.** Tick "Add a countdown" on a calendar event. The Season countdown widget shows every one you can see.
   A personal event's countdown is only on your own dashboard.
