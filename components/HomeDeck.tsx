@@ -16,6 +16,8 @@ const Dashboard = dynamic(() => import("@/app/portal/dashboard/_components/Dashb
 
 // Swipes that start here belong to something else: Android's and iPhone's own "back" at the screen edge, fields, and anything that moves sideways itself.
 const EDGE_PX = 24;
+// Android holds a page still once a finger sets off sideways. iPhone (every browser there) scrolls it as well and takes the finger away from the swipe, so there we hold it ourselves.
+const isIPhone = () => CSS.supports("-webkit-touch-callout", "none");
 const NOT_MINE = "[data-noswipe],input,select,textarea,[role=slider],[contenteditable=true]";
 
 function movesSideways(from: Element | null, stop: Element): boolean {
@@ -95,22 +97,25 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
   }, [finish, lineUp, page, place]);
 
   // ---------------------------------------------------------------- swiping
-  const swipe = useRef<{ id: number; x: number; y: number; on: boolean; to: DeckPage; dx: number; at: number; v: number } | null>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; on: boolean; held: boolean; scrolled: number | null; to: DeckPage; dx: number; at: number; v: number } | null>(null);
   const eatClick = useRef(0);
   const down = (e: RPointerEvent) => {
     const t = e.target as Element, b = box.current;
     if (e.pointerType !== "touch" || !e.isPrimary || busy || moving.current || !b?.contains(t)) return;
     if (e.clientX < EDGE_PX || e.clientX > window.innerWidth - EDGE_PX || t.closest(NOT_MINE) || movesSideways(t, b)) return;
-    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, to: page === "apps" ? "dash" : "apps", dx: 0, at: e.timeStamp, v: 0 };
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, held: false, scrolled: null, to: page === "apps" ? "dash" : "apps", dx: 0, at: e.timeStamp, v: 0 };
   };
   const move = (e: RPointerEvent) => {
     const s = swipe.current;
-    if (!s || e.pointerId !== s.id) return;
+    if (!s || e.pointerId !== s.id || s.scrolled !== null) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y, dir = s.to === "dash" ? 1 : -1;
     if (!s.on) {
       if (Math.abs(dy) > 10 || Math.abs(dx) > 10) {
         // Holding a snowball on the home page also moves a finger sideways.
-        if (dx * dir < 10 || Math.abs(dx) < Math.abs(dy) * 1.3 || box.current?.querySelector("[data-grab=held]")) { swipe.current = null; return; }
+        const grab = !!box.current?.querySelector("[data-grab=held]");
+        // A held page can't scroll by itself any more, so a finger that turned up or down after all scrolls it below.
+        if (s.held && !grab && Math.abs(dy) > Math.abs(dx)) { s.scrolled = e.clientY; return; }
+        if (dx * dir < 10 || (!s.held && Math.abs(dx) < Math.abs(dy) * (isIPhone() ? 1 : 1.3)) || grab) { swipe.current = null; return; }
         s.on = true;
         lineUp(s.to);
         try { box.current?.setPointerCapture(e.pointerId); } catch { /* the finger already lifted */ }
@@ -129,6 +134,25 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
     const far = Math.abs(s.dx) / (box.current?.clientWidth || 1);
     finish(s.to, e.type === "pointerup" && (far > 0.33 || (s.v > 0.35 && far > 0.05)));
   };
+
+  // iPhone: holds the page still from the first bit of a sideways swipe. Later is too late, a page that has begun to scroll can't be stopped.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !isIPhone()) return;
+    const hold = (e: TouchEvent) => {
+      const s = swipe.current, t = e.touches[0];
+      if (!s || !e.cancelable || e.touches.length !== 1) return;
+      if (!s.on && !s.held) {
+        const dx = t.clientX - s.x, dy = t.clientY - s.y;
+        if (Math.hypot(dx, dy) < 3 || Math.abs(dx) <= Math.abs(dy) || (dx > 0) !== (s.to === "dash")) return;
+        s.held = true;
+      }
+      e.preventDefault();
+      if (s.scrolled !== null) { window.scrollBy({ top: s.scrolled - t.clientY, behavior: "instant" }); s.scrolled = t.clientY; }
+    };
+    el.addEventListener("touchmove", hold, { passive: false });
+    return () => el.removeEventListener("touchmove", hold);
+  }, []);
 
   // Lets a link elsewhere on the page (like "All apps") slide too, and fetches the dashboard's code before the first swipe.
   useEffect(() => {

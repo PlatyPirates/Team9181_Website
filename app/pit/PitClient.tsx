@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import InstallHint, { keepPairing } from "@/components/InstallHint";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type TouchEvent } from "react";
 import { pingOfficial } from "@/lib/official-ping";
@@ -48,7 +47,7 @@ function Welcome({ onPaired }: { onPaired: (token: string) => void }) {
         <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" aria-label="Pairing code" placeholder="000000" className="mt-4 w-full rounded-xl border-2 border-[color:var(--p-border-strong)] bg-transparent py-4 text-center font-mono text-4xl tracking-[0.3em]" />
         {err && <p role="alert" className="mt-3 text-sm text-[color:var(--p-error-text)]">{err}</p>}
         <button disabled={busy || code.length !== 6} className={`${cta} mt-4 w-full`}>{busy ? "Pairing…" : "Pair this screen"}</button>
-        <p className={`mb-0 mt-5 ${muted}`}>On your own device, <Link href="/portal/login?next=/pit" className="font-semibold underline">sign in</Link> instead, or <a href="/pit?demo=1" className="font-semibold underline">look at the demo</a>.</p>
+        <p className={`mb-0 mt-5 ${muted}`}>On your own device, <a href="/portal/login?next=/pit" className="font-semibold underline">sign in</a> instead, or <a href="/pit?demo=1" className="font-semibold underline">look at the demo</a>.</p>
         <InstallHint />
       </form>
     </main>

@@ -1,23 +1,25 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 
 // The header's Sign In / "Signed in as" button. It is filled in by the browser
 // (session read from the cookie, name from Supabase directly), so public pages
 // stay fully static and a visit costs no Vercel function time.
+//
+// Plain links on purpose: an iPhone keeps the install file of the first page it loaded, so
+// going to the portal without a full page load made Add to Home Screen save the public site.
 
 type Who = { name: string; href: string };
 const CACHE_KEY = "site-header-account";
 
 export function HeaderAccountFallback() {
   return (
-    <Link
+    <a
       href="/portal/login"
       className="rounded border border-gold bg-transparent px-3 py-2 text-[0.9rem] font-semibold text-gold-light no-underline hover:bg-gold hover:text-maroon-deep"
     >
       Sign In
-    </Link>
+    </a>
   );
 }
 
@@ -57,7 +59,7 @@ export default function HeaderAccount() {
 
   if (!who) return <HeaderAccountFallback />;
   return (
-    <Link
+    <a
       href={who.href}
       aria-label={`Signed in as ${who.name} — open portal`}
       className="flex items-center gap-2 rounded border border-gold/60 bg-gold/15 px-3 py-1.5 max-[960px]:px-2 text-[0.9rem] font-semibold text-cream no-underline hover:border-gold hover:bg-gold/25 hover:text-cream"
@@ -72,6 +74,6 @@ export default function HeaderAccount() {
         <span className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-gold-light max-[960px]:hidden">Signed in</span>
         <span className="text-sm max-[960px]:max-w-16 max-[345px]:max-w-10 max-[960px]:truncate">{who.name}</span>
       </span>
-    </Link>
+    </a>
   );
 }
