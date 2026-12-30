@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { flushSync } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import PortalSidebar, { useSidebarDeck } from "./PortalSidebar";
 
 export type DeckPage = "apps" | "dash";
@@ -25,9 +25,8 @@ function movesSideways(from: Element | null, stop: Element): boolean {
   return false;
 }
 
-/** `locked`: the required profile isn't filled in, so the dashboard waits like the apps do. `children` are the apps. The dashboard's own page has none, so going to the apps from there opens /portal. */
-export default function HomeDeck({ start, locked = false, children }: { start: DeckPage; locked?: boolean; children?: ReactNode }) {
-  const router = useRouter();
+/** `locked`: the required profile isn't filled in, so the dashboard waits like the apps do. `children` are the apps. Both pages are kept once they're here, so going back and forth loads nothing. `me`: whose dashboard. */
+export default function HomeDeck({ start, me, locked = false, children }: { start: DeckPage; me: string; locked?: boolean; children: ReactNode }) {
   const path = usePathname().replace(/\/+$/, "");
   const here: DeckPage = path === DASH ? "dash" : "apps";
   const [page, setPage] = useState<DeckPage>(start);
@@ -79,14 +78,13 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
       // The new page has to be in place before going to its top.
       flushSync(() => setPage(to));
       window.scrollTo({ top: 0, behavior: "instant" });
-      if (to === "apps" && start === "dash") router.push(APPS);
-      else window.history.pushState(null, "", to === "dash" ? DASH : APPS);
+      window.history.pushState(null, "", to === "dash" ? DASH : APPS);
     };
     if (still) { done(); return; }
     for (const e of [dash.current, apps.current]) if (e) e.style.transition = "transform 260ms cubic-bezier(.22,.8,.3,1)";
     place(to, go ? (to === "dash" ? w : -w) : 0);
     setTimeout(done, 270);
-  }, [place, router, setOnDash, start]);
+  }, [place, setOnDash]);
 
   const turn = useCallback((to: DeckPage) => {
     if (moving.current || to === page) return;
@@ -149,12 +147,12 @@ export default function HomeDeck({ start, locked = false, children }: { start: D
             : seen && (
               <div className="flex">
                 {!onDash && <PortalSidebar sliding />}
-                <div className="min-w-0 flex-1"><Dashboard shown={page === "dash"} onBusy={setBusy} /></div>
+                <div className="min-w-0 flex-1"><Dashboard me={me} shown={page === "dash"} onBusy={setBusy} /></div>
               </div>
             )}
         </div>
         <div ref={apps} inert={page !== "apps"} className={page === "apps" ? "" : hidden}>
-          {children ?? <p className="px-6 py-16 text-center text-sm text-[color:var(--p-text-muted)]">Opening your apps…</p>}
+          {children}
         </div>
       </div>
 

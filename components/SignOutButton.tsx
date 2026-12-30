@@ -1,5 +1,6 @@
 "use client";
 import { createClient } from "@/utils/supabase/client";
+import { dropPages } from "@/lib/dashboard-kept";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
@@ -13,6 +14,7 @@ export default function SignOutButton({ className }: { className?: string }) {
       onClick={() =>
         start(async () => {
           await createClient().auth.signOut();
+          dropPages();
           router.push("/portal/login?signedout=1");
           router.refresh();
         })

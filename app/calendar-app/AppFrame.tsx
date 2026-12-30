@@ -6,6 +6,7 @@ import { Seg, barCls, slot, slotLabel } from "@/components/portal/look";
 import { longDay, ymd, type Attendance, type Entry, type Summary } from "@/lib/calendar/attendance";
 import type { CalendarContext, GridEvent } from "@/lib/calendar/types";
 import { dropKept } from "@/lib/calendar/kept";
+import { dropPages } from "@/lib/dashboard-kept";
 import { createClient } from "@/utils/supabase/client";
 import PortalThemeToggle from "@/components/PortalThemeToggle";
 import Pop, { PopHead, spotOf, type Spot } from "@/app/portal/calendar/Pop";
@@ -288,6 +289,7 @@ export default function AppFrame({ ctx, store, title, at, view, onView, onGo, on
   const signOut = async () => {
     await createClient().auth.signOut({ scope: "local" }).catch(() => {});
     dropKept();
+    dropPages();
     window.location.replace("/calendar-app");
   };
 

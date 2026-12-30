@@ -1,5 +1,5 @@
 // My Dashboard and the Team Dashboard: what a page is made of, the widgets to pick from, and the grid's arithmetic.
-// Safe in the browser. The database side is supabase/migrations/0097_dashboard.sql and 0098_dashboard_live.sql; source names here
+// Safe in the browser. The database side is supabase/migrations/0097_dashboard.sql, 0098_dashboard_live.sql and 0119_dashboard_orders.sql; source names here
 // match dash_src() and dash_live_src() there.
 import { lookOf, type Look } from "./countdown";
 import type { IconName } from "@/components/PortalIcon";
@@ -95,6 +95,7 @@ export const LISTS: Record<string, Source> = {
   tasks: { label: "My tasks", short: "My tasks", need: "tasks" },
   training: { label: "My training", short: "My training", need: "training" },
   buys: { label: "My purchases", short: "My purchases", need: "buys" },
+  orders: { label: "Orders to receive", short: "Orders to receive", need: "buys", team: true },
   events: { label: "Next events", short: "Next events", team: true },
   help: { label: "Needs help", short: "Needs help", need: "tasks", team: true },
   deck: { label: "On deck now", short: "On deck now", team: true },
@@ -117,7 +118,7 @@ export function safeHref(v: string | undefined): string | null {
 }
 
 // ------------------------------------------------------------------ the widgets
-export type WidgetType = "cd" | "timer" | "btns" | "note" | "chart" | "wait" | "tasks" | "training" | "meet" | "hours" | "buys" | "events" | "news" | "boards" | "help" | "deck" | "todo" | "low"
+export type WidgetType = "cd" | "timer" | "btns" | "note" | "chart" | "wait" | "tasks" | "training" | "meet" | "hours" | "buys" | "orders" | "events" | "news" | "boards" | "help" | "deck" | "todo" | "low"
   | "match" | "sofar" | "scouted" | "batteries" | "compare" | "poll" | "shouts" | "season" | "trip" | "custom";
 export interface WidgetInfo {
   name: string; about: string; icon: IconName | "clock" | "bell" | "note" | "link" | "star" | "mega" | "chart" | "flag" | "battery" | "poll" | "heart" | "sun" | "trophy"; color: string;
@@ -141,6 +142,7 @@ export const WIDGETS: Record<WidgetType, WidgetInfo> = {
   meet: { name: "Next meeting", about: "Check in, or say you can't make it", icon: "attendance", color: "#4338ca", d: [4, 3], p: [2, 3], ps: [1, 4], key: "meet", group: "My work" },
   hours: { name: "My hours", about: "This week and this season, against a goal if you set one", icon: "attendance", color: "#4338ca", d: [4, 3], p: [1, 3], ps: [1, 3], need: "hours", key: "hours", group: "My work", form: "hours", only: "mine" },
   buys: { name: "My purchases", about: "Where each request is", icon: "purchase", color: "#7c3aed", d: [4, 4], p: [2, 4], ps: [1, 4], need: "buys", key: "buys", group: "My work", only: "mine" },
+  orders: { name: "Orders to receive", about: "Purchases with items that haven't arrived, or only partly", icon: "purchase", color: "#7c3aed", d: [4, 5], p: [2, 4], ps: [2, 4], need: "buys", key: "orders", group: "Team" },
   events: { name: "Coming up", about: "The next events on the calendar", icon: "calendar", color: "#6b1e2a", d: [4, 5], p: [2, 4], ps: [1, 5], key: EVENTS, group: "Team" },
   news: { name: "Announcement", about: "A message to the whole team", icon: "mega", color: "#6b1e2a", d: [8, 3], p: [2, 3], ps: [2, 3], group: "Team", form: "news", only: "team" },
   boards: { name: "Sub-team progress", about: "How far each Tasks board is", icon: "tasks", color: "#0e7490", d: [4, 6], p: [2, 6], ps: [1, 6], need: "tasks", key: "boards", group: "Team" },

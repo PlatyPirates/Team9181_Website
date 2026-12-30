@@ -3,6 +3,7 @@
 // Only sending phone and email alerts goes through the website (/api/dashboard/alerts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
+import { dropPages, keepPage, keptPage } from "@/lib/dashboard-kept";
 import { layoutOf, teamLayout, type Item, type Loaded, type TeamPages } from "@/lib/dashboard";
 
 export { errMsg, rpc };
@@ -37,16 +38,25 @@ export function usePing(topic: "dashboard" | "scouting", on: boolean, cb: (event
 export interface Page extends Loaded {
   /** Server clock minus this device's clock, so everyone's timers end together. */
   skew: number;
+  /** The copy from this device, until the database answers. It may be out of date, so nothing may be saved on top of it. */
+  old?: boolean;
 }
+/** When each page was last loaded since this tab opened, so opening it again within a minute doesn't ask again. */
+const loadedAt = new Map<string, number>(), JUST_NOW = 60_000;
 
 /**
  * One dashboard and its data. Reloads every 5 minutes while it's on screen (`on`) and the tab is visible, and when either comes back
- * after that long. The Team Dashboard also reloads when someone ticks something, starts a timer or publishes.
+ * after that long. It starts with the copy kept on this device, if there is one. The Team Dashboard also reloads when someone ticks something, starts a timer or publishes.
  */
-export function usePage(team: boolean, on: boolean) {
-  const [page, setPage] = useState<Page | null>(null);
+export function usePage(team: boolean, on: boolean, me: string) {
+  const id = `${me}|${team}`;
+  const [first] = useState(() => {
+    const c = keptPage(me, team), at = loadedAt.get(id) ?? 0, recent = Date.now() - at < JUST_NOW;
+    return { page: c && { ...c.page, old: !recent }, at: c && recent ? at : 0, kept: c?.at ?? 0 };
+  });
+  const [page, setPage] = useState<Page | null>(first.page);
   const [error, setError] = useState<string | null>(null);
-  const seq = useRef(0), last = useRef(0);
+  const seq = useRef(0), last = useRef(first.at), kept = useRef(first.kept);
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
@@ -54,24 +64,29 @@ export function usePage(team: boolean, on: boolean) {
       const at = Date.now();
       const r = await rpc<Loaded | null>("dash_open", { p_team: team });
       if (mine !== seq.current) return;
-      if (!r) { setError("Sign in again to see your dashboard."); return; }
+      if (!r) { dropPages(); setPage(null); setError("Sign in again to see your dashboard."); return; }
       last.current = Date.now();
+      loadedAt.set(id, last.current);
       // Half the round trip is close enough to when the server read its clock.
       setPage((old) => ({ ...r, data: { ...(old?.data ?? {}), ...r.data }, skew: Date.parse(r.now) - (at + (Date.now() - at) / 2) }));
       setError(null);
     } catch (e) {
       if (mine === seq.current) setError(/dash_open/.test(errMsg(e)) ? "The dashboard isn't set up yet. A Lead needs to run migrations 0097 and 0098 in Supabase." : errMsg(e));
     }
-  }, [team]);
+  }, [team, id]);
 
+  useEffect(() => { if (page && !page.old) kept.current = keepPage(me, team, page); }, [page, me, team]);
   useEffect(() => {
     if (!on) return;
+    // The same dashboard was open somewhere else in the portal since: go on from there.
+    const c = keptPage(me, team), at = loadedAt.get(id) ?? 0;
+    if (c && c.at > kept.current && at > last.current) { kept.current = c.at; last.current = at; setPage(c.page); }
     const due = () => { if (document.visibilityState === "visible" && Date.now() - last.current >= EVERY) load(); };
     due();
     const t = setInterval(due, 30_000);
     document.addEventListener("visibilitychange", due);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", due); };
-  }, [on, load]);
+  }, [on, load, me, team, id]);
 
   // Spread out a little, so a whole team's screens don't all ask in the same instant.
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

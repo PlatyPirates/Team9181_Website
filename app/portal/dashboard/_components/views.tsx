@@ -106,8 +106,8 @@ function List({ src, count }: { src?: string; count?: number }) {
   if (src === "tasks") return <MyTasks count={count} />;
   return <Simple src={src ?? ""} count={count} />;
 }
-interface AnyRow { t: string; d?: string; due?: string | null; href?: string; id?: string; status?: string; note?: string; taken?: boolean; at?: string; online?: boolean; n?: number; unit?: string; out?: boolean; started?: boolean; must?: boolean }
-const NONE: Record<string, string> = { training: "All caught up.", buys: "No purchases in progress.", help: "Nobody's stuck right now.", deck: "Nobody's checked in.", low: "Everything's stocked." };
+interface AnyRow { t: string; d?: string; due?: string | null; href?: string; id?: string; status?: string; note?: string; taken?: boolean; at?: string; online?: boolean; n?: number; unit?: string; out?: boolean; started?: boolean; must?: boolean; got?: number; of?: number }
+const NONE: Record<string, string> = { training: "All caught up.", buys: "No purchases in progress.", orders: "Everything has arrived.", help: "Nobody's stuck right now.", deck: "Nobody's checked in.", low: "Everything's stocked." };
 function Simple({ src, count }: { src: string; count?: number }) {
   const s = useSource<AnyRow[]>(src), now = useNow(60_000);
   return <Gate of={s} empty={!s.v?.length && (NONE[src] ?? "Nothing here.")}>{(all) => {
@@ -116,10 +116,12 @@ function Simple({ src, count }: { src: string; count?: number }) {
       <>
         {src === "deck" && <p className="m-0! font-semibold">{all.length} {all.length === 1 ? "person" : "people"}</p>}
         <Rows>{list.map((x, i) => {
-          const due = src === "training" || (src === "buys" && x.status === "ordered") ? dueText(x.due ?? null, now) : null;
+          const due = src === "training" || src === "orders" || (src === "buys" && x.status === "ordered") ? dueText(x.due ?? null, now) : null;
           switch (src) {
             case "training": return <Row key={i} href={x.href} title={x.t} note={due?.text ?? (x.started ? "Started" : x.must ? "Required" : "When you have time")} late={due?.late} />;
             case "buys": return <Row key={i} href={`/portal/purchases/${x.id}`} title={x.t} note={`${PUR[x.status ?? ""] ?? x.status}${due && !due.late ? `, ${due.text.replace("Due", "due").toLowerCase()}` : ""}`} />;
+            case "orders": return <Row key={i} href={`/portal/purchases/${x.id}`} title={x.t} late={due?.late}
+              note={[x.d, x.got ? `${x.got} of ${x.of} received` : "Not received yet", due && (due.late ? due.text : due.text.replace("Due", "Expected"))].filter(Boolean).join(" · ")} />;
             case "help": return <Row key={i} href={x.href} title={x.t} note={<>{x.d}{x.note ? `: ${x.note}` : ""}</>} right={x.taken && <span className={`shrink-0 text-[0.88em] ${dim}`}>Someone&apos;s on it</span>} />;
             case "deck": return <Row key={i} title={x.t} note={`Since ${clockTime(x.at!)}${x.online ? ", online" : ""}`} dot="#15803d" />;
             case "low": return <Row key={i} href={x.href} title={x.t} note={x.out ? "Out" : `${x.n} left`} late={x.out} />;
@@ -332,7 +334,7 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
       case "meet": return <Meet />;
       case "hours": return <Hours cfg={c} />;
       case "boards": return <Boards />;
-      case "events": case "tasks": case "training": case "buys": case "help": case "deck": case "low": return <List src={item.type} />;
+      case "events": case "tasks": case "training": case "buys": case "orders": case "help": case "deck": case "low": return <List src={item.type} />;
       case "news": return <News cfg={c} />;
       case "todo": return <Checklist cfg={c} item={item} pre="" onAdd={team ? undefined : (list) => patch(item.id, { list })} />;
       case "match": return <NextMatch />;
@@ -356,4 +358,4 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
 }
 export const hasGraph = (i: Item) => i.type === "chart" || i.type === "compare" || !!i.cfg.blocks?.some((b) => b.type === "chart");
 /** Where a widget's title leads. */
-export const homeOf = (i: Item): string | null => ({ tasks: "/portal/tasks", training: "/portal/training", meet: "/portal/attendance", hours: "/portal/attendance", buys: "/portal/purchases", events: "/portal/calendar", boards: "/portal/tasks/boards", help: "/portal/tasks/blocked", deck: "/portal/attendance", low: "/portal/inventory/parts", match: "/portal/scouting", sofar: "/portal/scouting", scouted: "/portal/scouting", compare: "/portal/scouting/dashboard", batteries: "/pit" } as Record<string, string>)[i.type] ?? null;
+export const homeOf = (i: Item): string | null => ({ tasks: "/portal/tasks", training: "/portal/training", meet: "/portal/attendance", hours: "/portal/attendance", buys: "/portal/purchases", orders: "/portal/purchases", events: "/portal/calendar", boards: "/portal/tasks/boards", help: "/portal/tasks/blocked", deck: "/portal/attendance", low: "/portal/inventory/parts", match: "/portal/scouting", sofar: "/portal/scouting", scouted: "/portal/scouting", compare: "/portal/scouting/dashboard", batteries: "/pit" } as Record<string, string>)[i.type] ?? null;

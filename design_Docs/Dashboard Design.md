@@ -21,6 +21,7 @@ Setup: `DASHBOARD-SETUP.md`.
 | Part | File |
 | --- | --- |
 | Swipe and edge clicks | `components/HomeDeck.tsx` |
+| The copy kept on the device | `lib/dashboard-kept.ts`, used by `usePage()` in `lib/dashboard-client.ts` |
 | App list on the left (computers only) | `components/PortalSidebar.tsx` |
 | Widget, number, graph and block lists, sizes, grid math, starting pages | `lib/dashboard.ts` |
 | Loading and saving in the browser | `lib/dashboard-client.ts` |

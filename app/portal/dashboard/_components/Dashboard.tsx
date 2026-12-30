@@ -15,6 +15,7 @@ import { DashProvider, type Ask, type DashCtx } from "./ctx";
 import Frame from "./Frame";
 import Grid from "./Grid";
 import PollBar from "@/components/PollBar";
+import PortalIcon from "@/components/PortalIcon";
 import { PastPolls } from "./PollSheets";
 import { CountStrip, LiveDay, usesLive } from "./live";
 import { AskHelp, Builder, freshIds, Library, NewPoll, NewShout, QuickTask, Tvs, Versions, WidgetSettings } from "./sheets";
@@ -29,7 +30,7 @@ const ROLES: Record<string, [string, string]> = {
   lead: ["Lead", "Leads"], lead_finance: ["Finance Lead", "Finance Leads"], team_admin: ["Team Admin", "Team Admins"],
 };
 
-export default function Dashboard({ shown, onBusy }: { shown: boolean; onBusy: (busy: boolean) => void }) {
+export default function Dashboard({ me, shown, onBusy }: { /** Whose it is. */ me: string; shown: boolean; onBusy: (busy: boolean) => void }) {
   const [tab, setTab] = useState<"mine" | "team">(() => (window.location.hash === "#team" ? "team" : "mine"));
   const [seen, setSeen] = useState({ mine: tab === "mine", team: tab === "team" });
   const [prefs, setPrefs] = useState<Prefs | null>(null);
@@ -55,7 +56,7 @@ export default function Dashboard({ shown, onBusy }: { shown: boolean; onBusy: (
   }, []);
   const mineBusy = useCallback((b: boolean) => setBusy((x) => (x.mine === b ? x : { ...x, mine: b })), []);
   const teamBusy = useCallback((b: boolean) => setBusy((x) => (x.team === b ? x : { ...x, team: b })), []);
-  const common = { prefs, savePrefs, onCan: setCanTeam, onPick: pick, canTeam, onCopied: () => setBump((n) => n + 1) };
+  const common = { me, prefs, savePrefs, onCan: setCanTeam, onPick: pick, canTeam, onCopied: () => setBump((n) => n + 1) };
   return (
     <div className="mx-auto max-w-[1500px] px-3 pb-28 pt-5 sm:px-8 md:pb-12 xl:px-14">
       {seen.mine && <div hidden={tab !== "mine"}><Page key={`mine${bump}`} team={false} shown={shown && tab === "mine"} onBusy={mineBusy} {...common} /></div>}
@@ -65,15 +66,34 @@ export default function Dashboard({ shown, onBusy }: { shown: boolean; onBusy: (
   );
 }
 
+/** The two dashboards by name, side by side in the middle of the page, with the one you're on filled in. */
+function Flip({ team, onPick }: { team: boolean; onPick: (t: "mine" | "team") => void }) {
+  return (
+    <div className="flex w-full justify-center @min-[1180px]:col-start-2 @min-[1180px]:w-auto">
+      <div role="group" aria-label="Which dashboard" className="portal-surface grid w-full max-w-[480px] grid-cols-2 gap-1 rounded-2xl border-2 border-[color:var(--p-border-strong)] bg-[color:var(--p-surface)] p-1 shadow-sm">
+        {([["mine", "My Dashboard", "profile"], ["team", "Team Dashboard", "roster"]] as const).map(([k, name, icon]) => {
+          const on = team === (k === "team");
+          return (
+            <button key={k} type="button" aria-pressed={on} onClick={() => onPick(k)}
+              className={`flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1.5 py-2.5 font-display text-[clamp(12.5px,3.9vw,20px)] font-extrabold leading-tight sm:gap-2.5 sm:px-5 ${on ? "bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)] shadow" : "text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]"}`}>
+              <PortalIcon name={icon} className="size-[1.1em] shrink-0" />{name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** `on`: whether the event day page comes up by itself. */
 type Draft = { main?: Item[]; day?: Item[]; on?: boolean };
 type Open = { k: "add" } | { k: "new"; item: Item } | { k: "set"; item: Item } | { k: "build"; item?: Item } | { k: "layout" | "reset" | "discard" | "versions" | "task" | "help" | "tv" } | Ask | null;
 
-function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, canTeam, onCopied }: {
-  team: boolean; shown: boolean; prefs: Prefs | null; savePrefs: (p: Partial<Prefs>, from: Prefs) => void; onBusy: (b: boolean) => void;
+function Page({ me, team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, canTeam, onCopied }: {
+  me: string; team: boolean; shown: boolean; prefs: Prefs | null; savePrefs: (p: Partial<Prefs>, from: Prefs) => void; onBusy: (b: boolean) => void;
   onCan: (v: boolean) => void; onPick: (t: "mine" | "team") => void; canTeam: boolean | null; onCopied: () => void;
 }) {
-  const { page, setPage, error, load, need } = usePage(team, shown);
+  const { page, setPage, error, load, need } = usePage(team, shown, me);
   const phone = usePhone();
   const [editing, setEditing] = useState(false);
   /** Changes not saved yet. On your own page they save by themselves a moment later; the team's wait for Publish. */
@@ -139,7 +159,10 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
     return () => { document.removeEventListener("visibilitychange", f); flush(); };
   }, [team, flush]);
 
+  /** Still showing the copy from this device. Saving on top of it could undo what was changed somewhere else. */
+  const tooSoon = () => { if (page?.old) toast({ text: error ? "Not saved: your dashboard couldn't be updated yet." : "One moment, your dashboard is still updating.", bad: true }); return !!page?.old; };
   const change = (next: Item[], undoable = true) => {
+    if (tooSoon()) return;
     if (undoable) setPast((p) => [...p.slice(-40), local]);
     setLocal((l) => ({ ...l, [which]: next }));
     if (team) return;
@@ -190,6 +213,7 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
 
   // ---------------------------------------------------------------- using widgets
   const put = useCallback(async (w: string, k: string, v: unknown): Promise<boolean> => {
+    if (page?.old) { toast({ text: "One moment, your dashboard is still updating.", bad: true }); return false; }
     setPage((p) => p && { ...p, state: [...p.state.filter((s) => s.w !== w || s.k !== k), ...(v === null ? [] : [{ w, k, v }])] });
     try {
       // Ticks belong to a saved page, so a starting page is saved the first time it's used.
@@ -198,7 +222,7 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
       if (k.startsWith("t:")) sendAlerts();
       return true;
     } catch (e) { toast({ text: errMsg(e), bad: true }); load(); return false; }
-  }, [team, saved, main, flush, load, setPage]);
+  }, [team, saved, main, flush, load, setPage, page?.old]);
 
   const again = async (keys: string[]) => { const have = page?.data ?? {}; await need(keys.filter((k) => k in have), true); };
   // A vote from the bar at the top shows in the widget right away.
@@ -272,14 +296,17 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
 
   // ---------------------------------------------------------------- drawing
   const lock = page?.page?.lock;
-  const tabs = (canTeam || team) && <Seg label="Which dashboard" active={team ? "team" : "mine"} onPick={(k) => onPick(k as "mine" | "team")} items={[{ key: "mine", label: "Mine" }, { key: "team", label: "Team" }]} />;
+  // The switch is the page's title too. Shown until it's known that the team page isn't open to this person, so it doesn't pop in.
+  const flip = !editing && (canTeam !== false || team);
   const sizes = <Seg label="Grid size" active={size} onPick={(k) => savePrefs(phone ? { size_phone: k as Size } : { size_wide: k as Size }, prefs)} items={(Object.keys(SIZES) as Size[]).map((k) => ({ key: k, label: phone ? k.toUpperCase() : SIZES[k].name }))} />;
   return (
     <DashProvider value={ctx}>
-      <header className={`mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 ${editing ? "md:sticky md:top-[61px] md:z-30 md:-mx-4 md:border-b md:border-[color:var(--p-border)] md:bg-[color:var(--p-bg)] md:px-4 md:py-2.5" : ""}`}>
-        <h1 className={`${h1Cls} ${editing ? "text-xl! sm:text-2xl!" : "text-[26px]! sm:text-[30px]!"}`}>{team ? "Team Dashboard" : "My Dashboard"}</h1>
-        {!editing && tabs}
-        {page && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      {/* While editing the header sticks to the top, and its buttons to the bottom of a phone, so nothing may box it in. */}
+      <div className={flip ? "@container" : "contents"}>
+      <header className={`mb-4 flex flex-wrap items-center gap-x-3 ${flip ? "gap-y-3 @min-[1180px]:grid @min-[1180px]:grid-cols-[1fr_auto_1fr]" : "gap-y-2"} ${editing ? "md:sticky md:top-[61px] md:z-30 md:-mx-4 md:border-b md:border-[color:var(--p-border)] md:bg-[color:var(--p-bg)] md:px-4 md:py-2.5" : ""}`}>
+        <h1 className={`${flip ? "sr-only" : ""} ${h1Cls} ${editing ? "text-xl! sm:text-2xl!" : "text-[26px]! sm:text-[30px]!"}`}>{team ? "Team Dashboard" : "My Dashboard"}</h1>
+        {flip && <Flip team={team} onPick={onPick} />}
+        {page && <div className={`ml-auto flex flex-wrap items-center justify-end gap-2 ${flip ? "@min-[1180px]:col-start-3" : ""}`}>
           {sizes}
           {editing ? (
             // Along the bottom of a phone, in reach of a thumb while dragging.
@@ -291,9 +318,10 @@ function Page({ team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick, ca
                 <button type="button" className={solidBtn} disabled={working || !local} onClick={publish}>{working ? "Publishing…" : "Publish"}</button></>
                 : <button type="button" className={solidBtn} onClick={done}>Done</button>}
             </div>
-          ) : <>{team && page.can.view && <button type="button" className={`${btnGhost} max-md:hidden`} onClick={() => setOpen({ k: "tv" })}>TV</button>}{canEdit && <>{team && <button type="button" className={btnGhost} onClick={() => setOpen({ k: "versions" })}>Versions</button>}<button type="button" className={solidBtn} disabled={working} onClick={startEdit}>Edit</button></>}</>}
+          ) : <>{team && page.can.view && <button type="button" className={`${btnGhost} max-md:hidden`} onClick={() => setOpen({ k: "tv" })}>TV</button>}{canEdit && <>{team && <button type="button" className={btnGhost} onClick={() => setOpen({ k: "versions" })}>Versions</button>}<button type="button" className={solidBtn} disabled={working || page.old} onClick={startEdit}>Edit</button></>}</>}
         </div>}
       </header>
+      </div>
 
       {error && <p className={`${errorBox} mb-4 flex flex-wrap items-center justify-between gap-2`}><span>{page ? `Showing what was here before. ${error}` : error}</span><button type="button" className={btnSmall} onClick={load}>Try again</button></p>}
       {!page && !error && <Skeleton phone={phone} />}

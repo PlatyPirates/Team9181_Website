@@ -6,6 +6,7 @@
    If 0097 is ever run again, run 0098 again after it.
    Then run `0111_past_polls.sql` (past polls, the vote bar, poll reminders), after 0106. If 0098 or 0106 is ever run again, run 0111 again after it.
    Then run `0112_poll_groups.sql` (polls for certain groups or people). If 0098, 0106 or 0111 is ever run again, run 0112 again last.
+   Then run `0119_dashboard_orders.sql` ("Orders to receive" widget, and "Waiting on you" counts only purchases to approve). If 0097 or 0098 is ever run again, run 0119 again after it.
 2. No new packages and no new environment variables. Phone alerts use ntfy and email uses Resend, as in the other apps.
 3. Commit and push. Open the portal and click the left edge, or swipe right on a phone.
 
