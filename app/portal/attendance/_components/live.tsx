@@ -9,12 +9,14 @@
 //   - Check in / Check out call the att_check() database function directly.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import TasksToday from "@/components/TasksToday";
 import Avatar from "@/components/profile/Avatar";
 import { clock, duration, stopwatch, subteamColor, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import { NeedsNoteList, NoteForm, type NeedsNote, type PhotoMode } from "./track";
 import { UndoCheck, undoneText } from "./undo";
+import { useOnReturn } from "@/lib/use-on-return";
 import { box } from "@/components/portal/look-classes";
 
 // ------------------------------------------------------------------ shared clock
@@ -79,6 +81,8 @@ export function useDeck(initial: DeckRow[]) {
     if (Array.isArray(data)) setRows(data as DeckRow[]);
   }, []);
   useAttendancePing(reload);
+  // The page may have been kept from before a scan on another page: check right away.
+  useOnReturn(reload);
   return { rows, reload };
 }
 
@@ -107,6 +111,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
 }) {
   const { rows, reload } = useDeck(initialDeck);
   const mine = rows.find((r) => r.member_id === me.id);
+  const mineId = mine?.session_id ?? null;
   const [optimistic, setOptimistic] = useState<Current | undefined>(undefined);
   const current: Current = optimistic !== undefined ? optimistic : mine ? { id: mine.session_id, started_at: mine.started_at, online: mine.online, kind: mine.kind ?? "meeting" } : null;
   const [busy, setBusy] = useState(false);
@@ -114,7 +119,21 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
   const [online, setOnline] = useState(false);
   const [writeUp, setWriteUp] = useState<NeedsNote | null>(null);
   const [justIn, setJustIn] = useState(false);
+  /** The next change to my hours comes from a button on this page. */
+  const acted = useRef(false);
   const windowOpen = useWindowOpen(meeting);
+  // Started or stopped somewhere else (the scan page, the kiosk): the old message no longer holds, and
+  // this week's hours and the notes to write come from the server.
+  const router = useRouter();
+  const known = useRef(mineId);
+  useEffect(() => {
+    if (known.current === mineId) return;
+    known.current = mineId;
+    if (acted.current) { acted.current = false; return; }
+    setMsg(null);
+    setJustIn(false);
+    router.refresh();
+  }, [mineId, router]);
   const blocked = me.isStudent && kioskOnly && windowOpen && !onlineToday && !online;
 
   const act = async (action: "in" | "out") => {
@@ -123,6 +142,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
     const { data, error } = await createClient().rpc("att_check", { p_action: action, p_online: online });
     setBusy(false);
     if (error) { setMsg({ text: error.message, bad: true }); return; }
+    acted.current = true;
     const r = data as { kind?: "meeting" | "tracked"; session?: { id: string; started_at: string; ended_at: string | null; online: boolean }; closed_tracked?: { id: string; started_at: string; ended_at: string } | null; dropped?: boolean; minutes?: number; meeting?: string | null };
     setJustIn(action === "in");
     if (action === "in") {
@@ -215,6 +235,7 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
         </div>
         {msg && <p role="status" className={`w-full text-sm ${msg.bad ? "text-[color:var(--p-error-text)]" : "text-[color:var(--p-text)]"}`}>{msg.text}</p>}
         <UndoCheck seen={current?.id ?? ""} onUndone={async (what, now) => {
+          acted.current = true;
           setWriteUp(null);
           setJustIn(false);
           setMsg({ text: undoneText(what, now) });

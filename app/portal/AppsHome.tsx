@@ -7,6 +7,7 @@ import PortalTile, { TileAction, TileBadge, TileNote } from "@/components/Portal
 import SnowPlay from "@/components/SnowPlay";
 import PollBar from "@/components/PollBar";
 import AttTileCheckIn from "@/components/AttTileCheckIn";
+import AttTileSync from "@/components/AttTileSync";
 import { clock, type MeetingWindow } from "@/lib/attendance";
 import { createClient } from "@/utils/supabase/server";
 import type { Member } from "@/lib/auth";
@@ -63,7 +64,7 @@ async function trainingNote(memberId: string): Promise<string | null> {
 }
 
 /** Attendance tile: a Check in button while a meeting's check-in window is open (or opens today). */
-async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; ok?: boolean; action: ReactNode } | null> {
+async function attendanceTile(memberId: string, role: string): Promise<{ note: string | null; ok?: boolean; action: ReactNode; since: string | null } | null> {
   try {
     const sb = await createClient();
     const [{ data: win }, { data: open }, { data: s }] = await Promise.all([
@@ -73,13 +74,15 @@ async function attendanceTile(memberId: string, role: string): Promise<{ note: s
     ]);
     const meeting = win as MeetingWindow | null;
     const tracking = open?.kind === "tracked" ? "Tracking hours now" : null;
-    if (!meeting) return tracking ? { note: tracking, action: null } : null;
+    const since = (open?.started_at as string | undefined) ?? null;
+    if (!meeting) return { note: tracking, action: null, since };
     const inMeeting = open?.kind === "meeting";
     const blocked = role === "student" && !!s?.student_kiosk_only;
     return {
+      since,
       ok: inMeeting,
       note: inMeeting ? `On deck for ${meeting.title}` : tracking ?? `${meeting.title}: check-in ${meeting.open ? "open" : `opens ${clock(meeting.opens_at)}`}`,
-      action: inMeeting ? null : <AttTileCheckIn meeting={meeting} inMeeting={false} blocked={blocked} />,
+      action: inMeeting ? null : <AttTileCheckIn key={since ?? "none"} meeting={meeting} inMeeting={false} blocked={blocked} />,
     };
   } catch {
     return null;
@@ -191,9 +194,10 @@ async function Note({ note }: { note: Promise<{ note: string | null; ok?: boolea
   const n = await note;
   return n?.note ? <TileNote ok={n.ok}>{n.note}</TileNote> : null;
 }
-async function CheckIn({ tile }: { tile: ReturnType<typeof attendanceTile> }) {
-  const action = (await tile)?.action;
-  return action ? <TileAction>{action}</TileAction> : null;
+async function CheckIn({ tile, me }: { tile: ReturnType<typeof attendanceTile>; me: string }) {
+  const t = await tile;
+  if (!t) return null;
+  return <><AttTileSync me={me} since={t.since} />{t.action && <TileAction>{t.action}</TileAction>}</>;
 }
 
 /** Food orders to put in, above the tiles. */
@@ -255,7 +259,7 @@ export default async function AppsHome({ m, behind = false }: { m: Member; behin
           return (
             <PortalTile key={app.key} app={app} locked={locked && app.key !== "profile"}
               note={note && <Suspense fallback={null}><Note note={note} /></Suspense>}
-              action={app.key === "attendance" && att && <Suspense fallback={null}><CheckIn tile={att} /></Suspense>}
+              action={app.key === "attendance" && att && <Suspense fallback={null}><CheckIn tile={att} me={m.id} /></Suspense>}
               badge={count && <Suspense fallback={null}><Badge count={count} /></Suspense>} />
           );
         })}

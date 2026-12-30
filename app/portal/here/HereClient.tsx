@@ -1,13 +1,14 @@
 "use client";
 // Phone check-in after scanning a kiosk (or typing its code). Talks to Supabase
 // directly; the pass proves the phone was at the kiosk in the last 10 minutes.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
 import { CODE_ALPHABET, clock, dayLabel, duration, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
 import TasksToday from "@/components/TasksToday";
+import { useOnReturn, useVisit } from "@/lib/use-on-return";
 import type { AvatarConfig } from "@/lib/profile";
 import { Ticker, useWindowOpen } from "@/app/portal/attendance/_components/live";
 import { UndoCheck, undoneText } from "@/app/portal/attendance/_components/undo";
@@ -22,7 +23,7 @@ type Punch = {
 /** From att_auto_scan(): what the scan did by itself. closed: an old check-in it had to close first. */
 type AutoScan = Punch & { action: "in" | "out" | "none"; after_end?: boolean; closed?: { started_at: string; ended_at: string } | null };
 
-export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2", auto, scan }: {
+type Props = {
   fmt?: HoursFormat;
   me: { id: string; name: string; avatar: AvatarConfig | null };
   pass: string | null;
@@ -34,7 +35,17 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
   auto: boolean;
   /** Opened with "Scan to check in" or "Scan to check out": start the camera, and do that once the code is read. */
   scan?: "in" | "out";
-}) {
+};
+
+/** A pass is kiosk.expiry.signature; the database checks it for real. */
+const passOver = (pass: string) => Number(pass.split(".")[1]) * 1000 <= Date.now();
+
+/** Starts over on every visit, so coming back always opens the scanner instead of how the last scan ended. */
+export function HereClient(props: Props) {
+  return <Here key={useVisit()} {...props} />;
+}
+
+function Here({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2", auto, scan }: Props) {
   const windowOpen = useWindowOpen(meeting);
   const [writeUp, setWriteUp] = useState<NeedsNote | null>(null);
   const [pass, setPass] = useState(pass0);
@@ -46,6 +57,28 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
   const [checking, setChecking] = useState(auto && !!pass0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  // Goes up with every scan and button press, so an older answer about my hours can't replace a newer one.
+  const step = useRef(0);
+
+  // What the page was sent, or was left showing, can be out of date: ask what's running now.
+  const sync = useCallback(async () => {
+    const at = step.current;
+    if (pass && !done && !checking && !busy && passOver(pass)) {
+      setPass(null);
+      setCode("");
+      setCamera(true);
+      setRound((n) => n + 1);
+      setMsg({ text: "That scan is more than 10 minutes old. Scan the kiosk again." });
+    }
+    const { data, error } = await createClient().from("att_sessions").select("started_at, kind").eq("member_id", me.id).is("ended_at", null).maybeSingle();
+    if (error || at !== step.current) return;
+    const now = data as Props["open"];
+    if (now?.kind === session?.kind && (now ? Date.parse(now.started_at) : 0) === (session ? Date.parse(session.started_at) : 0)) return;
+    setSession(now);
+    // It changed somewhere else, so the last message here no longer holds.
+    if (done) { setDone(false); setMsg(null); }
+  }, [pass, done, checking, busy, me.id, session]);
+  useOnReturn(sync);
 
   const submitCode = async (typed: string) => {
     setBusy(true);
@@ -71,6 +104,7 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
     setRound((n) => n + 1);
   };
   const act = async (action: "in" | "out", p = pass) => {
+    step.current++;
     setBusy(true);
     const { data, error } = await createClient().rpc("att_check", { p_action: action, p_online: false, p_pass: p });
     setBusy(false);
@@ -78,6 +112,7 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
     show(action, data as Punch);
   };
   const show = (action: "in" | "out", r: Punch, before = "") => {
+    step.current++;
     setDone(true);
     const kind = r.kind ?? "meeting";
     if (action === "in") {
@@ -96,12 +131,13 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
   // Tries once per scan. The database decides (times, the member's own choice, and whether this
   // scan already did something); anything else, a failed call included, leaves the usual buttons.
   const autoScan = async (p: string) => {
+    step.current++;
     const { data } = await createClient().rpc("att_auto_scan", { p_pass: p });
     const r = data as AutoScan | null;
     if (!r) return false;
     const before = r.closed ? `You were still checked in from ${dayLabel(r.closed.started_at)}, so that was closed at ${clock(r.closed.ended_at)}. ` : "";
     if (r.action !== "none") show(r.action, r, before);
-    else if (r.closed) { setSession(null); setMsg({ text: before.trim() }); }
+    else if (r.closed) { step.current++; setSession(null); setMsg({ text: before.trim() }); }
     return r.action !== "none";
   };
   const tried = useRef(false);
@@ -161,6 +197,7 @@ export function HereClient({ me, pass: pass0, open, expired, meeting, photoMode,
       {pass && !checking && (
         <div className="mt-5">
           <UndoCheck seen={`${done}-${session?.started_at ?? ""}`} onUndone={(what, now) => {
+            step.current++;
             setSession(now);
             setDone(false);
             setWriteUp(null);
