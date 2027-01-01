@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { asset } from "@/lib/asset";
-import { SPONSOR_SEASON, SPONSOR_TIERS, type SponsorTier } from "@/lib/sponsor-tiers";
+import { SPONSOR_SEASON, shownTier, sponsorTiers, type SponsorTier } from "@/lib/sponsor-tiers";
 import { getGiftSponsors } from "@/lib/gift-sponsors-public";
+import { getShowAdmiral } from "@/lib/sponsor-levels-public";
 import { SPONSORS, type Fade, type Sponsor } from "@/lib/sponsors";
 import { ButtonLink, Card, Eyebrow, Grid, PageHero, Role, Section, externalLink } from "@/components/ui";
 
@@ -86,7 +87,7 @@ function OpenSlot({ tier }: { tier: SponsorTier }) {
 }
 
 export default async function SponsorsPage() {
-  const people = await getGiftSponsors();
+  const [people, showAdmiral] = await Promise.all([getGiftSponsors(), getShowAdmiral()]);
   return (
     <>
       <PageHero eyebrow="Backing the Voyage" title="Our Sponsors">
@@ -95,8 +96,8 @@ export default async function SponsorsPage() {
       </PageHero>
 
       <Section>
-        {SPONSOR_TIERS.map((tier) => {
-          const sponsors = SPONSORS.filter((s) => s.tier === tier.id);
+        {sponsorTiers(showAdmiral).map((tier) => {
+          const sponsors = SPONSORS.filter((s) => shownTier(s.tier, showAdmiral) === tier.id);
           return (
             <div key={tier.id} id={tier.id} className="mb-10 scroll-mt-24">
               <h3 className="theme-fixed inline-block rounded bg-maroon-deep px-3.5 py-1.5 font-mono text-[0.9rem] uppercase tracking-[0.12em] text-gold">

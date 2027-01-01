@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { activeMembers, loadFunder, loadList, requireFunding, peopleNames } from "@/lib/funding-server";
 import { DECISIONS, FUNDER_KIND_LABEL, KIND_LABEL, money, seasonLabel, todayCT } from "@/lib/funding";
 import { addContact, archiveFunder, deleteContact } from "../actions";
+import { getShowAdmiral } from "@/lib/sponsor-levels-public";
 import FunderForm, { LogoUploader } from "./FunderForm";
 import { Empty, FunderLogo, StatusPill, btnCta, btnSmall, faint, inputBase, linkCls, muted, panel, sectionTitle } from "../../_components/ui";
 
@@ -136,7 +137,7 @@ export default async function FunderPage({ params }: { params: Promise<{ id: str
         <h2 className={sectionTitle}>Profile</h2>
         {!canEdit && <p className={`mt-1 text-sm ${muted}`}>Editing needs the Funders permission or being the relationship owner.</p>}
         <div className="mt-3">
-          <FunderForm funder={funder} canEdit={canEdit} canManage={canManage} canPrivate={ctx.can("view_confidential") && canManage}
+          <FunderForm showAdmiral={await getShowAdmiral()} funder={funder} canEdit={canEdit} canManage={canManage} canPrivate={ctx.can("view_confidential") && canManage}
             privateNotes={privateNotes} members={members} />
         </div>
         {canManage && (

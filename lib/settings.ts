@@ -108,6 +108,7 @@ const APPS: Entry[] = [
   { label: "Calendar categories", words: "colors public list", app: "calendar", when: (a) => has(a, "calendar", "manage_categories") },
   { label: "Calendar groups", words: "members who sees", app: "calendar", when: (a) => has(a, "calendar", "manage_groups") },
   { label: "Season start and money goal", words: "fundraising month", app: "sponsors" },
+  { label: "Show or hide the Admiral sponsor level", words: "tiers levels flagship website", app: "sponsors" },
   { label: "Sponsor statuses", words: "color order", app: "sponsors" },
   { label: "Sponsor checklist templates", words: "steps tasks", app: "sponsors" },
   { label: "Import the website's sponsors", app: "sponsors" },

@@ -5,11 +5,11 @@ import ActionForm from "../../_components/ActionForm";
 import { Field, btnGhost, btnSmall, inputCls, muted } from "../../_components/ui";
 import { saveFunder, setFunderLogo } from "../actions";
 import { FUNDER_KINDS, RELATIONSHIPS, safeFileName, type FunderRow } from "@/lib/funding";
-import { SPONSOR_TIERS } from "@/lib/sponsor-tiers";
+import { shownTier, sponsorTiers } from "@/lib/sponsor-tiers";
 
-export default function FunderForm({ funder, canEdit, canManage, canPrivate, privateNotes, members }: {
+export default function FunderForm({ funder, canEdit, canManage, canPrivate, privateNotes, members, showAdmiral }: {
   funder: FunderRow; canEdit: boolean; canManage: boolean; canPrivate: boolean; privateNotes: string | null;
-  members: { id: string; name: string }[];
+  members: { id: string; name: string }[]; showAdmiral: boolean;
 }) {
   return (
     <ActionForm action={(p, fd) => saveFunder(funder.id, p, fd)} disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
@@ -48,7 +48,10 @@ export default function FunderForm({ funder, canEdit, canManage, canPrivate, pri
           <Field label="Tier">
             <select name="site_tier" className={inputCls} defaultValue={funder.site_tier ?? ""}>
               <option value="">Auto from this season&apos;s award</option>
-              {SPONSOR_TIERS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {/* A funder picked as Admiral keeps that pick while the level is hidden, so it comes back with it. */}
+              {sponsorTiers(showAdmiral || funder.site_tier === "admiral").map((t) => (
+                <option key={t.id} value={t.id}>{shownTier(t.id, showAdmiral) === t.id ? t.name : `${t.name} (hidden, listed as Flagship)`}</option>
+              ))}
             </select>
           </Field>
           <Field label="Display name"><input name="site_name" className={inputCls} defaultValue={funder.site_name ?? ""} placeholder={funder.name} /></Field>

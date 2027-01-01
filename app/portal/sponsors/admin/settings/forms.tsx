@@ -1,7 +1,7 @@
 "use client";
 import ActionForm from "../../_components/ActionForm";
 import { Field, inputCls } from "../../_components/ui";
-import { importWebsiteSponsors, saveSettings } from "../actions";
+import { importWebsiteSponsors, saveSettings, saveSponsorLevels } from "../actions";
 import { MONTHS } from "@/lib/funding";
 
 export function SettingsForm({ month, goal }: { month: number; goal: number | null }) {
@@ -15,6 +15,17 @@ export function SettingsForm({ month, goal }: { month: number; goal: number | nu
       <Field label="Season funding goal" hint="Shown as a progress bar on the overview to people who can see amounts. Leave blank to hide it.">
         <input name="season_goal" className={inputCls} inputMode="decimal" defaultValue={goal ?? ""} placeholder="$30,000" />
       </Field>
+    </ActionForm>
+  );
+}
+
+export function LevelsForm({ showAdmiral }: { showAdmiral: boolean }) {
+  return (
+    <ActionForm action={saveSponsorLevels} className="grid gap-2">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="show_admiral" defaultChecked={showAdmiral} />
+        Show the Admiral level ($10,000+)
+      </label>
     </ActionForm>
   );
 }

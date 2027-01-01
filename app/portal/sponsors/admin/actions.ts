@@ -6,6 +6,7 @@ import { getFundingContext } from "@/lib/funding-server";
 import { FUNDING_PERMS, KINDS, ROLE_KEYS, seasonFor, type FundingPerm } from "@/lib/funding";
 import { GIFT_SPONSORS_TAG } from "@/lib/gift-sponsors";
 import { SPONSORS } from "@/lib/sponsors";
+import { SPONSOR_LEVELS_TAG } from "@/lib/sponsor-tiers";
 
 export type ActionState = { error?: string; ok?: boolean; savedAt?: number; message?: string };
 
@@ -111,6 +112,22 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       updated_by: me.id, updated_at: new Date().toISOString(),
     }).eq("id", true);
     if (error) return { error: error.message };
+    revalidatePath("/portal/sponsors", "layout");
+    return { ok: true, savedAt: Date.now() };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+/** Show or hide the Admiral level on the public Sponsors pages and in this app. */
+export async function saveSponsorLevels(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const { me, sb } = await need("settings");
+    const { error } = await sb.from("funding_settings").update({
+      show_admiral: fd.get("show_admiral") === "on", updated_by: me.id, updated_at: new Date().toISOString(),
+    }).eq("id", true);
+    if (error) return { error: /show_admiral/.test(error.message) ? "Run migration 0121_sponsor_levels.sql in Supabase first." : error.message };
+    updateTag(SPONSOR_LEVELS_TAG);
     revalidatePath("/portal/sponsors", "layout");
     return { ok: true, savedAt: Date.now() };
   } catch (e) {

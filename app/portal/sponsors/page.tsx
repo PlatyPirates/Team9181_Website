@@ -5,7 +5,8 @@ import { requireFunding, loadList, pendingCounts, seasonsInUse, type ListItem } 
 import {
   DATE_TYPE_LABEL, KIND_LABEL, OBLIGATION_LABEL, money, seasonLabel, shortDate, tierForAmount, todayCT,
 } from "@/lib/funding";
-import { SPONSOR_TIERS } from "@/lib/sponsor-tiers";
+import { shownTier, sponsorTiers } from "@/lib/sponsor-tiers";
+import { getShowAdmiral } from "@/lib/sponsor-levels-public";
 import AccessRequest from "./_components/AccessRequest";
 import SeasonPicker from "./_components/SeasonPicker";
 import {
@@ -52,11 +53,12 @@ export default async function SponsorsHome({ searchParams }: { searchParams: Pro
   }
 
   const sp = await searchParams;
-  const [all, seasons, counts, oblig] = await Promise.all([
+  const [all, seasons, counts, oblig, showAdmiral] = await Promise.all([
     loadList(ctx, { season: "all" }),
     seasonsInUse(ctx),
     pendingCounts(ctx),
     sb.from("funding_obligations").select("id, item_id, type, label, due_on, owner_id").is("done_on", null).order("due_on", { nullsFirst: false }).limit(50),
+    getShowAdmiral(),
   ]);
   const season = sp.season && seasons.includes(sp.season) ? sp.season : ctx.currentSeason;
   const items = all.filter((i) => i.season === season);
@@ -81,9 +83,9 @@ export default async function SponsorsHome({ searchParams }: { searchParams: Pro
   const openOblig = (oblig.data ?? []) as { id: string; item_id: string; type: string; label: string | null; due_on: string | null; owner_id: string | null }[];
   const obligByItem = new Map<string, typeof openOblig>();
   for (const o of openOblig) obligByItem.set(o.item_id, [...(obligByItem.get(o.item_id) ?? []), o]);
-  const tiers = [...SPONSOR_TIERS.map((t) => ({ id: t.id as string, name: t.name, range: t.range })), { id: "other", name: "Other supporters", range: "" }];
+  const tiers = [...sponsorTiers(showAdmiral).map((t) => ({ id: t.id as string, name: t.name, range: t.range })), { id: "other", name: "Other supporters", range: "" }];
   const tierOf = (f: { funder: ListItem["funder"]; total: number }) =>
-    f.funder.siteTier ?? (amounts ? tierForAmount(f.total) : null) ?? "other";
+    shownTier(f.funder.siteTier ?? (amounts ? tierForAmount(f.total) : null) ?? "other", showAdmiral);
   const sponsorsByTier = tiers
     .map((t) => ({ ...t, funders: [...byFunder.values()].filter((f) => tierOf(f) === t.id).sort((a, b) => b.total - a.total) }))
     .filter((t) => t.funders.length);

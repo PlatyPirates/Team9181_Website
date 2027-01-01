@@ -4,18 +4,20 @@
 import Link from "next/link";
 import { asset } from "@/lib/asset";
 import { SPONSORS, type Sponsor } from "@/lib/sponsors";
-import { SPONSOR_TIERS } from "@/lib/sponsor-tiers";
+import { SPONSOR_TIERS, shownTier } from "@/lib/sponsor-tiers";
+import { getShowAdmiral } from "@/lib/sponsor-levels-public";
 import { ButtonLink, Eyebrow, Section, externalLink } from "@/components/ui";
 
 const tierRank = (s: Sponsor) => SPONSOR_TIERS.findIndex((t) => t.id === s.tier);
-const tierName = (s: Sponsor) => SPONSOR_TIERS.find((t) => t.id === s.tier)?.name ?? "";
+const tierName = (id: string) => SPONSOR_TIERS.find((t) => t.id === id)?.name ?? "";
 
 // `theme-fixed` keeps tiles on a light plate in dark mode, so logos made for
 // white backgrounds stay readable.
 const tile =
   "theme-fixed group relative flex h-[112px] w-[172px] flex-col items-center justify-center rounded-lg border border-maroon-deep/12 bg-cream px-4 pt-3 pb-6 no-underline shadow-card transition-[translate,border-color,box-shadow] duration-200 hover:-translate-y-1 hover:border-gold hover:shadow-[0_10px_24px_rgba(63,15,26,0.25)] focus-visible:-translate-y-1 max-[420px]:w-[calc(50%-0.5rem)]";
 
-function Tile({ sponsor }: { sponsor: Sponsor }) {
+function Tile({ sponsor, showAdmiral }: { sponsor: Sponsor; showAdmiral: boolean }) {
+  const tier = shownTier(sponsor.tier, showAdmiral);
   const name = sponsor.name.trim();
   const inner = (
     <>
@@ -26,7 +28,7 @@ function Tile({ sponsor }: { sponsor: Sponsor }) {
       )}
       {/* Tier flag along the bottom edge */}
       <span className="absolute inset-x-0 bottom-0 rounded-b-lg border-t border-gold/35 bg-gold/12 py-[3px] text-center font-mono text-[0.6rem] uppercase tracking-[0.16em] text-burgundy">
-        {tierName(sponsor)}
+        {tierName(tier)}
       </span>
       {/* Little arrow that appears on hover */}
       <span aria-hidden className="absolute top-1.5 right-2 text-[0.8rem] text-burgundy opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -39,14 +41,15 @@ function Tile({ sponsor }: { sponsor: Sponsor }) {
       {inner}
     </a>
   ) : (
-    <Link href={`/sponsors#${sponsor.tier}`} aria-label={`${name}, on our Sponsors page`} title={name} className={tile}>
+    <Link href={`/sponsors#${tier}`} aria-label={`${name}, on our Sponsors page`} title={name} className={tile}>
       {inner}
     </Link>
   );
 }
 
-export default function SponsorGrid() {
+export default async function SponsorGrid() {
   if (!SPONSORS.length) return null;
+  const showAdmiral = await getShowAdmiral();
   const sponsors = [...SPONSORS].sort((a, b) => tierRank(a) - tierRank(b));
   return (
     <Section alt>
@@ -65,7 +68,7 @@ export default function SponsorGrid() {
       <ul className="m-0 flex list-none flex-wrap justify-center gap-4 p-0">
         {sponsors.map((s) => (
           <li key={s.name} className="contents">
-            <Tile sponsor={s} />
+            <Tile sponsor={s} showAdmiral={showAdmiral} />
           </li>
         ))}
       </ul>

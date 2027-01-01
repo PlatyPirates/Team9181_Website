@@ -1,6 +1,10 @@
 // Sponsorship levels, highest first. Used by the Sponsors page (to group logos)
 // and the Sponsor Levels page (to list perks). Change a name, range or perk here
 // and both pages update.
+//
+// A Lead can hide the Admiral level in Grants & Sponsors > Settings. Pages should get
+// their list from sponsorTiers(showAdmiral), with the setting from getShowAdmiral()
+// (lib/sponsor-levels-public.ts), instead of using SPONSOR_TIERS directly.
 
 export const SPONSOR_SEASON = "2027";
 
@@ -85,3 +89,21 @@ export const SPONSOR_TIERS: SponsorTier[] = [
     ],
   },
 ];
+
+/** Cache tag for the "Show the Admiral level" setting. */
+export const SPONSOR_LEVELS_TAG = "sponsor-levels";
+
+/** The levels in use, highest first. With Admiral hidden, Flagship is the top level and has no upper limit. */
+export function sponsorTiers(showAdmiral: boolean): SponsorTier[] {
+  if (showAdmiral) return SPONSOR_TIERS;
+  return SPONSOR_TIERS.filter((t) => t.id !== "admiral").map((t) =>
+    t.id === "flagship"
+      ? { ...t, range: "$5,000+", perks: t.perks.map((p) => p.replace(/^Second most prominent/, "Most prominent")) }
+      : t,
+  );
+}
+
+/** The level a sponsor is listed under: an Admiral sponsor counts as Flagship while Admiral is hidden. */
+export function shownTier<T extends string>(tier: T, showAdmiral: boolean): T | "flagship" {
+  return tier === "admiral" && !showAdmiral ? "flagship" : tier;
+}

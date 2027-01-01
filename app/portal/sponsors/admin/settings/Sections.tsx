@@ -2,20 +2,32 @@ import { createClient } from "@/utils/supabase/server";
 import type { FundingContext } from "@/lib/funding-server";
 import { GROUPS, KINDS, STEPS, prevSeason, seasonChoices, seasonLabel } from "@/lib/funding";
 import { addStatus, addTemplateStep, deleteStatus, deleteTemplateStep, saveStatus } from "../actions";
-import { ImportForm, SettingsForm } from "./forms";
+import { ImportForm, LevelsForm, SettingsForm } from "./forms";
 import { ActButton } from "../../items/[id]/client";
 import { btnSmall, faint, inputBase, muted, panel, sectionTitle } from "../../_components/ui";
 
 /** The settings themselves, shown on this app's Settings page and in the Settings app. The caller checks who may open it. */
 export default async function SponsorSettings({ ctx }: { ctx: FundingContext }) {
   const sb = await createClient();
-  const { data: templates } = await sb.from("funding_task_templates").select("id, kind, label, sort").order("sort");
+  const [{ data: templates }, { data: levels }] = await Promise.all([
+    sb.from("funding_task_templates").select("id, kind, label, sort").order("sort"),
+    sb.from("funding_settings").select("show_admiral").maybeSingle(), // null until 0121 is run
+  ]);
+  const showAdmiral = levels?.show_admiral === true;
   return (
     <>
       <section className={`${panel} mt-6`}>
         <h2 className={sectionTitle}>Season and goal</h2>
         <p className={`mt-1 text-sm ${muted}`}>Right now it&apos;s the {seasonLabel(ctx.currentSeason)} season.</p>
         <div className="mt-3"><SettingsForm month={ctx.settings.season_start_month} goal={ctx.settings.season_goal} /></div>
+      </section>
+
+      <section className={`${panel} mt-6`}>
+        <h2 className={sectionTitle}>Sponsor levels</h2>
+        <p className={`mt-1 text-sm ${muted}`}>
+          With Admiral off, Flagship is the top level, for $5,000 and up. With it on, Admiral is $10,000 and up, and Flagship is $5,000–$9,999. This changes the public Sponsors pages, the one-pager PDF and this app.
+        </p>
+        <div className="mt-3"><LevelsForm showAdmiral={showAdmiral} /></div>
       </section>
 
       <section className={`${panel} mt-6`}>
