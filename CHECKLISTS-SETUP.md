@@ -11,7 +11,8 @@ in Settings, and five starter templates: Comp pack-up, Outreach kit, Pit set-up 
 and Shop close-down. Change their items to match what you really own.
 
 Then run `supabase/migrations/0125_checklist_events.sql`. It lets one list be linked to several events.
-If you ever run 0124 again, run 0125 again after it.
+Then run `supabase/migrations/0126_checklist_calendar_twins.sql`. It shows a list linked to a Calendar event on that event's Team Events page too.
+If you ever run 0124 again, run 0125 and 0126 again after it.
 
 There are no new environment variables.
 
@@ -51,4 +52,5 @@ These run with the portal's background jobs, on the schedule a Lead already pick
 
 ## 6. Names that changed
 
-The "Checklist" box on a Team Event, which holds real tasks, is now called "To do". The tasks in it didn't change.
+Team Events had its own "Checklist" box, which made real tasks. Things to pack, bring or get ready now go on a checklist.
+Tasks already on an event still show there under "Tasks". To put another one there, open the task and link it to the event.

@@ -26,8 +26,8 @@ export function EventChecklists({ eventId, closed }: { eventId: string; /** Canc
             <div role="progressbar" aria-label={`${l.title}, ${r.name}`} aria-valuemin={0} aria-valuemax={r.total} aria-valuenow={r.done} className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-[color:var(--t-chip)]"><span className="bg-[#15803d]" style={{ width: `${r.total ? (100 * r.done) / r.total : 0}%` }} /><span className="bg-[#d97706]" style={{ width: `${r.total ? (100 * r.stuck) / r.total : 0}%` }} /></div>
             <p className={`!mb-0 !mt-1 ${muted}`}>{l.rounds.length > 1 ? `${r.name}: ` : ""}{r.done} of {r.total} done{r.stuck ? `, ${r.stuck} stuck` : ""}</p>
           </div>); })}
-        {!data.lists.length && <p className={`!m-0 ${muted}`}>Pack-up, robot prep and pit set-up lists for this event go here.</p>}
-        {data.starts && !closed && <div className="flex flex-wrap gap-2">{data.templates.slice(0, 4).filter((t) => !data.lists.some((l) => l.template === t.id)).map((t) => <Link key={t.id} href={`${BASE}/new?event=${eventId}&template=${t.id}`} className={btnGhost}>Start {t.name}</Link>)}<Link href={`${BASE}/new?event=${eventId}`} className={btnGhost}>{data.templates.length ? "Something else" : "Start a list"}</Link></div>}
+        {!data.lists.length && <p className={`!m-0 ${muted}`}>What to pack, bring and get ready for this event.</p>}
+        {data.starts && !closed && <div className="flex flex-wrap gap-2">{data.templates.slice(0, 4).filter((t) => !data.lists.some((l) => l.template === t.id)).map((t) => <Link key={t.id} href={`${BASE}/new?event=${eventId}&template=${t.id}`} className={btnGhost}>Start {t.name}</Link>)}<Link href={`${BASE}/new?event=${eventId}`} className={btnGhost}>{data.templates.length ? "Start a blank list" : "Start a list"}</Link></div>}
       </div>
     </section>
   );

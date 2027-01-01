@@ -173,7 +173,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
           {!["pitch", "declined"].includes(ev.status) && <EventChecklists eventId={id} closed={ev.status === "cancelled"} />}
 
-          {!["pitch", "declined"].includes(ev.status) && <EventTasks eventId={id} me={ctx.me.id} closed={ended || ev.status === "done" || ev.status === "cancelled"} />}
+          {!["pitch", "declined"].includes(ev.status) && <EventTasks eventId={id} me={ctx.me.id} />}
 
           {!["pitch", "declined"].includes(ev.status) && (
             <PrepDocs eventId={id} docs={docs} docPeople={docPeople} manages={manages} driveReady={drive.connected} members={members}

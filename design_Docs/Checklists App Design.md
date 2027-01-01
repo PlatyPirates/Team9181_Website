@@ -18,7 +18,7 @@ The portal already has four things called a checklist. They stay, with one renam
 
 | Today | What happens to it |
 | --- | --- |
-| “Checklist” box on a team event (it holds real tasks) | Renamed **To do**, so it isn’t confused with the new box above it |
+| “Checklist” box on a team event (it holds real tasks) | Gone. Things to bring go on a checklist. Tasks linked to the event still show, under **Tasks** |
 | Steps inside a task | Stays. It is for finishing one job |
 | Pit Crew’s before-match checklist | Stays. It already starts fresh each match and works offline |
 | Checklist widget on dashboards | Stays. A widget showing a real list comes in version 2 |
