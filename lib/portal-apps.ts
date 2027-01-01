@@ -67,6 +67,12 @@ export const PORTAL_APPS: PortalApp[] = [
     description: "The team's shared accounts, passwords and keys, for the people who need them.",
     href: "/portal/credentials", tag: "KEY",
     color: "bg-[#334155] text-white" },
+  // Edits the public pages. Designed, waiting for the go-ahead: design_Docs/Website App Design.md.
+  // The key isn't "website" because Settings already uses that for its Website group (lib/settings.ts).
+  { key: "webpages", icon: "website", title: "Website",
+    description: "Edit the public pages, preview them, and publish.",
+    href: "/portal/website", tag: "WEB",
+    color: "bg-[#be123c] text-white", soon: true },
   { key: "roster", icon: "roster", title: "Crew Roster",
     description: "Who's on the team, their roles, and how to reach them.",
     href: "/portal/roster", tag: "CRW",
