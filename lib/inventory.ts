@@ -28,7 +28,7 @@ export interface Category {
   default_shape: Shape;
   fields: SpecField[];
   subteam: string | null;
-  /** IPN abbreviation, 3 letters, unique (default: first 3 letters of the name). Starts its parts' IPNs: FAS-M3X10. */
+  /** IPN abbreviation, 3 letters or numbers, unique (default: first 3 letters of the name). Starts its parts' IPNs: FAS-M3X10. */
   ipn_code?: string | null;
   /** New names for the usual shape's size fields, by size key: Wheels { od: "Diameter", id_text: "Bore", t: "Width" }. */
   size_labels?: Record<string, string> | null;
@@ -558,6 +558,19 @@ export function partQrUrl(p: { code: string; ipn?: string | null; name: string }
  * inv_lookup reads it back (whole value, then the first line, then an exact, unique part name).
  */
 export const partQrText = (p: { ipn?: string | null; name: string }) => (p.ipn ? `${p.ipn}\n${p.name}` : p.name);
+
+/** What a part's QR can hold: the link with the IPN and name, only the link (fewer, bigger squares), or plain text. */
+export type PartQrKind = "link" | "url" | "text";
+
+/**
+ * The text and error correction for a part's QR. "Only the link" also uses level L, so the code has as few
+ * squares as possible. A part that isn't saved yet has no link, so it gets the plain text.
+ */
+export function partQr(kind: PartQrKind, p: { code: string | null; ipn?: string | null; name: string }): { text: string; ecc: "L" | "M" } {
+  if (kind === "text" || !p.code) return { text: partQrText(p), ecc: "M" };
+  if (kind === "url") return { text: labelUrl(SITE_ORIGIN, "p", p.code), ecc: "L" };
+  return { text: partQrUrl({ code: p.code, ipn: p.ipn, name: p.name }), ecc: "M" };
+}
 
 /** Readable names for what the camera reported. */
 export const CODE_FORMATS: Record<string, string> = {

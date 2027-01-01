@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type WheelEvent as RWheelEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type WheelEvent as RWheelEvent } from "react";
 import { signedUrls } from "@/lib/inventory-client";
 
 const MIN = 1;
@@ -11,7 +11,8 @@ const START: View = { s: 1, x: 0, y: 0 };
 
 /**
  * Full-screen photo viewer. Pinch, scroll wheel, double-tap / double-click or the +/− buttons zoom;
- * drag pans when zoomed; arrows (or ← →) move between photos; Esc or ✕ closes.
+ * drag pans when zoomed; arrows (or ← →) move between photos; Esc, ✕ or a click / tap
+ * anywhere outside the photo closes.
  */
 export function PhotoViewer({ paths, start = 0, onClose }: { paths: string[]; start?: number; onClose: () => void }) {
   const [i, setI] = useState(Math.min(start, paths.length - 1));
@@ -24,6 +25,11 @@ export function PhotoViewer({ paths, start = 0, onClose }: { paths: string[]; st
   const pinch = useRef<{ d: number; mx: number; my: number; v: View } | null>(null);
   const pan = useRef<{ x: number; y: number; v: View } | null>(null);
   const lastTap = useRef(0);
+  const img = useRef<HTMLImageElement>(null);
+  // The press a click came from: a drag, swipe or pinch that ends off the photo must not close it.
+  const press = useRef<{ x: number; y: number; still: boolean } | null>(null);
+  const openedAt = useRef(0);
+  useEffect(() => { openedAt.current = Date.now(); }, []);
 
   const path = paths[i]!;
   useEffect(() => {
@@ -110,9 +116,28 @@ export function PhotoViewer({ paths, start = 0, onClose }: { paths: string[]; st
     setView((v) => zoomAt(v, v.s * Math.exp(-e.deltaY * 0.0015), p.x, p.y));
   };
 
+  const pressDown = (e: RPointerEvent) => {
+    press.current = e.isPrimary ? { x: e.clientX, y: e.clientY, still: true } : null;
+  };
+  const pressMove = (e: RPointerEvent) => {
+    const p = press.current;
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) p.still = false;
+  };
+  /** A click or tap off the photo closes. Waits for the click so a tap can't also hit the page below. */
+  const clickAway = (e: RMouseEvent) => {
+    const p = press.current;
+    press.current = null;
+    if (!p?.still || (e.target as Element).closest("button")) return;
+    if (Date.now() - openedAt.current < 400) return; // second half of a double-click on the thumbnail
+    const r = img.current?.getBoundingClientRect();
+    if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    onClose();
+  };
+
   const btn = "grid size-11 place-items-center rounded-full bg-black/60 text-xl text-white backdrop-blur hover:bg-black/80";
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black/90" role="dialog" aria-modal="true" aria-label="Photo">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-black/90" role="dialog" aria-modal="true" aria-label="Photo"
+      onPointerDownCapture={pressDown} onPointerMoveCapture={pressMove} onClick={clickAway}>
       <div className="flex items-center justify-between gap-2 p-3">
         <span className="font-mono text-xs text-white/70">{paths.length > 1 ? `${i + 1} / ${paths.length}` : ""}</span>
         <div className="flex gap-2">
@@ -122,13 +147,12 @@ export function PhotoViewer({ paths, start = 0, onClose }: { paths: string[]; st
         </div>
       </div>
       <div ref={box} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden"
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
-        style={{ cursor: view.s > 1 ? "grab" : "zoom-in" }}>
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
         {urls[path] ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={urls[path]} alt="" draggable={false}
-            className="pointer-events-none absolute inset-0 m-auto max-h-full max-w-full object-contain"
-            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`, transition: dragging ? "none" : "transform 120ms ease-out" }} />
+          <img ref={img} src={urls[path]} alt="" draggable={false}
+            className="pointer-events-none absolute inset-0 [@media(hover:hover)]:pointer-events-auto m-auto max-h-full max-w-full object-contain"
+            style={{ cursor: view.s > 1 ? "grab" : "zoom-in", transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`, transition: dragging ? "none" : "transform 120ms ease-out" }} />
         ) : (
           <p className="absolute inset-0 grid place-items-center text-sm text-white/70">Loading…</p>
         )}
@@ -139,7 +163,7 @@ export function PhotoViewer({ paths, start = 0, onClose }: { paths: string[]; st
           </>
         )}
       </div>
-      <p className="p-2 text-center text-xs text-white/60">Pinch, scroll or double-tap to zoom · drag to move</p>
+      <p className="p-2 text-center text-xs text-white/60">Pinch, scroll or double-tap to zoom · drag to move · click or tap outside the photo to close</p>
     </div>
   );
 }

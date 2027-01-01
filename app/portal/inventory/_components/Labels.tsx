@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { SITE_ORIGIN, labelUrl, locHex, partQrText, partQrUrl, sizeLine, treeOrder, type PartRow, type Shape } from "@/lib/inventory";
+import { SITE_ORIGIN, labelUrl, locHex, partQr, partQrText, sizeLine, treeOrder, type PartQrKind, type PartRow, type Shape } from "@/lib/inventory";
 import { errMsg, rpc, sb } from "@/lib/inventory-client";
 import { qrSvgPath } from "@/lib/qr";
 import { BIN_LENGTH_MM, TAPES, TAPE_FEED_MM, TAPE_MIN_CUT_MM, dotsToMm, drawTape, printTape, tapePng, type TapeImage, type TapeLayout, type TapeWidth } from "@/lib/tape-label";
@@ -51,8 +51,8 @@ export default function Labels() {
   const { catalog, ready } = useInv();
   const [list, setList] = useState<Label[]>([]);
   const [size, setSize] = useState<Size>(() => { const t = sp.get("size") ?? ""; return isTape(t) ? t : "small"; });
-  // What a part's QR holds: a portal link carrying the IPN and name (any phone camera opens it), or plain text.
-  const [content, setContent] = useState<"link" | "text">("link");
+  // What a part's QR holds: a portal link with or without the IPN and name (any phone camera opens it), or plain text.
+  const [content, setContent] = useState<PartQrKind>("link");
   const [tape, setTape] = useState<TapeWidth>(18);
   const [length, setLength] = useState<"bin" | "auto">("bin");
   const [line2, setLine2] = useState<"desc" | "size" | "name">("desc");
@@ -187,8 +187,10 @@ export default function Labels() {
               </select></label>
           )}
           <label className="grid min-w-0 gap-1"><span className={monoLabel}>Part QR holds</span>
-            <select value={content} onChange={(e) => setContent(e.target.value as "link" | "text")} className={inputCls}>
-              <option value="link">{onTape ? "Portal link (any phone camera opens it)" : "Portal link with IPN and name (any phone camera opens it)"}</option>
+            <select value={onTape && content === "link" ? "url" : content} onChange={(e) => setContent(e.target.value as PartQrKind)} className={inputCls}>
+              {/* Tape has no room for the longer link, so it always prints the short one. */}
+              {!onTape && <option value="link">Portal link with IPN and name (any phone camera opens it)</option>}
+              <option value="url">{onTape ? "Portal link (any phone camera opens it)" : "Portal link only: bigger squares, easier to scan"}</option>
               <option value="text">Plain text: IPN and name (Scan page or other scanner apps)</option>
             </select></label>
           <button type="button" className={btnCta} disabled={onTape ? !images.length : !list.length} onClick={print}>Print {list.length} label{list.length === 1 ? "" : "s"}</button>
@@ -203,9 +205,9 @@ export default function Labels() {
       {!onTape && <div className="mt-6 max-w-full overflow-x-auto print:mt-0 print:overflow-visible">
       <div className="grid w-max justify-start gap-0 bg-white text-black" style={{ gridTemplateColumns: `repeat(${s.cols}, ${s.w})` }}>
         {list.map((x) => {
-          const text = x.kind === "l" ? labelUrl(SITE_ORIGIN, "l", x.code)
-            : content === "text" ? partQrText({ ipn: x.ipn, name: x.title }) : partQrUrl({ code: x.code, ipn: x.ipn, name: x.title });
-          const { path, size: n } = qrSvgPath(text);
+          const { text, ecc } = x.kind === "l" ? { text: labelUrl(SITE_ORIGIN, "l", x.code), ecc: "M" as const }
+            : partQr(content, { code: x.code, ipn: x.ipn, name: x.title });
+          const { path, size: n } = qrSvgPath(text, ecc);
           return (
             <div key={`${x.kind}${x.code}`} className="group relative flex items-center gap-2 overflow-hidden border border-dashed border-gray-300 px-2 print:border-0"
               style={{ width: s.w, height: s.h, borderLeft: x.color ? `8px solid ${x.color}` : undefined, breakInside: "avoid" }}>

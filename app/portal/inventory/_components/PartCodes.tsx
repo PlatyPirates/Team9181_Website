@@ -4,8 +4,8 @@
 // create / edit form (saved with the part).
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { CODE_FORMATS, partQrText, partQrUrl, type PartCode, type PartView } from "@/lib/inventory";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CODE_FORMATS, partQr, type PartCode, type PartQrKind, type PartView } from "@/lib/inventory";
 import { errMsg, rpc } from "@/lib/inventory-client";
 import { qrSvgPath } from "@/lib/qr";
 import { ErrorLine, Sheet, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel, muted, toast } from "./ui";
@@ -13,8 +13,7 @@ import { ErrorLine, Sheet, btnCta, btnGhost, btnSmall, card, inputCls, monoLabel
 const CameraScanner = dynamic(() => import("./Scanner"), { ssr: false });
 
 /** A standalone SVG for download / print (white quiet zone of 4 modules, caption under it). */
-function qrSvg(text: string, caption?: string) {
-  const { path, size } = qrSvgPath(text);
+function qrSvg({ path, size }: Qr, caption?: string) {
   const pad = 4;
   const full = size + pad * 2;
   const capH = caption ? 6 : 0;
@@ -54,46 +53,91 @@ function printQr(title: string, svg: string) {
 
 /**
  * The part's QR code. By default a portal link (phone camera or the Scan page opens the part; the IPN and
- * name ride along in the link). "Plain text" holds just the IPN and name, for other scanner apps.
+ * name ride along in the link). "Link only" leaves those out for bigger squares. "Plain text" holds just the
+ * IPN and name, for other scanner apps.
  */
 export function PartQr({ part, note }: { part: { code: string | null; ipn: string | null; name: string }; note?: ReactNode }) {
-  const [plain, setPlain] = useState(false);
+  const [kind, setKind] = useState<PartQrKind>("link");
+  const [big, setBig] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const name = part.name.trim() || "Part";
   // A new part has no code yet, so its link can't exist before saving; plain text can.
-  const text = plain || !part.code ? partQrText({ ipn: part.ipn, name }) : partQrUrl({ code: part.code, ipn: part.ipn, name });
-  const qr = qrSvgPath(text);
+  const { text, ecc } = partQr(kind, { code: part.code, ipn: part.ipn, name });
+  const qr = qrSvgPath(text, ecc);
   const fileName = part.ipn ?? part.code ?? "part";
   const caption = part.ipn ?? name.slice(0, 40);
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <svg viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} className="size-28 shrink-0 rounded border border-[color:var(--p-border)] bg-white" role="img"
-        aria-label={`QR code for ${part.ipn ?? name}`} shapeRendering="crispEdges">
-        <rect x={-2} y={-2} width={qr.size + 4} height={qr.size + 4} fill="#fff" /><path d={qr.path} fill="#000" />
-      </svg>
+      <button type="button" onClick={() => setBig(true)} aria-label={`Show the QR code for ${part.ipn ?? name} full screen`}
+        className="size-28 shrink-0 cursor-zoom-in overflow-hidden rounded border border-[color:var(--p-border)] bg-white">
+        <QrPicture qr={qr} pad={2} className="size-full" />
+      </button>
+      {big && <QrViewer qr={qr} caption={caption} onClose={() => setBig(false)} />}
       <div className="grid min-w-0 flex-1 gap-1 text-sm">
         <div className={monoLabel}>IPN</div>
         {part.ipn ? <b className="break-all font-mono text-base">{part.ipn}</b> : <span className={muted}>No IPN yet.</span>}
         {note}
         <p className={`text-xs ${muted}`}>
           {!part.code ? "Preview. After you save, the QR becomes a link that opens this part from any phone camera."
-            : plain ? `QR holds plain text: ${part.ipn ? "the IPN and the part name" : "the part name"}. The Scan page reads it; a phone camera only shows the text.`
+            : kind === "text" ? `QR holds plain text: ${part.ipn ? "the IPN and the part name" : "the part name"}. The Scan page reads it; a phone camera only shows the text.`
+            : kind === "url" ? "QR holds only the link, so its squares are bigger and easier to read from farther away. It opens this part like the full link does."
             : `QR opens this part in the portal from any phone camera or the Scan page (after signing in). It also carries ${part.ipn ? "the IPN and " : ""}the part name.`}
         </p>
         {part.code && (
-          <label className={`flex items-center gap-2 text-xs ${muted}`}>
-            <input type="checkbox" checked={plain} onChange={(e) => setPlain(e.target.checked)} />
-            Plain text instead (for other scanner apps)
-          </label>
+          <label className="mt-1 grid gap-1"><span className={monoLabel}>QR holds</span>
+            <select value={kind} onChange={(e) => setKind(e.target.value as PartQrKind)} className={inputCls}>
+              <option value="link">Portal link with IPN and name</option>
+              <option value="url">Portal link only (bigger squares)</option>
+              <option value="text">Plain text: IPN and name</option>
+            </select></label>
         )}
         <div className="mt-1 flex flex-wrap gap-1.5">
-          <button type="button" className={btnSmall} onClick={() => download(`${fileName}.svg`, new Blob([qrSvg(text, caption)], { type: "image/svg+xml" }))}>SVG</button>
-          <button type="button" className={btnSmall} onClick={() => downloadPng(`${fileName}.png`, qrSvg(text, caption)).catch(() => setErr("Couldn't make the PNG."))}>PNG</button>
-          <button type="button" className={btnSmall} onClick={() => printQr(part.ipn ? `${name} · ${part.ipn}` : name, qrSvg(text, caption))}>Print</button>
+          <button type="button" className={btnSmall} onClick={() => download(`${fileName}.svg`, new Blob([qrSvg(qr, caption)], { type: "image/svg+xml" }))}>SVG</button>
+          <button type="button" className={btnSmall} onClick={() => downloadPng(`${fileName}.png`, qrSvg(qr, caption)).catch(() => setErr("Couldn't make the PNG."))}>PNG</button>
+          <button type="button" className={btnSmall} onClick={() => printQr(part.ipn ? `${name} · ${part.ipn}` : name, qrSvg(qr, caption))}>Print</button>
           {part.code && <Link href={`/portal/inventory/labels?p=${encodeURIComponent(part.code)}`} className={btnSmall}>Label sheet</Link>}
           {part.code && <Link href={`/portal/inventory/labels?p=${encodeURIComponent(part.code)}&size=strip`} className={btnSmall}>Tape label</Link>}
         </div>
         <ErrorLine>{err}</ErrorLine>
+      </div>
+    </div>
+  );
+}
+
+type Qr = ReturnType<typeof qrSvgPath>;
+
+function QrPicture({ qr, pad, className }: { qr: Qr; pad: number; className: string }) {
+  const full = qr.size + pad * 2;
+  return (
+    <svg viewBox={`${-pad} ${-pad} ${full} ${full}`} className={className} aria-hidden="true" shapeRendering="crispEdges">
+      <rect x={-pad} y={-pad} width={full} height={full} fill="#fff" /><path d={qr.path} fill="#000" />
+    </svg>
+  );
+}
+
+/** The QR code full screen, easy to scan from another device. Esc, ✕ or a click anywhere outside the code closes. */
+function QrViewer({ qr, caption, onClose }: { qr: Qr; caption: string; onClose: () => void }) {
+  const openedAt = useRef(0);
+  useEffect(() => { openedAt.current = Date.now(); }, []);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); document.body.style.overflow = prev; };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-black/90 p-4" role="dialog" aria-modal="true" aria-label={`QR code for ${caption}`}
+      // The time check skips the second half of a double-click on the small code.
+      onClick={() => { if (Date.now() - openedAt.current >= 400) onClose(); }}>
+      <button type="button" onClick={onClose} aria-label="Close"
+        className="absolute right-3 top-3 grid size-11 place-items-center rounded-full bg-black/60 text-xl text-white backdrop-blur hover:bg-black/80">✕</button>
+      <div className="grid justify-items-center gap-3">
+        <div className="overflow-hidden rounded-lg bg-white" onClick={(e) => e.stopPropagation()}>
+          <QrPicture qr={qr} pad={4} className="block size-[min(88vw,70dvh)]" />
+        </div>
+        <b className="max-w-[88vw] break-all text-center font-mono text-lg text-white">{caption}</b>
+        <p className="text-center text-xs text-white/60">Click or tap outside the code to close</p>
       </div>
     </div>
   );

@@ -223,8 +223,8 @@ function penalty(m: boolean[][]) {
 }
 
 /** SVG path ("M x y h1 v1 h-1 z" per dark module) with a 4-module quiet zone; viewBox is (size + 8)². */
-export function qrSvgPath(text: string): { path: string; size: number } {
-  const m = qrMatrix(text);
+export function qrSvgPath(text: string, ecc: QrEcc = "M"): { path: string; size: number } {
+  const m = qrMatrix(text, undefined, ecc);
   let d = "";
   m.forEach((row, y) => row.forEach((dark, x) => { if (dark) d += `M${x + 4} ${y + 4}h1v1h-1z`; }));
   return { path: d, size: m.length + 8 };

@@ -69,20 +69,23 @@ On tape the QR link leaves out the IPN and name to keep the QR squares big; it o
    Change any of them in the box on each category row (Enter saves) or in the category's Edit sheet.
    New categories get their default the same way.
 
-**IPN** = the category abbreviation (3 letters) - the number typed on the part: `FAS-M3X10`. Abbreviations are unique.
+**IPN** = the category abbreviation (3 letters or numbers, like `FAS` or `3DP`; numbers need `0127_ipn_code_numbers.sql`) - the number typed on the part: `FAS-M3X10`. Abbreviations are unique.
 A category with no abbreviation uses the nearest category above it that has one.
 Full IPNs must be unique (the form checks as you type). Changing an abbreviation renames the IPNs under it.
 
 **Part page > Codes** (also in the create / edit form): the part's QR code (SVG / PNG / Print / label sheet).
 By default it's a link to the part on www.team9181.org with the IPN and name in it, so any phone camera opens the
 part (after signing in) and the Scan page reads it too. The link uses the permanent part code (P-XXXX), so printed
-labels keep working if an IPN changes. "Plain text instead" holds just the IPN and name, for other scanner apps.
+labels keep working if an IPN changes. Under **QR holds**, "Portal link only" leaves out the IPN and name
+so the squares are bigger and easier to read, and "Plain text" holds just the IPN and name, for other scanner apps.
 **+ Barcode / QR** links the codes already on the packaging (scan with the camera, type, or use a USB scanner).
 Linking needs Edit parts.
 
 **Scan** (bottom bar on phones, tab on desktop): reads QR and barcodes (UPC/EAN, Code 128/39/93, ITF, Data Matrix, PDF417)
 on every phone. A part code, IPN, linked code, piece or bin opens it; an unknown code offers **Create new part**
-(the code is linked to it) or **Link to existing part**. Labels: "Part QR holds" picks the portal link (default) or plain text.
+(the code is linked to it) or **Link to existing part**. Labels: "Part QR holds" picks the portal link with the
+IPN and name (default), only the link, or plain text. The camera has zoom buttons, and **Switch lens** on phones with more than one
+back lens: if a code is blurry up close, hold the phone farther away and zoom in. The phone remembers the lens you pick.
 
 ## v1.2: new-part suggestions and size field names (2026-12-21)
 1. Run `supabase/migrations/0055_inventory_size_labels.sql` in the Supabase SQL editor (after 0042). Safe to run again.
