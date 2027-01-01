@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 // Pages with nothing to go back to.
 const NO_BACK = new Set(["/portal", "/portal/pending", "/portal/dashboard"]);
 // Folders that have no page of their own; skip past them when going up.
-const NO_PAGE = new Set(["/portal/calendar/admin", "/portal/inventory/admin", "/portal/tasks/admin"]);
+const NO_PAGE = new Set(["/portal/calendar/admin", "/portal/inventory/admin", "/portal/tasks/admin", "/portal/checklists/admin"]);
 // Same, for folders with a changing name (/portal/finances/ledger/expense has no page; its [id] child does).
 const NO_PAGE_RE = [/^\/portal\/finances\/ledger\/[^/]+$/];
 // Folders that have no page of their own but an obvious place to go instead.
@@ -19,6 +19,7 @@ const GO_TO: Record<string, string> = {
   "/portal/documentation/d": "/portal/documentation/browse", // a doc → Browse
   "/portal/tasks/b": "/portal/tasks/boards", // a board → Boards
   "/portal/tasks/t": "/portal/tasks", // a task → My tasks
+  "/portal/checklists/l": "/portal/checklists", // a checklist → Lists
 };
 
 /** One level up the portal: /portal/calendar/settings → /portal/calendar → /portal. */
@@ -38,8 +39,8 @@ export default function PortalBackButton({ calendarTabs = false, eventsTabs = fa
   // Inventory has its tabs on top and its own bar on a phone, so it has no Back button at any width.
   if (/^\/portal\/inventory(\/|$)/.test(pathname)) return null;
   const href = parentOf(pathname);
-  // On wider screens Tasks, Competition, Documentation, Attendance, Settings and Team Credentials have their tabs right under the header, with the apps panel beside them.
-  const phoneOnly = /^\/portal\/(tasks|scouting|documentation|attendance|settings|credentials)(\/|$)/.test(pathname) || (calendarTabs && /^\/portal\/calendar(\/|$)/.test(pathname))
+  // On wider screens Tasks, Checklists, Competition, Documentation, Attendance, Settings and Team Credentials have their tabs right under the header, with the apps panel beside them.
+  const phoneOnly = /^\/portal\/(tasks|checklists|scouting|documentation|attendance|settings|credentials)(\/|$)/.test(pathname) || (calendarTabs && /^\/portal\/calendar(\/|$)/.test(pathname))
     || (eventsTabs && /^\/portal\/events(\/|$)/.test(pathname)) || (purchasesTabs && /^\/portal\/purchases(\/|$)/.test(pathname));
   return (
     <div className={`mx-auto max-w-[1700px] px-4 pt-6 sm:px-6${phoneOnly ? " md:hidden" : ""}`}>

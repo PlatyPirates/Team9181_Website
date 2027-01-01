@@ -24,8 +24,8 @@ export function EventTasks({ eventId, me, closed }: { eventId: string; me: strin
   };
   const done = data.tasks.filter((t) => t.done).length;
   return (
-    <section aria-label="Checklist">
-      <h2 className={sectionTitle}>Checklist{data.tasks.length > 0 && <span className={`text-sm font-normal ${muted}`}> {done} of {data.tasks.length} done</span>}</h2>
+    <section aria-label="To do">
+      <h2 className={sectionTitle}>To do{data.tasks.length > 0 && <span className={`text-sm font-normal ${muted}`}> {done} of {data.tasks.length} done</span>}</h2>
       <div className={`${panel} mt-3`}>
         <ul className="divide-y divide-[color:var(--p-border)] text-sm">
           {data.tasks.map((t) => (
@@ -41,7 +41,7 @@ export function EventTasks({ eventId, me, closed }: { eventId: string; me: strin
         </ul>
         {data.manages && !closed && data.boards.length > 0 && (
           <form className="mt-3 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await run("tsk_event_add", { p_event: eventId, p_title: text, p_board: board || data.boards[0]!.id }))) setText(""); }}>
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={160} placeholder="Bring the banner" aria-label="Add to the checklist" className="min-h-10 min-w-0 flex-1 basis-48 rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-input-bg)] px-3 text-sm" />
+            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={160} placeholder="Bring the banner" aria-label="Add something to do" className="min-h-10 min-w-0 flex-1 basis-48 rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-input-bg)] px-3 text-sm" />
             <select value={board || data.boards[0]!.id} onChange={(e) => setBoard(e.target.value)} aria-label="Board it goes on" title="Board it goes on" className="min-h-10 min-w-0 max-w-full rounded-lg border border-[color:var(--p-border-strong)] bg-[color:var(--p-input-bg)] px-2 text-sm">{data.boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             <button disabled={busy || !text.trim()} className={btnGhost}>Add</button>
           </form>

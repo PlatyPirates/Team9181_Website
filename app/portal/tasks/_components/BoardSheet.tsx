@@ -8,10 +8,11 @@ import { DeleteBoards } from "./DeleteBoards";
 import { HoldConfirm } from "./hold";
 import { useTasks } from "./shell";
 
-/** Make or edit a board. */
-export function BoardSheet({ b, labels, onClose }: { b?: Board; labels?: Label[]; onClose: () => void }) {
+/** Make or edit a board. `kind` is what to make when there's no `b`. */
+export function BoardSheet({ b, kind = "project", labels, onClose }: { b?: Board; kind?: "board" | "project"; labels?: Label[]; onClose: () => void }) {
   const { boot, run } = useTasks();
   const router = useRouter();
+  const project = (b?.kind ?? kind) === "project";
   const [name, setName] = useState(b?.name ?? "");
   const [color, setColor] = useState(b?.color ?? "#0891b2");
   const [subteam, setSubteam] = useState(b?.subteam ?? "");
@@ -24,7 +25,7 @@ export function BoardSheet({ b, labels, onClose }: { b?: Board; labels?: Label[]
   const toggle = (id: string) => setManagers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   const save = async () => {
     setBusy(true);
-    const slug = await run<string>("tsk_save_board", { p: { id: b?.id ?? "", name, color, subteam, review, staff_only: staffOnly, managers } }, b ? "Saved." : "Project made.");
+    const slug = await run<string>("tsk_save_board", { p: { id: b?.id ?? "", kind, name, color, subteam, review, staff_only: staffOnly, managers } }, b ? "Saved." : project ? "Project made." : "Board made.");
     setBusy(false);
     if (!slug) return;
     onClose();
@@ -32,10 +33,10 @@ export function BoardSheet({ b, labels, onClose }: { b?: Board; labels?: Label[]
   };
   if (b && deleting) return <DeleteBoards b={b} onClose={onClose} />;
   return (
-    <Sheet title={!b ? "New project" : b.kind === "project" ? "Project settings" : "Board settings"} onClose={onClose}>
+    <Sheet title={!b ? (project ? "New project" : "New board") : project ? "Project settings" : "Board settings"} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }} className="grid gap-4 text-sm">
-        {!b && <p className="text-[color:var(--t-muted)]">A project has its own tasks, and can link groups from any sub-team&apos;s board. You pick those after you make it.</p>}
-        <label className="grid gap-1.5"><span className={lbl}>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder="e.g. Intake v2" className={inputCls} /></label>
+        {!b && <p className="text-[color:var(--t-muted)]">{project ? "A project has its own tasks, and can link groups from any other board. You pick those after you make it." : "A board is for work that carries on all season, like safety or outreach. For something that gets finished, or that pulls in groups from other boards, make a project."}</p>}
+        <label className="grid gap-1.5"><span className={lbl}>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder={project ? "e.g. Intake v2" : "e.g. Safety"} className={inputCls} /></label>
         <div className="grid gap-1.5"><span className={lbl}>Color</span><ColorPick value={color} colors={COLORS} onPick={setColor} /></div>
         {b?.kind !== "subteam" && (
           <label className="grid gap-1.5"><span className={lbl}>Sub-team that owns it (optional)</span>
@@ -45,18 +46,18 @@ export function BoardSheet({ b, labels, onClose }: { b?: Board; labels?: Label[]
         {(boot.staff || staffOnly) && <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={staffOnly} disabled={!boot.staff} onChange={(e) => setStaffOnly(e.target.checked)} /><span><b className="block">Mentors and Leads only</b>Students, Team Captains included, won&apos;t see this board or its tasks.</span></label>}
         <div className="grid gap-1.5">
           <span className={lbl}>People who run it</span>
-          <p className="text-[color:var(--t-muted)]">{subteam ? `${subteam}'s leaders and mentors run it already. Add anyone else here.` : "Team Captains, mentors and Leads can run any board. Pick the ones who should hear about this one, or add a student."}{b?.kind !== "subteam" && " Linked groups stay with the people who run their own board."}</p>
+          <p className="text-[color:var(--t-muted)]">{subteam ? `${subteam}'s leaders and mentors run it already. Add anyone else here.` : "Team Captains, mentors and Leads can run any board. Pick the ones who should hear about this one, or add a student."}{project && " Linked groups stay with the people who run their own board."}</p>
           <div className="flex flex-wrap gap-1.5">
             {managers.map((id) => <button key={id} type="button" onClick={() => toggle(id)} className={btnSmall}>{boot.people.find((p) => p.id === id)?.name ?? "Former member"} ×</button>)}
             <button type="button" aria-expanded={picking} onClick={() => setPicking((v) => !v)} className={btnSmall}>{picking ? "Close" : "+ Add"}</button>
           </div>
           {picking && <PeoplePicker people={boot.people} picked={managers} onToggle={toggle} />}
         </div>
-        <button disabled={busy || !name.trim()} className={`${btnCta} ${bigBtn}`}>{busy ? "Saving…" : b ? "Save" : "Make the project"}</button>
+        <button disabled={busy || !name.trim()} className={`${btnCta} ${bigBtn}`}>{busy ? "Saving…" : b ? "Save" : project ? "Make the project" : "Make the board"}</button>
         {b && !!labels?.length && <div className="grid gap-2"><span className={lbl}>Labels</span>{labels.map((l) => <LabelRow key={l.id} l={l} />)}</div>}
-        {b && <button type="button" className={btnGhost} onClick={async () => { if (await run("tsk_archive_board", { p_board: b.id, p_on: !b.archived }, b.archived ? "Board is back." : "Board archived. Find it under Boards → Archived.")) onClose(); }}>{b.archived ? "Bring it back" : `Archive this ${b.kind === "project" ? "project" : "board"}`}</button>}
+        {b && <button type="button" className={btnGhost} onClick={async () => { if (await run("tsk_archive_board", { p_board: b.id, p_on: !b.archived }, b.archived ? "Board is back." : "Board archived. Find it under Boards → Archived.")) onClose(); }}>{b.archived ? "Bring it back" : `Archive this ${project ? "project" : "board"}`}</button>}
         {b && !b.archived && b.open > 0 && <p className="text-xs text-[color:var(--t-muted)]">Its {b.open} open task{b.open === 1 ? "" : "s"} will drop off My tasks and stop sending reminders.</p>}
-        {b && boot.lead && <button type="button" onClick={() => setDeleting(true)} className={`${btnGhost} !text-[color:var(--t-late)]`}>Delete this {b.kind === "project" ? "project" : "board"} for good…</button>}
+        {b && boot.lead && <button type="button" onClick={() => setDeleting(true)} className={`${btnGhost} !text-[color:var(--t-late)]`}>Delete this {project ? "project" : "board"} for good…</button>}
       </form>
     </Sheet>
   );

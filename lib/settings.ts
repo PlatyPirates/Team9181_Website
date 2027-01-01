@@ -3,7 +3,7 @@
 import { PORTAL_APPS } from "@/lib/portal-apps";
 import type { IconName } from "@/components/PortalIcon";
 
-export const PERM_APPS = ["calendar", "sponsors", "inventory", "attendance", "events", "scouting", "documentation", "training", "tasks", "purchases", "finances", "dashboard"] as const;
+export const PERM_APPS = ["calendar", "sponsors", "inventory", "attendance", "events", "scouting", "documentation", "training", "tasks", "checklists", "purchases", "finances", "dashboard"] as const;
 export type PermApp = (typeof PERM_APPS)[number];
 export const isPermApp = (v: unknown): v is PermApp => (PERM_APPS as readonly unknown[]).includes(v);
 
@@ -34,6 +34,7 @@ const SETTINGS: { key: string; href: string; when: (a: Access) => boolean }[] = 
   { key: "documentation", href: "/portal/documentation/settings", when: (a) => has(a, "documentation", "folders") },
   { key: "training", href: "/portal/training/admin/settings", when: (a) => has(a, "training", "settings", "manage_areas") },
   { key: "tasks", href: "/portal/tasks/admin/settings", when: (a) => has(a, "tasks", "settings") },
+  { key: "checklists", href: "/portal/checklists/admin/settings", when: (a) => has(a, "checklists", "settings") },
   { key: "purchases", href: "/portal/purchases/admin/settings", when: (a) => has(a, "purchases", "settings") },
   { key: "finances", href: "/portal/finances/admin/settings", when: (a) => has(a, "finances", "settings", "manage_budget") },
   { key: "roster", href: "/portal/roster", when: (a) => a.lead },
@@ -46,7 +47,7 @@ export const settingsApps = (a: Access) => SETTINGS.filter((s) => s.when(a));
 export const PERM_HREF: Record<PermApp, string> = {
   calendar: "/portal/calendar/admin/permissions", sponsors: "/portal/sponsors/admin", inventory: "/portal/inventory/admin/access",
   attendance: "/portal/attendance/admin", events: "/portal/events/admin", scouting: "/portal/scouting/access",
-  documentation: "/portal/documentation/access", training: "/portal/training/admin", tasks: "/portal/tasks/admin/access",
+  documentation: "/portal/documentation/access", training: "/portal/training/admin", tasks: "/portal/tasks/admin/access", checklists: "/portal/checklists/admin/access",
   purchases: "/portal/purchases/admin", finances: "/portal/finances/admin", dashboard: "/portal/dashboard",
 };
 /** Apps where this person can change everyone's permissions. */
@@ -78,6 +79,7 @@ const ALERTS: Entry[] = [
   { label: "Attendance alerts", words: "hours time fix check-out email push", app: "attendance", hash: "attendance", when: open("attendance") },
   { label: "Team Events alerts", words: "shift waitlist sign up email push", app: "events", hash: "events", when: open("events") },
   { label: "Task alerts, and which kinds", words: "assigned comment due late help email push mute", app: "tasks", hash: "tasks", when: open("tasks") },
+  { label: "Checklist alerts", words: "pack stuck due item email push", app: "checklists", hash: "checklists", when: open("checklists") },
   { label: "Training alerts", words: "assignment due sign-off email push", app: "training", hash: "training", when: open("training") },
   { label: "Purchase alerts", words: "request approved ordered arrived email push", app: "purchases", hash: "purchases", when: open("purchases") },
   { label: "Low-stock alerts", words: "inventory starred parts email push", app: "inventory", hash: "inventory", when: open("inventory") },
@@ -132,6 +134,7 @@ const APPS: Entry[] = [
   { label: "Training uploads and alert timing", words: "size mb badge due", app: "training", when: (a) => has(a, "training", "settings") },
   { label: "Training areas", words: "who writes mentors subteams", app: "training", when: (a) => has(a, "training", "manage_areas") },
   { label: "Task review, late alerts and delete hold", words: "boards due hour seconds", app: "tasks" },
+  { label: "Who can check things off, and reminders", words: "checklists assigned only restrict packing due hours", app: "checklists" },
   { label: "Purchase approval limits", words: "small large two approvers finance sign-off emergency", app: "purchases" },
   { label: "Who can submit purchase requests", words: "students selected", app: "purchases" },
   { label: "Payment methods", words: "purchases card account holder", app: "purchases" },

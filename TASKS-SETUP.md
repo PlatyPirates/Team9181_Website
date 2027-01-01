@@ -36,6 +36,14 @@ A commit message that names a task, like `Fix odometry TSK-142`, puts a link to 
 
 Until the secret is set, that address refuses everything.
 
+### New board and New project (0123)
+
+Run `supabase/migrations/0123_tasks_new_board.sql` before the code goes live. Until then, "+ New board" makes a project.
+If you ever run 0066 again, run this one again after it.
+
+- **+ New board**, at the top of Boards: a board of its own, like safety or outreach. It's listed under "Other boards", and its groups can be linked to projects.
+- **+ New project**, beside the Projects title: its own tasks plus groups linked from any board.
+
 ### Report button (0118)
 
 A "Report" tab sits on the right edge of every portal page, and of the public pages for anyone signed in. What people send becomes

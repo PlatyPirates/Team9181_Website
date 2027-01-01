@@ -30,6 +30,8 @@ import { publicReports } from "@/lib/reports-server";
 import TeamStatsTiles from "@/app/portal/roster/_components/TeamStatsTiles";
 import { InvProvider } from "@/app/portal/inventory/_components/shell";
 import { SettingsSections as InventorySettings } from "@/app/portal/inventory/_components/Settings";
+import { ChecklistsProvider } from "@/app/portal/checklists/_components/shell";
+import { SettingsForm as ChecklistSettings } from "@/app/portal/checklists/_components/Admin";
 import { TasksProvider } from "@/app/portal/tasks/_components/shell";
 import { SettingsForm as TaskSettings } from "@/app/portal/tasks/_components/Settings";
 import { DocsProvider } from "@/app/portal/documentation/_components/shell";
@@ -59,6 +61,7 @@ async function Body({ app, me, access, q }: { app: string; me: Member; access: A
       ? <TrainingSettings ctx={await getTrnContext(me)} />
       : <p className="!m-0 text-sm">Training areas have their own page, linked below.</p>;
     case "tasks": return <TasksProvider uid={me.id} bare><TaskSettings /></TasksProvider>;
+    case "checklists": return <ChecklistsProvider uid={me.id} bare><ChecklistSettings /></ChecklistsProvider>;
     case "purchases": return <PurchaseSettings ctx={await getPurContext(me)} />;
     case "finances": return <FinanceSettings ctx={await getFinContext(me)} />;
     case "roster": return <TeamStatsTiles isLead />;
@@ -100,6 +103,10 @@ function also(app: string, a: Access): { label: string; href: string }[] {
       { label: "Statuses", href: "/portal/tasks/admin/statuses", on: true },
       { label: "Templates", href: "/portal/tasks/admin/templates", on: true },
       { label: "Shop TV", href: "/portal/tasks/admin/tv", on: true },
+    ],
+    checklists: [
+      { label: "Templates", href: "/portal/checklists/templates", on: true },
+      { label: "Buildspace screen", href: "/portal/checklists/admin/tv", on: true },
     ],
     documentation: [
       { label: "Folders", href: "/portal/documentation/folders", on: true },

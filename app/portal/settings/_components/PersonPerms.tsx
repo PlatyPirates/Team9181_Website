@@ -13,6 +13,7 @@ import { setOverride as scouting } from "@/app/portal/scouting/access/actions";
 import { setOverride as documentation } from "@/app/portal/documentation/actions";
 import { setOverride as training } from "@/app/portal/training/admin/actions";
 import { setOverride as tasks } from "@/app/portal/tasks/actions";
+import { setOverride as checklists } from "@/app/portal/checklists/actions";
 import { setOverride as purchases } from "@/app/portal/purchases/admin/actions";
 import { setOverride as finances } from "@/app/portal/finances/admin/actions";
 import { setOverride as dashboard } from "@/app/portal/dashboard/actions";
@@ -26,7 +27,7 @@ type Choice = "role" | "on" | "off";
 
 const SAVE: Record<PermApp, SavePerson> = {
   calendar: (id, perm, v) => setPermission(id, perm, v === "on"),
-  sponsors, inventory, attendance, events, scouting, documentation, training, tasks, purchases, finances, dashboard,
+  sponsors, inventory, attendance, events, scouting, documentation, training, tasks, checklists, purchases, finances, dashboard,
 };
 const day = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 /** Calendar has no role defaults, so nothing there counts as a personal change. */

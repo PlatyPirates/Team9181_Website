@@ -180,6 +180,7 @@ function waitingIn(key: string, m: Member): Promise<number> {
       const n = await needsMe(await getEvtContext(m));
       return n.parentOks + n.reflections + n.pitches + n.wrapups + n.orders;
     }),
+    checklists: () => safe(async () => { const c = (await (await createClient()).rpc("chk_my_counts")).data as { mine: number; stuck: number } | null; return (c?.mine ?? 0) + (c?.stuck ?? 0); }),
     scouting: () => safe(async () => Number((await (await createClient()).rpc("sct_crew_waiting")).data ?? 0)),
     documentation: () => safe(async () => Number((await (await createClient()).rpc("doc_inbox_count")).data ?? 0)),
   };
@@ -252,6 +253,7 @@ export default async function AppsHome({ m, behind = false }: { m: Member; behin
       <div className="mb-4 flex items-center gap-3">
         <span className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-[color:var(--p-accent)]">Your apps</span>
         <span className="h-px flex-1 bg-[color:var(--p-border)]" />
+        {!locked && <Link href="/portal/links" className="py-2 text-sm font-semibold text-[color:var(--p-accent)]! no-underline hover:underline!">Screens and links →</Link>}
       </div>
       <SnowPlay className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
         {apps.map((app) => {

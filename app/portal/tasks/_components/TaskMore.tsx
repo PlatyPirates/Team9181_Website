@@ -171,9 +171,9 @@ function PartSheet({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
 function EventSheet({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
   const { run } = useTasks();
   const { data, error } = useOnce<EventOption[]>("tsk_event_options");
-  const set = async (id: string | null) => { if ((await run("tsk_event_link", { p_task: t.id, p_event: id }, id ? "It's on the event's checklist." : "Taken off the event.")) !== undefined) onClose(); };
+  const set = async (id: string | null) => { if ((await run("tsk_event_link", { p_task: t.id, p_event: id }, id ? "It's on the event's to-do list." : "Taken off the event.")) !== undefined) onClose(); };
   return (
-    <Sheet title="Put it on an event's checklist" onClose={onClose}>
+    <Sheet title="Put it on an event's to-do list" onClose={onClose}>
       <p className={`mb-2 text-sm ${quiet}`}>It shows on the event&apos;s page, and the event&apos;s organizers can change it too.</p>
       {error && <p role="alert">{error}</p>}
       {!data ? !error && <Loading /> : <ul>{data.map((e) => <li key={e.id}><button type="button" aria-pressed={t.event?.id === e.id} onClick={() => set(e.id)} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold"><span className="min-w-0 flex-1 break-words">{e.title}{t.event?.id === e.id && " ✓"}</span><span className={`text-xs font-normal ${quiet}`}>{eventDay(e.at)}</span></button></li>)}{!data.length && <li className="py-2 text-sm">No team events coming up.</li>}</ul>}

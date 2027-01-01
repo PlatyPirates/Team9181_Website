@@ -9,7 +9,7 @@ import { visibleApps, type PortalApp } from "@/lib/portal-apps";
  * tables). Students don't have it unless someone granted it; everyone else does
  * by default. See supabase/migrations/0024_app_access.sql.
  */
-const GATED: Record<string, string> = { finances: "fin_can", purchases: "pur_can", inventory: "inv_can", tasks: "tsk_can", scouting: "sct_can", documentation: "doc_can" };
+const GATED: Record<string, string> = { finances: "fin_can", purchases: "pur_can", inventory: "inv_can", tasks: "tsk_can", scouting: "sct_can", documentation: "doc_can", checklists: "chk_can" };
 
 /** visibleApps, minus gated apps this member can't open. */
 export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {
@@ -20,7 +20,9 @@ export const appsFor = cache(async (m: Member): Promise<PortalApp[]> => {
   const creds = sb.rpc("cred_open").then(({ data }) => data === true);
   const results = await Promise.all(
     keys.map(async (k) => {
-      const { data, error } = await sb.rpc(GATED[k]!, { want: k === "tasks" ? "view" : "open_app" });
+      const { data, error } = await sb.rpc(GATED[k]!, { want: k === "tasks" || k === "checklists" ? "view" : "open_app" });
+      // No answer from Checklists means 0124 hasn't been run yet, so there's nothing to open.
+      if (error && k === "checklists") return [k, false] as const;
       // If the check itself fails, keep the tile; the app's own pages still check.
       if (error) return [k, true] as const;
       return [k, data === true] as const;

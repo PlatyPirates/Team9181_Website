@@ -12,6 +12,7 @@ import { NamesPicker, PeopleLists, Totals } from "./WhosOut";
 import StatusPicker from "./StatusPicker";
 import { addComment, deleteEvent, removeComment } from "./actions";
 import type { FormTarget } from "./EventForm";
+import EventChecklists from "./EventChecklists";
 import EventTraining from "./EventTraining";
 import EventSignup from "./EventSignup";
 import EventAttended from "./EventAttended";
@@ -238,6 +239,7 @@ export default function EventPanel({
               )}
               {!ev.all_day && <EventAttended eventId={eventId} occurrence={occurrence} />}
               <EventTraining eventId={eventId} />
+              {!ev.is_private && <EventChecklists eventId={eventId} occurrence={recurring ? occurrence : ""} />}
               {!ev.is_private && <EventSignup eventId={eventId} occ={occurrence || occStart} onLoaded={setHasTeamEvent} />}
               {notes && (
                 <div>

@@ -54,7 +54,7 @@ export function extraValue(c: Card, col: ColumnDef): string | number {
   return col.kind === "links" ? linkText((v as LinkItem[])[0]!).toLowerCase() : String(v).toLowerCase();
 }
 export interface Board {
-  id: string; slug: string; name: string; kind: "subteam" | "project"; subteam: string | null; season: string; color: string;
+  id: string; slug: string; name: string; /** "board" is one the team added that isn't a sub-team's or a project. */ kind: "subteam" | "board" | "project"; subteam: string | null; season: string; color: string;
   /** Finished work gets checked (off while the team has no "Waiting for a check" status). */
   review: boolean; review_setting: boolean; staff_only: boolean; archived: boolean; manages: boolean; managers: string[]; groups: GroupInfo[]; columns: ColumnDef[];
   open: number; blocked: number; late: number; help: number;

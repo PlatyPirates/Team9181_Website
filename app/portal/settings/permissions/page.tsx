@@ -37,6 +37,7 @@ const ROLE_NOTE: Partial<Record<PermApp, string>> = {
   training: "Write, Publish and See progress apply in a person's own areas. All areas lifts that limit. Mentors without an area can't write until you give them one.",
   dashboard: "Everyone has a dashboard of their own. These are about the Team Dashboard, and about sharing widgets people make. What a widget shows still follows each app's own permissions.",
   tasks: "Open app has to be on for anything else to work.",
+  checklists: "See Checklists has to be on for anything else to work. Who may check off a list's items is set on the list, or on one item.",
   purchases: "Everyone always sees their own requests. Plain Mentors don't approve unless you turn it on here or for one person.",
   finances: "The Finance Lead is the treasurer. Everyone always sees their own fees and requests, and parents see their student's fees, whatever this grid says.",
 };

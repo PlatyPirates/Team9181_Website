@@ -60,6 +60,7 @@ export default async function NotificationsPage() {
         {open("attendance") && <AlertRow id="attendance" app="attendance" what="Time fixes and forgotten check-outs" {...v("att_email", "att_push")} phone={phone("attendance")} />}
         {open("events") && <AlertRow id="events" app="events" what="Sign-ups, waitlists and shift reminders" {...v("evt_email", "evt_push")} phone={phone("events")} />}
         {open("tasks") && <KindsRow id="tasks" app="tasks" {...v("tsk_email", "tsk_push")} phone={phone("tasks")} kinds={TASK_KINDS} on={TASK_KINDS.map((k) => k.key).filter((k) => !muted.includes(k))} save="tasks" />}
+        {open("checklists") && <AlertRow id="checklists" app="checklists" what="Items given to me, due soon, and stuck ones on lists I run" {...v("chk_email", "chk_push")} phone={phone("checklists")} />}
         {open("training") && (kids
           ? <KindsRow {...training} kinds={[{ key: "parent", label: "Also send me my student's training alerts" }]} on={p.trn_parent ? ["parent"] : []} save="training" />
           : <AlertRow {...training} />)}

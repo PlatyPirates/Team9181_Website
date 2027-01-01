@@ -21,7 +21,7 @@ const dayOf = (at: string) => new Date(at).toLocaleDateString("en-US", { weekday
 const timeOf = (at: string) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
 const endOf = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 /** Apps with one role for captains and sub-team leads name it differently from the ones that split them. */
-const SPLIT = ["events", "scouting", "documentation", "tasks", "dashboard"];
+const SPLIT = ["events", "scouting", "documentation", "tasks", "checklists", "dashboard"];
 const roleName = (app: string, key: string) => (app === "scouting" ? SCT_ROLE_KEYS : SPLIT.includes(app) ? EVT_ROLE_KEYS : ROLE_KEYS).find((r) => r.key === key)?.label ?? key;
 
 /** Several boxes changed in one save read as one line. */

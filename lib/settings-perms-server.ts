@@ -13,7 +13,7 @@ type Row = Member & { mentor_title: string | null; is_team_admin: boolean; is_al
 const PREFIX: Record<Exclude<PermApp, "calendar">, { pre: string; key: (p: Row) => string }> = {
   sponsors: { pre: "funding", key: fundingRoleKey }, inventory: { pre: "inv", key: fundingRoleKey }, attendance: { pre: "att", key: fundingRoleKey },
   training: { pre: "trn", key: fundingRoleKey }, purchases: { pre: "pur", key: fundingRoleKey }, finances: { pre: "fin", key: fundingRoleKey },
-  events: { pre: "evt", key: evtRoleKey }, scouting: { pre: "sct", key: evtRoleKey }, documentation: { pre: "doc", key: evtRoleKey }, tasks: { pre: "tsk", key: evtRoleKey }, dashboard: { pre: "dash", key: evtRoleKey },
+  events: { pre: "evt", key: evtRoleKey }, scouting: { pre: "sct", key: evtRoleKey }, documentation: { pre: "doc", key: evtRoleKey }, tasks: { pre: "tsk", key: evtRoleKey }, checklists: { pre: "chk", key: evtRoleKey }, dashboard: { pre: "dash", key: evtRoleKey },
 };
 
 /** Everyone who can still sign in or is waiting to: Leads, mentors, students, then parents, by name. */

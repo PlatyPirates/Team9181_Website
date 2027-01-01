@@ -1,6 +1,6 @@
 "use client";
-// The portal home and My Dashboard, side by side: the dashboard sits to the left of the apps. Swipe on a touch screen, or click the
-// edge of the page. Going from the apps to the dashboard and back changes the address without asking the server for a page.
+// The portal home and My Dashboard, side by side: the dashboard sits to the left of the apps. Swipe on a touch screen, scroll
+// sideways on a computer (two fingers on a trackpad, Shift and the mouse wheel, or a wheel that tilts), or click the edge of the page. Going from the apps to the dashboard and back changes the address without asking the server for a page.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import dynamic from "next/dynamic";
@@ -18,6 +18,8 @@ const Dashboard = dynamic(() => import("@/app/portal/dashboard/_components/Dashb
 const EDGE_PX = 24;
 // Android holds a page still once a finger sets off sideways. iPhone (every browser there) scrolls it as well and takes the finger away from the swipe, so there we hold it ourselves.
 const isIPhone = () => CSS.supports("-webkit-touch-callout", "none");
+// Scrolling sideways: how far fingers on a trackpad go before the page turns, and the size of one step that can only be a mouse wheel's click.
+const TURN_PX = 80, CLICK_PX = 40;
 const NOT_MINE = "[data-noswipe],input,select,textarea,[role=slider],[contenteditable=true]";
 
 function movesSideways(from: Element | null, stop: Element): boolean {
@@ -37,6 +39,8 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null), dash = useRef<HTMLDivElement>(null), apps = useRef<HTMLDivElement>(null);
   const moving = useRef(false);
+  // How far down each page was when it was left. Both share the window's scrolling, so it has to be put back by hand.
+  const left = useRef<Record<DeckPage, number>>({ apps: 0, dash: 0 });
 
   // The browser's Back and Forward buttons, and links to either page.
   const [lastHere, setLastHere] = useState(here);
@@ -53,7 +57,7 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
 
   const pane = (p: DeckPage) => (p === "dash" ? dash.current : apps.current);
 
-  /** Puts the page we're heading to beside this one, at the top of the screen. */
+  /** Puts the page we're heading to beside this one, scrolled to where it was left. */
   const lineUp = useCallback((to: DeckPage) => {
     const el = pane(to), from = pane(to === "dash" ? "apps" : "dash"), b = box.current;
     if (!el || !from || !b) return;
@@ -61,7 +65,11 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
     // Before anything is measured: the panel moves from beside the pages into the dashboard, which looks the same.
     flushSync(() => { setOnDash(false); if (to === "dash") setSeen(true); });
     b.style.overflowX = "clip";
-    Object.assign(el.style, { position: "absolute", top: `${window.scrollY}px`, height: "auto", overflow: "visible", visibility: "visible", transition: "none" });
+    Object.assign(el.style, { position: "absolute", height: "auto", overflow: "visible", visibility: "visible", transition: "none" });
+    // It may have become shorter since, for example after the window was resized.
+    const most = document.documentElement.scrollHeight - b.offsetHeight + Math.max(el.offsetHeight, parseFloat(getComputedStyle(b).minHeight) || 0) - window.innerHeight;
+    left.current[to] = Math.max(0, Math.min(left.current[to], most));
+    el.style.top = `${window.scrollY - left.current[to]}px`;
     from.style.transition = "none";
   }, [setOnDash]);
   const place = useCallback((to: DeckPage, dx: number) => {
@@ -77,10 +85,12 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
       if (box.current) box.current.style.overflowX = "";
       moving.current = false;
       if (!go) { setOnDash(to === "apps"); return; }
-      // The new page has to be in place before going to its top.
-      flushSync(() => setPage(to));
-      window.scrollTo({ top: 0, behavior: "instant" });
+      left.current[to === "dash" ? "apps" : "dash"] = window.scrollY;
+      // First, so the browser's Back returns to the right place on the page we're leaving.
       window.history.pushState(null, "", to === "dash" ? DASH : APPS);
+      // The new page has to be in place before scrolling to where it was left.
+      flushSync(() => setPage(to));
+      window.scrollTo({ top: left.current[to], behavior: "instant" });
     };
     if (still) { done(); return; }
     for (const e of [dash.current, apps.current]) if (e) e.style.transition = "transform 260ms cubic-bezier(.22,.8,.3,1)";
@@ -135,6 +145,42 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
     finish(s.to, e.type === "pointerup" && (far > 0.33 || (s.v > 0.35 && far > 0.05)));
   };
 
+  // ---------------------------------------------------------------- scrolling sideways
+  const wheel = useRef({ x: 0, at: 0, used: 0 });
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const t = e.target as Element | null, w = wheel.current;
+      if (!t?.closest || e.ctrlKey || e.defaultPrevented || busy) return; // Ctrl and the wheel, or a pinch, zooms
+      const unit = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
+      // Some browsers leave turning Shift and the wheel sideways to the page.
+      const flip = e.shiftKey && !e.deltaX, dx = (flip ? e.deltaY : e.deltaX) * unit, dy = flip ? 0 : e.deltaY * unit;
+      if (e.timeStamp - w.at > 250) { w.x = 0; w.used = 0; }
+      w.at = e.timeStamp;
+      // Scrolling up or down, even at a slant, starts the count again.
+      if (Math.abs(dx) <= Math.abs(dy) * 1.5) { w.x = 0; return; }
+      if (t.closest(`dialog,[role=dialog],${NOT_MINE}`) || movesSideways(t, document.body) || box.current?.querySelector("[data-grab=held]")) { w.x = 0; return; }
+      if (e.cancelable) e.preventDefault(); // or the browser may take it as its own Back or Forward
+      if (moving.current) return;
+      // A trackpad keeps going for a while after the fingers lift. Only the other way counts as a new scroll.
+      if (w.used) { if (Math.sign(dx) === w.used) return; w.used = 0; w.x = 0; }
+      if (Math.sign(dx) !== Math.sign(w.x)) w.x = 0;
+      w.x += dx;
+      // To the left is the dashboard, to the right are the apps.
+      const to: DeckPage = dx < 0 ? "dash" : "apps";
+      if (to === page || (Math.abs(w.x) < TURN_PX && Math.abs(dx) < CLICK_PX)) return;
+      w.used = Math.sign(dx);
+      turn(to);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [busy, page, turn]);
+  // Here a sideways scroll never means the browser's Back or Forward.
+  useEffect(() => {
+    const s = document.documentElement.style, was = s.overscrollBehaviorX;
+    s.overscrollBehaviorX = "none";
+    return () => { s.overscrollBehaviorX = was; };
+  }, []);
+
   // iPhone: holds the page still from the first bit of a sideways swipe. Later is too late, a page that has begun to scroll can't be stopped.
   useEffect(() => {
     const el = box.current;
@@ -181,7 +227,7 @@ export default function HomeDeck({ start, me, locked = false, children }: { star
       </div>
 
       {/* The edge of the page to click: left from the apps, right from the dashboard. */}
-      {!busy && <button type="button" onClick={() => turn(page === "apps" ? "dash" : "apps")}
+      {!busy && <button type="button" onClick={() => turn(page === "apps" ? "dash" : "apps")} title="Click, or scroll sideways"
         className={`group fixed bottom-0 top-[61px] z-20 hidden w-6 cursor-pointer items-center md:flex xl:w-10 ${page === "apps" ? "left-0 justify-start" : "right-0 justify-end"}`}>
         <span className={`flex h-44 w-6 flex-col items-center justify-center gap-2 border border-[color:var(--p-accent-strong)] bg-[color:var(--p-cta-bg)] text-[color:var(--p-cta-text)] shadow-[0_6px_18px_rgba(0,0,0,0.25)] transition-[width] group-hover:w-8 motion-reduce:transition-none ${page === "apps" ? "rounded-r-xl border-l-0" : "rounded-l-xl border-r-0"}`}>
           <Arrow left={page === "apps"} />
