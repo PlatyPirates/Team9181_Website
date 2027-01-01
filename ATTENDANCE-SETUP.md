@@ -73,6 +73,15 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
   Someone who has the old version open is asked to look again before deciding.
 - Team Admins can keep their own requests quiet in My hours or Settings → My settings.
 
+## Forgotten check-outs (0120)
+
+- Run `0120_attendance_close_times.sql` before deploying; saving Attendance settings needs its columns.
+- Attendance → Settings → Forgotten check-outs sets when people still checked in are checked out: one time for students,
+  one for mentors and other adults, from 8 PM to 6 AM the next day. The adults' one can be off. Both start at 11 PM.
+- The database looks every 5 minutes (`cron_tick`) and calls the website only when someone is past their time, also outside
+  the background schedule's hours.
+- The hours counted end at the meeting's end, or after "Most hours to count when someone forgot" without a meeting.
+
 ## Layout
 
 Laid out like Tasks, Inventory and Documentation: `_components/nav.tsx` (`AttPage`) wraps every page and `_components/shell.tsx` draws the tabs
@@ -96,8 +105,7 @@ and the phone bar. Cards, buttons and pickers come from `_components/kit.tsx`. N
 - The kiosk QR code changes every 30 s but is computed in the kiosk's browser (HMAC with the
   kiosk's secret); the server only checks a code when a phone scans it (`/here/<code>`).
 - The leaderboard is cached for 5 minutes and shared by everyone; fix approvals refresh it.
-- The nightly auto-close runs once a day on the existing 10-minute cron (first run after 11 PM
-  Chicago, via `claim_daily_job`).
+- Forgotten check-outs are looked for inside the database; the website is called only when there is one to close.
 
 ## Routes
 

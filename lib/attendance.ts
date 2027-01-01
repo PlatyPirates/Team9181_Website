@@ -94,6 +94,10 @@ export interface Settings {
   student_kiosk_only: boolean;
   online_rate: number;
   auto_close_hours: number;
+  /** When forgotten check-outs are closed (0120), in hours after midnight of the day they started: 23 = 11 PM, 26 = 2 AM the next day. */
+  close_students: number;
+  /** Same for mentors and everyone else who isn't a student. null = never. */
+  close_adults: number | null;
   fix_days: number;
   max_session_hours: number;
   auto_approve_minutes: number;
@@ -113,6 +117,11 @@ export interface Settings {
   auto_in_after: number;
   auto_out_before: number;
 }
+/** The choices for close_students and close_adults: 8 PM to 6 AM the next day. */
+export const CLOSE_TIMES = Array.from({ length: 11 }, (_, i) => {
+  const at = 20 + i;
+  return { at, label: at < 24 ? `${at - 12} PM` : at === 24 ? "Midnight" : `${at - 24} AM the next day` };
+});
 /** How hours are shown (Lead settings): "d2" = "12.25 h" (d0–d3 = decimal places), "hm" = "12h 15m". */
 export type HoursFormat = "hm" | "d0" | "d1" | "d2" | "d3";
 export const SETTINGS_COLS =

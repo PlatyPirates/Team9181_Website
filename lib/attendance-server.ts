@@ -49,6 +49,8 @@ export async function getSettings(sb: SB): Promise<Settings> {
     student_kiosk_only: !!d.student_kiosk_only,
     online_rate: Number(d.online_rate ?? 1),
     auto_close_hours: Number(d.auto_close_hours ?? 4),
+    close_students: Number(d.close_students ?? 23),
+    close_adults: d.close_adults === null ? null : Number(d.close_adults ?? 23),
     fix_days: Number(d.fix_days ?? 14),
     max_session_hours: Number(d.max_session_hours ?? 12),
     auto_approve_minutes: Number(d.auto_approve_minutes ?? 0),

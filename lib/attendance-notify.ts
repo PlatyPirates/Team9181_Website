@@ -107,36 +107,43 @@ export async function notifyHoursDecided(memberId: string, approved: boolean, no
 }
 
 /**
- * Nightly job (first cron run after 11 PM Chicago): close forgotten sessions at the
- * end of the meeting they overlapped, or after the Lead's max hours, and tell each
- * member so they can fix it.
+ * Close sessions still running past the Lead's check-out time (students and adults each have
+ * their own, 0120) at the end of the meeting they overlapped, or after the Lead's max hours,
+ * and tell each member so they can fix it.
  */
-export async function runAttendanceJobs(): Promise<Record<string, unknown>> {
+export async function closeForgotten(): Promise<Record<string, unknown>> {
   const admin = createAdminClient();
-  let synced: unknown = null;
-  try { synced = await syncMeetingsIfStale(); } catch (e) { synced = e instanceof Error ? e.message : String(e); }
-  const { data: claimed } = await admin.rpc("claim_daily_job", { p_job: "att_autoclose", p_hour: 23 });
-  if (!claimed) return { meetings: synced, autoclose: "not yet" };
-  const { data: open } = await admin.from("att_sessions").select("id, member_id, started_at").is("ended_at", null);
-  if (!open?.length) return { meetings: synced, autoclose: 0 };
+  const { data, error: dueError } = await admin.rpc("att_close_due");
+  if (dueError) return { autocloseError: dueError.message };
+  const due = (data ?? []) as { id: string; kind: string; started_at: string }[];
+  if (!due.length) return { autoclose: 0 };
   const { data: s } = await admin.from("att_settings").select("meeting_categories").maybeSingle();
-  const first = open.reduce((m, o) => (o.started_at < m ? o.started_at : m), open[0].started_at as string);
-  const meetings = await meetingsBetween(new Date(Date.parse(first) - 6 * 3600000).toISOString(), new Date().toISOString(),
+  const first = Math.min(...due.map((o) => Date.parse(o.started_at)));
+  const meetings = await meetingsBetween(new Date(first - 6 * 3600000).toISOString(), new Date().toISOString(),
     ((s?.meeting_categories as string[] | null) ?? []));
   const ends: Record<string, string> = {};
-  for (const o of open) {
-    const t = Date.parse(o.started_at as string);
+  for (const o of due) {
+    const t = Date.parse(o.started_at);
     const m = meetings.find((x) => Date.parse(x.start) - 3 * 3600000 <= t && Date.parse(x.end) > t);
-    if (m) ends[o.id as string] = m.end;
+    if (m) ends[o.id] = m.end;
   }
   const { data: closed, error } = await admin.rpc("att_autoclose", { p_ends: ends });
   if (error) return { autocloseError: error.message };
-  for (const c of (closed ?? []) as { o_member: string; o_ended: string }[]) {
+  for (const c of (closed ?? []) as { o_member: string; o_session: string; o_ended: string }[]) {
+    const o = due.find((x) => x.id === c.o_session);
+    const tracked = o?.kind === "tracked";
     await deliver([c.o_member], {
-      title: "You forgot to check out",
-      message: `We checked you out at ${clock(c.o_ended)} on ${dayLabel(c.o_ended)}. If you left at a different time, send a time fix.`,
+      title: tracked ? "Your hours were still being tracked" : "You forgot to check out",
+      message: `${o ? `The ${tracked ? "hours" : "check-in"} you started at ${clock(o.started_at)} on ${dayLabel(o.started_at)} ${tracked ? "were" : "was"} still running. ` : ""}We ended ${tracked ? "them" : "it"} at ${clock(c.o_ended)} on ${dayLabel(c.o_ended)}. If that's wrong, change or delete the entry in My hours. Other entries weren't touched.`,
       path: "/portal/attendance/me",
     });
   }
-  return { meetings: synced, autoclose: (closed ?? []).length };
+  return { autoclose: (closed ?? []).length };
+}
+
+/** Attendance's part of the background job. */
+export async function runAttendanceJobs(): Promise<Record<string, unknown>> {
+  let synced: unknown = null;
+  try { synced = await syncMeetingsIfStale(); } catch (e) { synced = e instanceof Error ? e.message : String(e); }
+  return { meetings: synced, ...(await closeForgotten()) };
 }

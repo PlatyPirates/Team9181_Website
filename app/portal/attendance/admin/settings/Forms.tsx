@@ -1,6 +1,6 @@
 "use client";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import type { Settings } from "@/lib/attendance";
+import { CLOSE_TIMES, type Settings } from "@/lib/attendance";
 import { saveSettings, type ActionState } from "../../actions";
 import { Field, btnCta, inputCls, muted, panel, sectionTitle } from "../../_components/kit";
 
@@ -86,10 +86,28 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
             <option value="1">Full hours</option><option value="0.5">Half hours</option><option value="0">Not counted</option>
           </select>
         </Field>
-        {num("auto_close_hours", "Forgot to check out: close after (hours)", 1, 12, "Used when the session didn't overlap a meeting. Otherwise it closes at the meeting's end.")}
         {num("max_session_hours", "Longest allowed session (hours)", 2, 24)}
         {num("fix_days", "People can fix times up to (days back)", 1, 60)}
         {num("auto_approve_minutes", "Approve fixes of this many minutes or less automatically", 0, 60, "0 means every fix needs a person.")}
+      </section>
+
+      <section className={`${panel} grid gap-4 sm:grid-cols-2`}>
+        <h2 className={`${sectionTitle} sm:col-span-2`}>Forgotten check-outs</h2>
+        <p className={`text-sm sm:col-span-2 ${muted}`}>
+          Anyone still checked in or tracking hours at this time is checked out and told about it, so they can fix the time.
+        </p>
+        <Field label="Students: check out at">
+          <select name="close_students" defaultValue={String(s.close_students)} className={inputCls}>
+            {CLOSE_TIMES.map((t) => <option key={t.at} value={t.at}>{t.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Mentors and other adults: check out at" hint="Off means their hours run until they stop them.">
+          <select name="close_adults" defaultValue={s.close_adults == null ? "off" : String(s.close_adults)} className={inputCls}>
+            {CLOSE_TIMES.map((t) => <option key={t.at} value={t.at}>{t.label}</option>)}
+            <option value="off">Off</option>
+          </select>
+        </Field>
+        {num("auto_close_hours", "Most hours to count when someone forgot", 1, 12, "Used when the session didn't overlap a meeting. Otherwise it ends at the meeting's end.")}
       </section>
 
       <section className={panel}>

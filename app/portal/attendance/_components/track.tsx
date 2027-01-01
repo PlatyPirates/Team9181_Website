@@ -5,6 +5,7 @@
 // own folder.
 import { useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { shrinkPhoto } from "@/lib/receipt-photo";
 import { clock, dayLabel, duration, type HoursFormat } from "@/lib/attendance";
 import { saveEntry } from "../actions";
 import { TimesFields, useTimes } from "./times";
@@ -22,6 +23,32 @@ export interface NeedsNote {
 }
 
 const MAX_BYTES = 10 * 1024 * 1024;
+const PHOTO_KB = 2048;
+
+/** Two inputs because `capture` skips the gallery on phones, and without it some Android phones offer no camera. */
+function PhotoPick({ required, had, file, onPick }: { required: boolean; had: boolean; file: File | null; onPick: (f: File | null) => void }) {
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (f) onPick(f);
+  };
+  const btn = "cursor-pointer rounded-lg border border-[color:var(--p-border-strong)] px-3 py-2 text-sm font-semibold text-[color:var(--p-accent)] focus-within:outline-2 focus-within:outline-[color:var(--p-accent)]";
+  return (
+    <div role="group" aria-label="Photo" className="text-sm text-[color:var(--p-text)]">
+      <div>Photo {required ? "(required)" : "(optional)"}</div>
+      <div className="mt-1 flex flex-wrap gap-2">
+        <label className={btn}>Choose a photo<input type="file" accept="image/*" className="sr-only" onChange={pick} /></label>
+        <label className={btn}>Take a photo<input type="file" accept="image/*" capture="environment" className="sr-only" onChange={pick} /></label>
+      </div>
+      {file ? (
+        <p className="mt-1 break-all text-[color:var(--p-text-muted)]">
+          {file.name}
+          <button type="button" onClick={() => onPick(null)} className="ml-2 font-semibold text-[color:var(--p-accent)] underline">Remove</button>
+        </p>
+      ) : had && <p className="mt-1 text-[color:var(--p-text-muted)]">A photo is already attached. A new one replaces it.</p>}
+    </div>
+  );
+}
 
 async function uploadPhoto(uid: string, sessionId: string, file: File): Promise<string> {
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
@@ -59,10 +86,11 @@ export function NoteForm({ uid, session, photoMode, onDone, autoFocus, editTimes
     setErr(null);
     if (!running && note.trim().length < 5) { setErr("Write a few words about what you did."); return; }
     if (!running && photoMode === "required" && !file && !session.photo_path) { setErr("Add a photo of what you worked on."); return; }
-    if (file && file.size > MAX_BYTES) { setErr("That photo is over 10 MB."); return; }
     setBusy(true);
     try {
-      const path = file && photoMode !== "off" ? await uploadPhoto(uid, session.id, file) : null;
+      const photo = file && photoMode !== "off" ? await shrinkPhoto(file, PHOTO_KB) : null;
+      if (photo && photo.size > MAX_BYTES) throw new Error("That photo is over 10 MB.");
+      const path = photo ? await uploadPhoto(uid, session.id, photo) : null;
       const fd = new FormData();
       for (const [k, v] of Object.entries({ session: session.id, start: times.start, end: times.end, description: note, reason: why, photo: path ?? "" })) fd.set(k, v);
       const r = await saveEntry({}, fd);
@@ -103,11 +131,7 @@ export function NoteForm({ uid, session, photoMode, onDone, autoFocus, editTimes
         </label>
       )}
       {!running && photoMode !== "off" && (
-        <label className="block text-sm text-[color:var(--p-text)]">
-          Photo {photoMode === "required" ? "(required)" : "(optional)"}
-          <input type="file" accept="image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="mt-1 block w-full text-sm text-[color:var(--p-text-muted)] file:mr-3 file:rounded file:border-0 file:bg-[color:var(--p-hint-bg)] file:px-3 file:py-1.5 file:text-[color:var(--p-accent)]" />
-        </label>
+        <PhotoPick required={photoMode === "required"} had={!!session.photo_path} file={file} onPick={setFile} />
       )}
       {err && <p className="text-sm text-[color:var(--p-error-text)]">{err}</p>}
       <button type="submit" disabled={busy}

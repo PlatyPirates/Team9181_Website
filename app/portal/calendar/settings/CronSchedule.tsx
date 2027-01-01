@@ -35,8 +35,8 @@ export default function CronSchedule({ row }: { row: CronScheduleRow | null }) {
       <h2 className="font-display text-xl font-extrabold text-[color:var(--p-text)]">Background schedule</h2>
       <p className={`mt-2 max-w-3xl text-sm ${muted}`}>
         How often the website runs its background job: calendar reminders, pushing changes to members&apos; Google calendars,
-        Training alerts and Attendance&apos;s nightly auto-check-out. Every run uses some of the website&apos;s monthly server time,
-        so fewer runs leave more room for everyone using the portal. One run always happens after 11 PM for Attendance.
+        Training alerts and Attendance&apos;s auto check-out. Every run uses some of the website&apos;s monthly server time,
+        so fewer runs leave more room for everyone using the portal.
       </p>
       {!row ? (
         <p className={`mt-4 ${hintBox}`}>Run migration 0033_cron_schedule.sql in Supabase to turn this on.</p>

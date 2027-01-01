@@ -361,6 +361,8 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       student_kiosk_only: fd.get("student_kiosk_only") != null,
       online_rate: Number(str(fd, "online_rate")),
       auto_close_hours: int("auto_close_hours"),
+      close_students: int("close_students"),
+      close_adults: str(fd, "close_adults") === "off" ? null : int("close_adults"),
       fix_days: int("fix_days"),
       max_session_hours: int("max_session_hours"),
       auto_approve_minutes: int("auto_approve_minutes"),
