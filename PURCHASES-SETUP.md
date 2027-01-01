@@ -61,7 +61,7 @@ Run `supabase/migrations/0056_purchase_gifts.sql` after 0055. On a request, "Who
 ## Linking items to Inventory
 Run `supabase/migrations/0057_purchase_inventory.sql` after 0056, **before** the code is deployed (the
 Purchases pages read its new columns). It doesn't change any stock when it runs.
-- Request form: as you type an item or Part #, the matching Inventory part shows under it with a Link button.
+- Request form: as you type an item or the manufacturer's part number, the matching Inventory part shows under it with a Link button. Linking fills in the empty boxes on that line (item, part number, link and the current Inventory price). Anything typed stays, and the price can be changed.
   It matches the vendor part number, IPN, P-code or a linked barcode, ignoring case and dashes. People
   without Inventory access don't see it; someone who receives or orders can link later.
 - An item can also be linked from the purchase page, Receiving, or Inventory > Orders. If it already arrived,
@@ -94,6 +94,7 @@ No API key or outside service: the phone, tablet or computer that adds the recei
 - The reader (about 16 MB) downloads from our own site the first time a device reads a receipt. Closing the
   page before it finishes leaves the receipt unread; "Read into text" picks it up later.
 - It reads printed receipts in English. Handwriting and badly crumpled or faded receipts often come out wrong.
+- Bambu Lab order pages (screenshots) have their own rules, because they list the items twice and never say "Bambu Lab".
 - Code: `lib/receipt-reader/` (two PaddleOCR models, Apache 2.0) and `lib/receipt-parse.ts` (the rules that
   pick out the store, date, items and totals; add stores to `STORES` there).
 - Tables with Price, Qty and Total columns fill in the quantity and the price each, as do lines like "2 @ 5.00". Receipts
@@ -147,6 +148,11 @@ Run `supabase/migrations/0115_gift_part.sql` after 0114, **before** the code is 
 - For the person who made the request, and Leads. Not for subscriptions, orders the team already paid for, or
   purchases already paid back.
 - Both parts use one receipt. Until the gift is confirmed, "Put these items back" undoes it.
+
+## Request numbers
+Run `supabase/migrations/0122_reuse_request_numbers.sql` after 0121 (before or after deploying). A cancelled request gives up its
+number: the next new request takes the lowest number not in use. That also goes for deleted drafts and skipped numbers. The
+cancelled one still shows the number it had.
 
 ## Package tracking
 Run `supabase/migrations/0116_package_tracking.sql` after 0115, **before** the code is deployed. Old tracking links are kept.

@@ -159,7 +159,13 @@ export interface Line {
 }
 
 /** The Inventory part a line is linked to. code is "" when this person can't open Inventory. */
-export interface LinkedPart { id: string; code: string; ipn: string | null; name: string; pack_qty: number | null }
+export interface LinkedPart {
+  id: string; code: string; ipn: string | null; name: string; pack_qty: number | null;
+  /** What linking fills a request line in with. Price is for one unit, not one pack. */
+  part_no?: string | null; url?: string | null; price?: number | null; price_on?: string | null;
+}
+/** What one costs to buy: Inventory keeps the price per unit, and a part sold in packs is bought by the pack. Null = no price known. */
+export const buyPrice = (p: LinkedPart) => (Number(p.price) > 0 ? Math.round(Number(p.price) * (p.pack_qty || 1) * 100) / 100 : null);
 /** A part that may be the same thing as a request line (pur_part_suggest). */
 export interface PartHit extends LinkedPart { size_line: string | null; on_hand: number; unit: string | null; match: "exact" | "starts" | "name" }
 

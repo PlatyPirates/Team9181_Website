@@ -9,7 +9,7 @@ const STORES: [string, RegExp][] = [
   ["AndyMark", /andy ?mark/], ["REV Robotics", /rev ?robotics/], ["West Coast Products", /west ?coast ?products|wcproducts/], ["CTR Electronics", /ctr[- ]?electronics|cross the road elec/],
   ["VEX Robotics", /vex ?robotics|vexpro/], ["Swerve Drive Specialties", /swerve ?drive ?specialties/], ["The Thrifty Bot", /thrifty ?bot/], ["Redux Robotics", /redux ?robotics/],
   ["McMaster-Carr", /mcmaster/], ["Grainger", /\bgrainger/], ["Fastenal", /\bfastenal/], ["SendCutSend", /send ?cut ?send/], ["DigiKey", /digi[- ]?key/], ["Mouser", /\bmouser\b/],
-  ["Adafruit", /\badafruit/], ["SparkFun", /\bsparkfun/], ["SWYFT Robotics", /swy(f|t|ft|tt) ?robotics/], ["Micro Center", /micro ?center/], ["Best Buy", /\bbest ?buy/], ["Newegg", /\bnewegg/], ["Staples", /\bstaples\b/],
+  ["Bambu Lab", /bambu ?lab/], ["Adafruit", /\badafruit/], ["SparkFun", /\bsparkfun/], ["SWYFT Robotics", /swy(f|t|ft|tt) ?robotics/], ["Micro Center", /micro ?center/], ["Best Buy", /\bbest ?buy/], ["Newegg", /\bnewegg/], ["Staples", /\bstaples\b/],
   ["Office Depot", /office ?depot|officemax/], ["Michaels", /\bmichaels\b/], ["Hobby Lobby", /hobby ?lobby/], ["JOANN", /\bjoann\b/], ["Dollar Tree", /dollar ?tree/], ["Dollar General", /dollar ?general/],
   ["Walgreens", /\bwalgreens/], ["CVS", /\bcvs ?(pharmacy|\.com)|cvs\/pharmacy/], ["H-E-B", /\bh-e-b\b|\bheb\.com/], ["Kroger", /\bkroger/], ["Safeway", /\bsafeway/], ["ALDI", /\baldi\b/], ["Trader Joe's", /trader ?joe/],
   ["O'Reilly Auto Parts", /o'?reilly/], ["AutoZone", /auto ?zone/], ["Tractor Supply", /tractor ?supply/], ["FedEx Office", /fedex ?office/], ["The UPS Store", /ups ?store/], ["USPS", /\busps\b/],
@@ -175,6 +175,33 @@ function readItems(lines: Line[]): ReceiptItem[] {
   return items.filter((i) => (i.name.match(/[a-z]/gi)?.length ?? 0) >= 2).slice(0, 200);
 }
 
+/** A Bambu Lab order page (website or app). Their name isn't on it, so go by how it's worded. */
+const isBambu = (lines: Line[]) => lines.some((l) => /^payment details$/.test(l.key)) && lines.some((l) => /^net payment\b/.test(l.key));
+
+/** Its items: a name, "Silver (10102) / Refill / 1kg  x1", maybe a sale, then "$11.24 $14.99": what the whole line costs now, and before. */
+function bambuItems(lines: Line[]): ReceiptItem[] {
+  const items: ReceiptItem[] = [];
+  let name: string[] = [], qty = 1;
+  for (const l of lines.slice(lines.findIndex((x) => /^payment details$/.test(x.key)) + 1)) {
+    if (SUBTOTAL.test(l.key)) break;
+    const price = /^(?:\$\s?([\d,]+[.,]\d{2})|free)(?:\s+\$\s?[\d,]+[.,]\d{2})?\W*$/i.exec(l.raw);
+    if (price) {
+      const full = name.join(" ").replace(/(?<=[a-z])0(?=[a-z])/g, "o").replace(/\s*\/\s*/g, " / ").replace(/\s+/g, " ").trim();
+      const code = /\s?\((\d{5})\)/.exec(full); // the filament's color code
+      const amount = price[1] ? value(price[1]) : 0;
+      if (full) items.push({ name: (code ? full.replace(code[0], "") : full).slice(0, 200), part_no: code?.[1] ?? null, qty, unit_price: qty === 1 ? amount : null, amount });
+      name = []; qty = 1;
+      continue;
+    }
+    if (/-\s?\$/.test(l.raw)) continue; // "Bulk Sale -$3.75" is already taken off
+    const many = /(?:^|\s)x\s?(\d{1,3})$/i.exec(l.raw);
+    if (many) qty = +many[1] || 1;
+    const text = (many ? l.raw.slice(0, many.index) : l.raw).replace(/^\S\s{2,}/, ""); // a speck of the picture read as a letter
+    if (/[a-z]{2}/i.test(text)) name.push(text.trim());
+  }
+  return items;
+}
+
 /** `known`: names of the team's vendors, tried before guessing from the top line. */
 export function parseReceipt(text: string[], known: string[] = []): ReceiptFields {
   const lines = text.map(tidy).filter((l) => l.raw);
@@ -209,7 +236,8 @@ export function parseReceipt(text: string[], known: string[] = []): ReceiptField
 
   // Items sit above the subtotal, or else above the first total or tax line.
   const ends = subtotal ? [subtotal.i] : [...totals.map((t) => t.i), ...taxes.map((t) => t.i), ...paid.map((t) => t.i)];
-  const items = readItems(lines.slice(0, ends.length ? Math.min(...ends) : lines.length));
+  const bambu = isBambu(lines);
+  const items = bambu ? bambuItems(lines) : readItems(lines.slice(0, ends.length ? Math.min(...ends) : lines.length));
 
   // A date can run over: "December 29," with "2026" at the end of the next line.
   const wrapped = lines.flatMap((l, i) => {
@@ -223,7 +251,7 @@ export function parseReceipt(text: string[], known: string[] = []): ReceiptField
   const day = real.find((l) => /date|placed|ordered|sold/.test(l.key)) ?? real[0] ?? dated[0];
 
   const fields: ReceiptFields = {
-    store: storeName(lines, known), bought_on: day ? dateIn(day.raw) : wrapped, order_no: orderNumber(lines), invoice_no: invoiceNumber(lines),
+    store: bambu ? "Bambu Lab" : storeName(lines, known), bought_on: day ? dateIn(day.raw) : wrapped, order_no: orderNumber(lines), invoice_no: invoiceNumber(lines),
     subtotal: subtotal?.v ?? null, shipping, discount: discount || null, tax, total, items,
   };
   // Some receipts have no line called "total". Only trust the items' sum when tax makes it match a payment.

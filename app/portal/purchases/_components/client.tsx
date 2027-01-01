@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
@@ -9,12 +9,13 @@ import { READ_KINDS, countedTotal, payingFiles, priceEach, sameStore, sumReceipt
 import { useKeptActionState } from "@/lib/use-kept-action-state";
 import { indentLabel } from "@/lib/finance";
 import { CYCLES, REMIND_OPTIONS, addMonths, cycleLabel, remindLabel, type SubPick } from "@/lib/subscriptions";
-import { CONDITIONS, FILE_KINDS, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type LinkedPart, type PartHit, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
+import { CONDITIONS, FILE_KINDS, buyPrice, lineTotal, money, priceChange, priceSummary, ref, shortDate, type Line, type LinkedPart, type PartHit, type PricePoint, type PurRequest, type Vendor } from "@/lib/purchases";
 import {
   addFile, cancelRequest, decide, deleteDraft, lookupPrices, receiveLine, removeFile, saveArrival, saveRequest, submitDraft, type ActionState,
 } from "../actions";
 import ActionForm from "@/app/portal/sponsors/_components/ActionForm";
 import { LinkSheet } from "@/app/portal/inventory/_components/LinkSheet";
+import { Confirm } from "@/app/portal/inventory/_components/ui";
 import { partHref } from "@/lib/inventory";
 import { DownloadButton, ReceiptDetails, ReceiptStart, ReceiptsTotal, saveReading, type ReceiptCheck } from "./Receipt";
 import { Field, btnCta, btnGhost, btnSmall, errorBox, inputBase, inputCls, muted, faint, capsNew, card } from "@/app/portal/sponsors/_components/ui";
@@ -103,8 +104,8 @@ export function PriceHint({ part, name, exclude, price, vendorId, onPick }: {
 const partLabel = (p: LinkedPart) => `${p.name}${p.ipn || p.code ? ` (${p.ipn || p.code})` : ""}`;
 
 /** Under a request line: the Inventory part it's linked to, or parts that look like the same thing. */
-export function PartHint({ part, name, linked, onLink }: {
-  part: string; name: string; linked: LinkedPart | null; onLink: (p: LinkedPart | null) => void;
+export function PartHint({ part, name, price, linked, onLink, onPrice }: {
+  part: string; name: string; price: string; linked: LinkedPart | null; onLink: (p: LinkedPart | null) => void; onPrice: (price: string) => void;
 }) {
   const key = `${part.trim().toUpperCase()}|${name.trim().toLowerCase()}`;
   const usable = !linked && (part.trim().length >= 2 || name.trim().length >= 3);
@@ -114,18 +115,29 @@ export function PartHint({ part, name, linked, onLink }: {
     let live = true;
     // Straight to Supabase, like the Inventory app, so typing costs Vercel nothing.
     const t = setTimeout(() => {
-      createClient().rpc("pur_part_suggest", { p_part: part.trim().slice(0, 80), p_name: name.trim().slice(0, 200) })
-        .then(({ data }) => { if (live) setFound({ key, hits: (data ?? []) as PartHit[] }); });
+      const sb = createClient();
+      (async () => {
+        const hits = ((await sb.rpc("pur_part_suggest", { p_part: part.trim().slice(0, 80), p_name: name.trim().slice(0, 200) })).data ?? []) as PartHit[];
+        // What linking fills the line in with. If this can't be read, linking still works.
+        const more = hits.length && live ? (await sb.from("inv_parts").select("id, part_no, url, price, price_on").in("id", hits.map((h) => h.id))).data ?? [] : [];
+        if (live) setFound({ key, hits: hits.map((h) => ({ ...h, ...more.find((m) => m.id === h.id) })) });
+      })().catch(() => {});
     }, 450);
     return () => { live = false; clearTimeout(t); };
   }, [key, usable, part, name]);
 
   if (linked) {
+    const cost = buyPrice(linked), pack = linked.pack_qty && linked.pack_qty > 1 ? ` for a pack of ${linked.pack_qty}` : "";
+    const same = cost != null && price.trim() !== "" && Math.abs(n(price) - cost) < 0.005;
     return (
       <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${muted}`}>
         <span>✓ Linked to {linked.code
           ? <a href={partHref(linked.code)} target="_blank" rel="noreferrer" className="font-semibold text-[color:var(--p-accent)] underline">{partLabel(linked)}</a>
           : linked.name}. Stock goes up when it&apos;s checked in{linked.pack_qty && linked.pack_qty > 1 ? `, ${linked.pack_qty} for each one bought` : ""}.</span>
+        {cost != null && (
+          <span>{same ? "Price from Inventory: " : "Inventory price: "}<span className="font-mono font-semibold">{money(cost)}</span>{pack}{linked.price_on ? `, ${shortDate(linked.price_on, true)}` : ""}.{" "}
+            {same ? "Type over it if it changed." : <button type="button" className="underline" onClick={() => onPrice(cost.toFixed(2))}>Use it</button>}</span>
+        )}
         <button type="button" className="underline" onClick={() => onLink(null)}>Unlink</button>
       </p>
     );
@@ -137,9 +149,9 @@ export function PartHint({ part, name, linked, onLink }: {
       <span>{exact ? "In Inventory:" : "Maybe in Inventory:"}</span>
       {found.hits.map((h) => (
         <span key={h.id} className="inline-flex flex-wrap items-center gap-1.5">
-          <span><b>{partLabel(h)}</b>{h.size_line ? ` ${h.size_line}` : ""} · {Number(h.on_hand)} on hand</span>
+          <span><b>{partLabel(h)}</b>{h.size_line ? ` ${h.size_line}` : ""} · {Number(h.on_hand)} on hand{buyPrice(h) != null ? ` · ${money(buyPrice(h)!)}` : ""}</span>
           <button type="button" className={btnSmall} aria-label={`Link to ${h.name}`}
-            onClick={() => onLink({ id: h.id, code: h.code, ipn: h.ipn, name: h.name, pack_qty: h.pack_qty == null ? null : Number(h.pack_qty) })}>Link</button>
+            onClick={() => onLink({ id: h.id, code: h.code, ipn: h.ipn, name: h.name, pack_qty: h.pack_qty == null ? null : Number(h.pack_qty), part_no: h.part_no, url: h.url, price: h.price, price_on: h.price_on })}>Link</button>
         </span>
       ))}
     </div>
@@ -170,9 +182,35 @@ export function LinePart({ line, part, canLink, checkInOff }: {
 
 // ---------------------------------------------------------------- request form
 
-interface LineDraft { key: string; id?: string; name: string; part_no: string; url: string; qty: string; unit_price: string; part: LinkedPart | null }
+interface LineDraft { key: string; id?: string; name: string; part_no: string; url: string; qty: string; unit_price: string; part: LinkedPart | null;
+  /** What linking filled in, and what was there before, so unlinking can put it back. */
+  filled?: Partial<Record<Fillable, { was: string; now: string }>> }
+type Fillable = "name" | "part_no" | "url" | "unit_price";
 const blank = (): LineDraft => ({ key: crypto.randomUUID(), name: "", part_no: "", url: "", qty: "1", unit_price: "", part: null });
 const n = (v: string) => { const x = parseFloat(v.replace(/[$,\s]/g, "")); return Number.isFinite(x) ? x : 0; };
+
+const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/**
+ * Link a line to an Inventory part and fill in the rest of it, or unlink it. Only empty boxes are filled, except that
+ * a part number that was only started, or our own Inventory number, becomes the manufacturer's.
+ */
+function linkLine(l: LineDraft, part: LinkedPart | null): LineDraft {
+  const out: LineDraft = { ...l, part, filled: undefined };
+  // Take back what the last link filled in, unless it was changed since.
+  for (const [k, v] of Object.entries(l.filled ?? {}) as [Fillable, { was: string; now: string }][]) if (out[k] === v.now) out[k] = v.was;
+  if (!part) return out;
+  const typed = plain(out.part_no), full = part.part_no?.trim() ?? "";
+  const swap = !typed || plain(full).startsWith(typed) || [part.ipn, part.code].some((c) => c && plain(c) === typed);
+  const want: Record<Fillable, string> = {
+    name: out.name.trim() ? "" : part.name,
+    part_no: swap ? full : "",
+    url: out.url.trim() ? "" : part.url ?? "",
+    unit_price: out.unit_price.trim() ? "" : buyPrice(part)?.toFixed(2) ?? "",
+  };
+  const filled: LineDraft["filled"] = {};
+  for (const [k, now] of Object.entries(want) as [Fillable, string][]) if (now && now !== out[k]) { filled[k] = { was: out[k], now }; out[k] = now; }
+  return { ...out, filled };
+}
 
 /** Lets the items be dragged into another order by their handle, or moved with the arrow keys. */
 function useLineOrder(lines: LineDraft[], setLines: (f: (ls: LineDraft[]) => LineDraft[]) => void) {
@@ -242,12 +280,51 @@ export interface FormProps {
   subs: SubPick[];
   members: { id: string; label: string }[];
   meId: string;
+  /** Can this person open Inventory? Without it nothing can be looked up there. */
+  inventory: boolean;
   /** New request started from a subscription's "Request the renewal in Purchases". */
   prefill?: Partial<PurRequest>;
   prefillLines?: { name: string; unit_price: number }[];
 }
 
+const snapshot = (f: HTMLFormElement) => JSON.stringify([...new FormData(f)].map(([k, v]) => [k, typeof v === "string" ? v : v.name]));
+
+/** Knows if anything in the form was changed, and asks before leaving it: Cancel, a link on the page, or closing the tab. */
+function useLeaveCheck(done: boolean, hasFile: boolean) {
+  const form = useRef<HTMLFormElement>(null);
+  const start = useRef<string | null>(null);
+  const [leaving, setLeaving] = useState<{ href: string | null } | null>(null); // href null = the Cancel button
+  const changed = useCallback(() => !done && !!form.current && (hasFile || snapshot(form.current) !== start.current), [done, hasFile]);
+  const stay = useCallback(() => setLeaving(null), []);
+  useEffect(() => {
+    if (form.current) start.current ??= snapshot(form.current); // ??= because Next keeps a page you leave and runs this again when you're back
+    return () => setLeaving(null);
+  }, []);
+  useEffect(() => {
+    const unload = (e: BeforeUnloadEvent) => { if (changed()) e.preventDefault(); };
+    const click = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a");
+      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const to = new URL(a.href, location.href);
+      if (to.origin !== location.origin || to.pathname === location.pathname || !changed()) return;
+      e.preventDefault();
+      e.stopPropagation(); // before the link itself hears about it
+      setLeaving({ href: to.pathname + to.search + to.hash });
+    };
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", click, true);
+    return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", click, true); };
+  }, [changed]);
+  return { form, leaving, setLeaving, stay, changed };
+}
+
 export function RequestForm(p: FormProps) {
+  // Next keeps a page you leave, so a request that was thrown away has to start over or it would still be there next time.
+  const [round, setRound] = useState(0);
+  return <RequestFields key={round} {...p} onDiscard={() => setRound((x) => x + 1)} />;
+}
+
+function RequestFields(p: FormProps & { onDiscard: () => void }) {
   const r = p.request;
   const init: Partial<PurRequest> | undefined = r ?? p.prefill;
   const router = useRouter();
@@ -337,10 +414,18 @@ export function RequestForm(p: FormProps) {
     if (pays === "team") setPays("person");
   };
 
+  const { form, leaving, setLeaving, stay, changed } = useLeaveCheck(saved, !!receipt);
+  const leave = (href: string | null) => {
+    if (href) router.push(href);
+    else if (window.history.length > 1) router.back();
+    else router.push(r ? `/portal/purchases/${r.id}` : "/portal/purchases");
+  };
+  const editing = !!r && r.status !== "draft";
+
   const set = (key: string, patch: Partial<LineDraft>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-6">
+    <form ref={form} onSubmit={submit} className="grid grid-cols-1 gap-6">
       {r && <input type="hidden" name="seen" value={r.updated_at} />}
       <input type="hidden" name="lines" value={JSON.stringify(lines.map(({ id, name, part_no, url, qty, unit_price, part }) => ({ id, name, part_no, url, qty, unit_price, inventory_item_id: part?.id ?? null })))} />
 
@@ -423,12 +508,16 @@ export function RequestForm(p: FormProps) {
       <section className={`${card} p-5`}>
         <h2 className="font-display text-lg font-bold text-[color:var(--p-text)]">Items</h2>
         {recurring !== "none" && <p className={`mt-1 text-xs ${muted}`}>Enter the price for one billing cycle (for example one month, or one year of the domain).</p>}
+        <p className={`mt-1 text-xs ${muted}`}>
+          For the part number, use the manufacturer&apos;s own number.
+          {p.inventory && " It’s also looked up in Inventory as you type: press Link on a match to tie this line to that part and fill in the rest, with its current price. You can change anything it fills in."}
+        </p>
         {/* The padding leaves room for the highlight around a selected box, which scrolling areas cut off. */}
         <div className="-mx-1.5 mt-1.5 overflow-x-auto p-1.5">
           <table ref={table} className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className={`text-left font-mono text-[0.62rem] uppercase tracking-[0.1em] text-[color:var(--p-accent)] ${capsNew}`}>
-                <th className="w-8"><span className="sr-only">Order</span></th><th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Part #</th><th className="py-1 pr-2">Link</th>
+                <th className="w-8"><span className="sr-only">Order</span></th><th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Manufacturer&apos;s part #</th><th className="py-1 pr-2">Link</th>
                 <th className="w-20 py-1 pr-2">Qty</th><th className="w-28 py-1 pr-2">Each</th><th className="w-24 py-1 text-right">Total</th><th className="w-8" />
               </tr>
             </thead>
@@ -440,7 +529,7 @@ export function RequestForm(p: FormProps) {
                       className={`grid h-9 w-7 cursor-grab touch-none select-none place-items-center rounded ${faint} hover:text-[color:var(--p-text)] active:cursor-grabbing`}>⋮⋮</button>}
                   </td>
                   <td className="py-1 pr-2"><input value={l.name} onChange={(e) => set(l.key, { name: e.target.value })} maxLength={200} className={inputCls} aria-label="Item" placeholder="What" /></td>
-                  <td className="py-1 pr-2"><input value={l.part_no} onChange={(e) => set(l.key, { part_no: e.target.value })} maxLength={80} className={inputCls} aria-label="Part number" /></td>
+                  <td className="py-1 pr-2"><input value={l.part_no} onChange={(e) => set(l.key, { part_no: e.target.value })} maxLength={80} className={inputCls} aria-label="Manufacturer's part number" placeholder="e.g. REV-21-1650" /></td>
                   <td className="py-1 pr-2"><input value={l.url} onChange={(e) => set(l.key, { url: e.target.value })} maxLength={1000} className={inputCls} aria-label="Link" placeholder="https://" /></td>
                   <td className="py-1 pr-2"><input value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} inputMode="decimal" className={inputCls} aria-label="Quantity" /></td>
                   <td className="py-1 pr-2"><input value={l.unit_price} onChange={(e) => set(l.key, { unit_price: e.target.value })} inputMode="decimal" className={inputCls} aria-label="Price each" placeholder="0.00" /></td>
@@ -452,7 +541,8 @@ export function RequestForm(p: FormProps) {
                 <tr><td /><td colSpan={7} className="pb-1.5">
                   <PriceHint part={l.part_no} name={l.name} exclude={r?.id ?? null} price={n(l.unit_price)} vendorId={vendorId}
                     onPick={(price) => set(l.key, { unit_price: price.toFixed(2) })} />
-                  <PartHint part={l.part_no} name={l.name} linked={l.part} onLink={(part) => set(l.key, { part })} />
+                  <PartHint part={l.part_no} name={l.name} price={l.unit_price} linked={l.part} onPrice={(unit_price) => set(l.key, { unit_price })}
+                    onLink={(part) => setLines((ls) => ls.map((x) => (x.key === l.key ? linkLine(x, part) : x)))} />
                 </td></tr>
                 </tbody>
               ))}
@@ -522,8 +612,15 @@ export function RequestForm(p: FormProps) {
         {p.canSubmit && (mine || r?.status !== "draft") && <button type="submit" name="intent" value="submit" className={btnCta} disabled={pending || saved}>{pending || saved ? "Saving…" : r && r.status !== "draft" ? "Save changes" : freeGift ? "Submit gift" : "Submit for approval"}</button>}
         {(!r || r.status === "draft") && <button type="submit" name="intent" value="save" className={btnGhost} disabled={pending || saved}>{mine ? "Save draft" : "Save changes"}</button>}
         <button type="button" className={btnGhost} disabled={pending}
-          onClick={() => (window.history.length > 1 ? router.back() : router.push(r ? `/portal/purchases/${r.id}` : "/portal/purchases"))}>Cancel</button>
+          onClick={() => (changed() ? setLeaving({ href: null }) : leave(null))}>Cancel</button>
       </div>
+      {leaving && (
+        <Confirm title={editing ? "Leave without saving?" : "Cancel this request?"} confirmLabel={editing ? "Yes, drop my changes" : "Yes, cancel it"} cancelLabel="Keep editing"
+          onCancel={stay} onConfirm={() => { p.onDiscard(); leave(leaving.href); }}>
+          {editing ? "Your changes haven’t been saved, and you’ll lose them. The purchase stays as it was."
+            : `What you’ve filled in hasn’t been saved, and you’ll lose it. To finish it later, keep editing and press ${mine ? "Save draft" : "Save changes"}.`}
+        </Confirm>
+      )}
       {r && r.status !== "draft" && !freeGift && (
         <p className={`text-sm ${total !== firstTotal || leftGift ? "font-semibold text-[color:var(--p-text)]" : muted}`} role="status">
           {leftGift ? "It was a gift, so it needs approval before the team pays for it."

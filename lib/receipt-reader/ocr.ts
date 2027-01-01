@@ -164,8 +164,20 @@ export async function readPhoto(m: Models, photo: ImageBitmap): Promise<Piece[]>
   return pieces;
 }
 
+/**
+ * A Bambu Lab order page lists the items twice, side by side: without prices on the left, with prices under "Payment Details"
+ * on the right. Read straight across, the two get mixed up, so below that heading only the right side is kept.
+ */
+function withoutSideColumn(pieces: Piece[]): Piece[] {
+  const head = pieces.find((p) => /^payment details$/i.test(p.text.trim()));
+  if (!head || !pieces.some((p) => /^items ordered/i.test(p.text.trim()) && p.x1 < head.x0)) return pieces;
+  const edge = head.x0 - (head.y1 - head.y0);
+  return pieces.filter((p) => p.y1 < head.y0 - (head.y1 - head.y0) || p.x0 >= edge);
+}
+
 /** Puts pieces that sit side by side on one line, left to right. Two spaces mark a gap. */
-export function toLines(pieces: Piece[]): string[] {
+export function toLines(all: Piece[]): string[] {
+  const pieces = withoutSideColumn(all);
   const rows: Piece[][] = [];
   const mid = (p: Piece) => (p.y0 + p.y1) / 2;
   for (const p of [...pieces].sort((a, b) => a.x0 - b.x0)) {

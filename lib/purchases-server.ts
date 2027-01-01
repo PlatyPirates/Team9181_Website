@@ -173,7 +173,7 @@ export async function loadLines(sb: SB, requestIds: string[]): Promise<Line[]> {
 export async function loadLinkedParts(sb: SB, lines: Pick<Line, "inventory_item_id">[]): Promise<Record<string, LinkedPart>> {
   const ids = Array.from(new Set(lines.map((l) => l.inventory_item_id).filter(Boolean) as string[]));
   if (!ids.length) return {};
-  const { data } = await sb.from("inv_parts").select("id, code, ipn, name, pack_qty").in("id", ids);
+  const { data } = await sb.from("inv_parts").select("id, code, ipn, name, pack_qty, part_no, url, price, price_on").in("id", ids);
   return Object.fromEntries(((data ?? []) as LinkedPart[]).map((p) => [p.id, { ...p, pack_qty: p.pack_qty == null ? null : Number(p.pack_qty) }]));
 }
 
@@ -260,11 +260,12 @@ export async function loadRules(sb: SB, id: string): Promise<Rules | null> {
 
 /** Everything the request form needs for its hints: budgets, fund balances, category ancestry. */
 export async function formData(ctx: PurContext, sb: SB, season: string) {
-  const [{ data: b }, { data: f }, { data: subs }, members] = await Promise.all([
+  const [{ data: b }, { data: f }, { data: subs }, members, inventory] = await Promise.all([
     sb.rpc("pur_budget_table", { p_season: season }),
     sb.rpc("pur_fund_table"),
     sb.rpc("fin_sub_pick_list"),
     activeMembers(sb),
+    canOpenInventory(sb),
   ]);
   const budgets: Record<string, { budget: number; used: number }> = {};
   for (const x of (b ?? []) as { category_id: string; budget: number; used: number }[]) budgets[x.category_id] = { budget: Number(x.budget), used: Number(x.used) };
@@ -282,7 +283,7 @@ export async function formData(ctx: PurContext, sb: SB, season: string) {
     budgets, fundLeft, categoryAncestors,
     canSubmit: ctx.can("submit"),
     subs: ((subs ?? []) as SubPick[]).map((x) => ({ ...x, amount: Number(x.amount) })),
-    members,
+    members, inventory,
     meId: ctx.me.id,
   };
 }

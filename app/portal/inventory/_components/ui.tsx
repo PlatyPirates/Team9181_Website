@@ -108,8 +108,8 @@ export function Sheet({ title, onClose, children }: { title: ReactNode; onClose:
 }
 
 /** A small "are you sure?" pop-up over everything, including an open Sheet. Esc or Cancel backs out. */
-export function Confirm({ title, children, confirmLabel = "Delete", busy, onConfirm, onCancel }: {
-  title: ReactNode; children?: ReactNode; confirmLabel?: string; busy?: boolean; onConfirm: () => void; onCancel: () => void;
+export function Confirm({ title, children, confirmLabel = "Delete", cancelLabel = "Cancel", busy, onConfirm, onCancel }: {
+  title: ReactNode; children?: ReactNode; confirmLabel?: string; cancelLabel?: string; busy?: boolean; onConfirm: () => void; onCancel: () => void;
 }) {
   useEffect(() => {
     // Capture phase, so Esc closes only this and not the Sheet underneath.
@@ -125,7 +125,7 @@ export function Confirm({ title, children, confirmLabel = "Delete", busy, onConf
         {children && <div className="mt-2 text-sm text-[color:var(--p-text-muted)]">{children}</div>}
         <div className="mt-4 flex justify-end gap-2">
           {/* Cancel gets focus, so Enter doesn't delete by accident. */}
-          <button type="button" className={btnGhost} onClick={onCancel} autoFocus>Cancel</button>
+          <button type="button" className={btnGhost} onClick={onCancel} autoFocus>{cancelLabel}</button>
           <button type="button" disabled={busy} onClick={onConfirm}
             className="rounded-lg bg-[#b91c1c] px-4 py-2 font-semibold text-white hover:bg-[#991b1b] disabled:opacity-60">{busy ? "Working…" : confirmLabel}</button>
         </div>
