@@ -5,12 +5,13 @@ import { errMsg, rpc, sendAlerts } from "@/lib/dashboard-client";
 import { change } from "@/lib/tasks-client";
 import {
   BLOCKS, COLORS, CHARTS, LOOKS, MAX_BLOCKS, NUMS, SIZES, WIDGETS, titleOf, uid,
-  type Block, type BlockType, type Cfg, type CustomDef, type Item, type NumAlert, type Size, type WidgetType,
+  type Block, type BlockType, type Cfg, type CustomDef, type Item, type NumAlert, type PollLook, type Size, type WidgetType,
 } from "@/lib/dashboard";
 import { Confirm, Sheet, btnGhost, btnSmall, errorBox, monoLabel, muted, toast } from "@/app/portal/inventory/_components/ui";
 import { box, solidBtn } from "@/components/portal/look";
 import { DashProvider, useDash } from "./ctx";
 import { F, field, KindForm, NumPick, Tick } from "./forms";
+import { Answers, LookPick, line, sendLines, type Line } from "./PollAnswers";
 import Frame from "./Frame";
 import WidgetIcon from "./Icon";
 import WidgetBody from "./views";
@@ -316,18 +317,16 @@ function PollAudience({ value, set }: { value: PollWho | null; set: (v: PollWho 
   );
 }
 export function NewPoll({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [q, setQ] = useState(""), [o, setO] = useState(["", ""]), [multi, setMulti] = useState(false), [named, setNamed] = useState(false), [phone, setPhone] = useState(false), [closes, setCloses] = useState(""), [nudge, setNudge] = useState("60"), [who, setWho] = useState<PollWho | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [q, setQ] = useState(""), [o, setO] = useState<Line[]>(() => [line(), line()]), [look, setLook] = useState<PollLook | null>(null), [id] = useState(() => crypto.randomUUID()), [multi, setMulti] = useState(false), [named, setNamed] = useState(false), [phone, setPhone] = useState(false), [closes, setCloses] = useState(""), [nudge, setNudge] = useState("60"), [who, setWho] = useState<PollWho | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   return (
     <Sheet title="New poll" onClose={onClose}>
       <form className="grid gap-4" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setErr("");
-        try { await rpc("dash_poll_new", { p: { q, o, multi, named, phone, closes: closes ? new Date(closes).toISOString() : null, nudge: closes ? nudge : null, ...(who ? { aud: who.aud, people: who.people } : {}) } }); if (phone) sendAlerts(); toast({ text: "The poll is up." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
+        try { await rpc("dash_poll_new", { p: { id, q, look, o: await sendLines(id, o, setO), multi, named, phone, closes: closes ? new Date(closes).toISOString() : null, nudge: closes ? nudge : null, ...(who ? { aud: who.aud, people: who.people } : {}) } }); if (phone) sendAlerts(); toast({ text: "The poll is up." }); onDone(); onClose(); } catch (x) { setErr(errMsg(x)); setBusy(false); }
       }}>
         <F label="Question"><input value={q} onChange={(e) => setQ(e.target.value)} required maxLength={200} placeholder="What's for lunch on Saturday?" className={field} /></F>
-        <fieldset className="grid gap-2"><legend className={`mb-1.5 ${monoLabel}`}>Answers</legend>
-          {o.map((x, i) => <div key={i} className="flex gap-2"><input value={x} onChange={(e) => setO(o.map((y, n) => (n === i ? e.target.value : y)))} required={i < 2} maxLength={80} aria-label={`Answer ${i + 1}`} className={field} />{o.length > 2 && <button type="button" className={btnSmall} aria-label={`Remove answer ${i + 1}`} onClick={() => setO(o.filter((_, n) => n !== i))}>×</button>}</div>)}
-          {o.length < 8 && <button type="button" className={`${btnSmall} w-fit`} onClick={() => setO([...o, ""])}>+ Add an answer</button>}
-        </fieldset>
+        <Answers value={o} set={setO} />
+        <LookPick label="How it looks" first="Automatic" value={look} set={setLook} note="Automatic: tiles when an answer has a picture or a date, otherwise a list." />
         <PollAudience value={who} set={setWho} />
         <F label="Closes (optional)"><input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} className={field} /></F>
         {closes && <F label="Remind people who haven't voted" note="A phone message to members who left Team Dashboard alerts on. On a short poll it waits until half the time is up."><select value={nudge} onChange={(e) => setNudge(e.target.value)} className={field}>

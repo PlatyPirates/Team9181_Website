@@ -39,7 +39,7 @@ export default function PollBar({ live = false }: { live?: boolean }) {
           <span className="min-w-0 flex-1 basis-40">
             <b className="block leading-snug [overflow-wrap:anywhere]">{todo.length > 1 ? `${todo.length} quick polls need your vote` : p.q}</b>
             <span className={`block text-sm ${soon ? "font-semibold text-[color:var(--p-error-text)]" : "text-[color:var(--p-text-muted)]"}`}>
-              {todo.length > 1 ? "" : "You haven't voted yet"}{p.closes ? `${todo.length > 1 ? "The first closes" : " · closes"} ${soon ? `in ${left} ${left === 1 ? "minute" : "minutes"}` : whenText(p.closes, false, now)}` : todo.length > 1 ? "You haven't voted in these yet" : ""}
+              {todo.length > 1 ? "" : p.lost?.length ? "Your answer was taken off, so please vote again" : "You haven't voted yet"}{p.closes ? `${todo.length > 1 ? "The first closes" : " · closes"} ${soon ? `in ${left} ${left === 1 ? "minute" : "minutes"}` : whenText(p.closes, false, now)}` : todo.length > 1 ? "You haven't voted in these yet" : ""}
             </span>
           </span>
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg bg-[color:var(--p-cta-bg)] px-4 py-2 font-semibold text-[color:var(--p-cta-text)] hover:bg-[color:var(--p-cta-hover-bg)]">Vote</button>

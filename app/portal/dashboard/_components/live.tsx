@@ -115,12 +115,12 @@ export function BatteryBoard() {
 }
 
 // ------------------------------------------------------------------ polls
-export function Polls() {
+export function Polls({ cfg }: { cfg: Cfg }) {
   const s = useSource<PollData[]>("polls"), { again, ask, tv, canPoll } = useDash(), now = useNow(30_000);
   return <Gate of={s}>{(list) => (
     <div className="grid gap-[1em]">
       {!list.length && <p className={`m-0! ${dim}`}>No poll right now.</p>}
-      {list.map((p) => <PollCard key={p.id} p={p} now={now} tv={!!tv} reload={() => again(["polls"])} onDelete={() => ask({ k: "poll-del", id: p.id, name: p.q })} />)}
+      {list.map((p) => <PollCard key={p.id} p={p} now={now} tv={tv} as={cfg.polls} reload={() => again(["polls"])} onDelete={() => ask({ k: "poll-del", id: p.id, name: p.q })} onWindow={(w) => ask({ k: "poll-win", w })} />)}
       {!tv && <div className="flex flex-wrap gap-[0.6em]">
         {canPoll && <button type="button" className={press} onClick={() => ask({ k: "poll" })}>+ New poll</button>}
         <button type="button" className={press} onClick={() => ask({ k: "poll-past" })}>Past polls</button>

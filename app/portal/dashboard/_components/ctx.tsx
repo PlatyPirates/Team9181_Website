@@ -2,9 +2,10 @@
 // What every widget on a page can reach: its data, what people did on it, and the few things it's allowed to do.
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Button, Cfg, EventDay, Item } from "@/lib/dashboard";
+import type { PollWindow } from "./PollEdit";
 
 /** Windows a widget can open over the page. */
-export type Ask = { k: "poll" | "poll-past" | "shout" } | { k: "poll-del"; id: string; name: string };
+export type Ask = { k: "poll" | "poll-past" | "shout" } | { k: "poll-del"; id: string; name: string } | { k: "poll-win"; w: PollWindow };
 
 export interface DashCtx {
   team: boolean;

@@ -9,6 +9,7 @@ import {
 } from "@/lib/dashboard";
 import { Confirm, Sheet, Toaster, btnGhost, btnSmall, errorBox, hintBox, muted, toast } from "@/app/portal/inventory/_components/ui";
 import { box, h1Cls, Seg, solidBtn } from "@/components/portal/look";
+import { celebratePunch, type PunchAnswer } from "@/lib/celebrate";
 import { pingOfficial } from "@/lib/official-ping";
 import type { Day } from "@/lib/match-day";
 import { DashProvider, type Ask, type DashCtx } from "./ctx";
@@ -17,6 +18,8 @@ import Grid from "./Grid";
 import PollBar from "@/components/PollBar";
 import PortalIcon from "@/components/PortalIcon";
 import { PastPolls } from "./PollSheets";
+import { PollSheet } from "./PollEdit";
+import { dropPollPics } from "../poll-actions";
 import { CountStrip, LiveDay, usesLive } from "./live";
 import { AskHelp, Builder, freshIds, Library, NewPoll, NewShout, QuickTask, Tvs, Versions, WidgetSettings } from "./sheets";
 
@@ -265,7 +268,8 @@ function Page({ me, team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick
       if (b.do === "checkin") {
         const m = page?.data.meet as { open?: { at: string } | null } | null | undefined;
         try {
-          const r = await rpc<{ kind?: string; meeting?: string | null }>("att_check", { p_action: m?.open ? "out" : "in", p_online: false });
+          const r = await rpc<PunchAnswer>("att_check", { p_action: m?.open ? "out" : "in", p_online: false });
+          celebratePunch(m?.open ? "out" : "in", r);
           toast({ text: m?.open ? "Checked out." : r.kind === "tracked" ? "No meeting right now, so your hours are being tracked. Press again to stop." : `You're checked in${r.meeting ? ` to ${r.meeting}` : ""}.` });
           await need(["meet"], true); again(["hours", "deck"]);
         } catch (e) { toast({ text: errMsg(e), bad: true }); }
@@ -380,15 +384,16 @@ function Page({ me, team, shown, prefs: chosen, savePrefs, onBusy, onCan, onPick
       {open?.k === "versions" && <Versions onClose={() => setOpen(null)} onBack={() => { setOpen(null); sendAlerts(); load(); toast({ text: "Put back. Everyone sees it now." }); }} />}
       {open?.k === "tv" && <Tvs canEdit={canEdit} onClose={() => setOpen(null)} />}
       {open?.k === "poll" && <NewPoll onClose={() => setOpen(null)} onDone={() => need(["polls"], true)} />}
-      {open?.k === "poll-past" && <PastPolls onClose={() => setOpen(null)} onDeleted={() => again(["polls"])} />}
+      {open?.k === "poll-past" && <PastPolls onClose={() => setOpen(null)} onChanged={() => again(["polls"])} />}
+      {open?.k === "poll-win" && <PollSheet open={open.w} onClose={() => setOpen(null)} onDone={() => need(["polls"], true)} />}
       {open?.k === "shout" && <NewShout onClose={() => setOpen(null)} onDone={() => need(["shouts"], true)} />}
-      {open?.k === "poll-del" && <Confirm title="Delete this poll?" confirmLabel="Delete" onCancel={() => setOpen(null)} onConfirm={async () => { const id = open.id; setOpen(null); try { await rpc("dash_poll_set", { p_poll: id, p_do: "delete" }); need(["polls"], true); } catch (e) { toast({ text: errMsg(e), bad: true }); } }}>&quot;{open.name}&quot; and its votes are gone for everyone, and it won&apos;t be in Past polls. To keep the results, close it instead.</Confirm>}
+      {open?.k === "poll-del" && <Confirm title="Delete this poll?" confirmLabel="Delete" onCancel={() => setOpen(null)} onConfirm={async () => { const id = open.id; setOpen(null); try { await rpc("dash_poll_set", { p_poll: id, p_do: "delete" }); dropPollPics(id).catch(() => {}); need(["polls"], true); } catch (e) { toast({ text: errMsg(e), bad: true }); } }}>&quot;{open.name}&quot; and its votes are gone for everyone, and it won&apos;t be in Past polls. To keep the results, close it instead.</Confirm>}
       {open?.k === "task" && <QuickTask onClose={() => setOpen(null)} onDone={() => need(["tasks", ...taskKeys()].filter((k) => k in (page?.data ?? {})), true)} />}
       {open?.k === "help" && <AskHelp onClose={() => setOpen(null)} onDone={() => need(taskKeys(), true)} />}
     </DashProvider>
   );
 }
-const SETTABLE = new Set<WidgetType>(["cd", "timer", "btns", "chart", "hours", "todo", "news", "note", "match", "season", "trip"]);
+const SETTABLE = new Set<WidgetType>(["cd", "timer", "btns", "chart", "hours", "todo", "news", "note", "match", "season", "trip", "poll"]);
 const buzzes = (i: Item) => i.type === "timer" || (i.type === "match" && !!i.cfg.phone) || (i.type === "cd" && !!i.cfg.phone) || (i.type === "custom" && !!(i.cfg.alert?.phone || i.cfg.blocks?.some((b) => b.type === "timer" || (b.type === "count" && b.phone))));
 
 /** Which widgets some of the team won't get, because they can't open the app behind them. */

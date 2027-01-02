@@ -379,6 +379,7 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
       auto_in_before: int("auto_in_before"),
       auto_in_after: int("auto_in_after"),
       auto_out_before: int("auto_out_before"),
+      celebrate: ["fun", "medium", "minimal", "off"].includes(str(fd, "celebrate")) ? str(fd, "celebrate") : "fun",
       updated_by: me.id,
       updated_at: new Date().toISOString(),
     };

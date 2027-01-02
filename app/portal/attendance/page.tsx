@@ -61,6 +61,7 @@ export default async function AttendanceHome() {
         <div className="min-w-0">
           {ctx.can("use") ? (
             <CheckCard
+              celebrate={settings.celebrate}
               me={{ id: me.id, name, avatar: (prof?.avatar_config as AvatarConfig | null) ?? null, photoUrl, isStudent: isStudent(me.role) }}
               deck={rows}
               canOthers={ctx.can("check_others")}

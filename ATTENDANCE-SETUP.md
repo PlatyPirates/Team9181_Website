@@ -16,6 +16,8 @@ leaderboards, Lead metrics and heatmaps. Design: `design_Docs/Attendance App Des
    Then `0031_kiosk_meeting.sql` (today's meeting in the kiosk header; the kiosk works without it)
    and `0032_attendance_hours_format.sql` (Settings > Hours: decimal or hours+minutes, decimal places).
    Then `0040_attendance_entries.sql` (add time entries linked to meetings, delete entries; run it before deploying).
+   Then `0131_attendance_celebrate.sql` (the big check-in and check-out screen, Settings > Check-in and
+   check-out screen: Fun, Medium, Minimal or Off; run it before deploying, saving Attendance settings needs its column).
 4. Deploy. Within the hour the cron copies Calendar meetings into `att_meetings`; saving Attendance
    settings or any calendar event does it right away.
 5. Realtime: Supabase → Project Settings → Realtime. Keep "Allow public access" on (the default).

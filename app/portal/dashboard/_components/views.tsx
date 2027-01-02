@@ -10,6 +10,7 @@ import {
 import { partsOf } from "@/lib/countdown";
 import { SUBTEAMS } from "@/lib/profile";
 import { toast } from "@/app/portal/inventory/_components/ui";
+import { celebratePunch, type PunchAnswer } from "@/lib/celebrate";
 import dynamic from "next/dynamic";
 import { useDash, useNow } from "./ctx";
 import { dim, Gate, Meter, press, Row, Rows, scroll, solid, upcoming, useSource } from "./parts";
@@ -43,7 +44,11 @@ function Meet() {
   const [busy, setBusy] = useState(false);
   const run = async (fn: string, args: Record<string, unknown>, said: string) => {
     setBusy(true);
-    try { await rpc(fn, args); toast({ text: said }); await again(["meet", "deck", "hours"]); } catch (e) { toast({ text: (e as Error).message, bad: true }); }
+    try {
+      const r = await rpc<PunchAnswer>(fn, args);
+      if (fn === "att_check") celebratePunch(args.p_action as "in" | "out", r);
+      toast({ text: said }); await again(["meet", "deck", "hours"]);
+    } catch (e) { toast({ text: (e as Error).message, bad: true }); }
     setBusy(false);
   };
   return <Gate of={s}>{(d) => {
@@ -342,7 +347,7 @@ export default function WidgetBody({ item, table }: { item: Item; table: boolean
       case "scouted": return <ScoutingProgress />;
       case "batteries": return <BatteryBoard />;
       case "compare": return <Compare item={item} table={table} />;
-      case "poll": return <Polls />;
+      case "poll": return <Polls cfg={c} />;
       case "shouts": return <Shouts />;
       case "season": return <Season cfg={c} />;
       case "trip": return <Trip cfg={c} />;

@@ -8,6 +8,7 @@ import { lbl } from "@/components/portal/look";
 import { FONTS, GAP_MAX, NAME_AT, PAD_MAX, SIZE_MAX, SIZE_MIN, STYLES, UNITS, type Look, type Unit } from "@/lib/countdown";
 import { useDash } from "./ctx";
 import { upcoming } from "./parts";
+import { LookPick } from "./PollAnswers";
 
 export const field = `${inputCls} min-h-10 text-base md:text-sm`;
 export function F({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
@@ -234,6 +235,7 @@ export function KindForm({ type, cfg, set, timer = false, block = false }: { typ
     );
     case "match": return <Tick on={!!cfg.phone} set={(phone) => set({ phone })} note={`Comes from Nexus, so the event needs its Nexus code in Competition.${team ? " Goes to members who left Team Dashboard alerts on in Settings." : " Uses your phone alerts from Settings, My Notifications."}`}>Buzz {team ? "everyone's phones" : "my phone"} when we&apos;re called to the queue</Tick>;
     case "season": return <><Dates cfg={cfg} set={set} /><LookForm type="season" cfg={cfg} set={set} block={block} /></>;
+    case "poll": return <LookPick label="How polls look here" first="However each poll was set up" value={cfg.polls} set={(polls) => set({ polls })} note="Only in this widget. Each poll has its own setting too, in New poll and Edit." />;
     case "trip": return <TripForm cfg={cfg} set={set} />;
     case "note": return team ? <F label="Note"><textarea value={cfg.text ?? ""} onChange={(e) => set({ text: e.target.value })} rows={6} maxLength={4000} className={field} /></F> : null;
     default: return null;

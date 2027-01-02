@@ -6,7 +6,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import Avatar from "@/components/profile/Avatar";
-import { CODE_ALPHABET, clock, dayLabel, duration, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
+import { CODE_ALPHABET, clock, dayLabel, duration, type Celebrate, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
+import { celebratePunch } from "@/lib/celebrate";
 import TasksToday from "@/components/TasksToday";
 import { useOnReturn, useVisit } from "@/lib/use-on-return";
 import type { AvatarConfig } from "@/lib/profile";
@@ -18,7 +19,7 @@ const CameraScanner = dynamic(() => import("@/app/portal/inventory/_components/S
 
 type Punch = {
   kind?: "meeting" | "tracked"; session?: { id: string; started_at: string; ended_at: string | null };
-  closed_tracked?: { id: string; started_at: string; ended_at: string } | null; dropped?: boolean; minutes?: number; meeting?: string | null;
+  closed_tracked?: { id: string; started_at: string; ended_at: string } | null; dropped?: boolean; minutes?: number; meeting?: string | null; already?: boolean;
 };
 /** From att_auto_scan(): what the scan did by itself. closed: an old check-in it had to close first. */
 type AutoScan = Punch & { action: "in" | "out" | "none"; after_end?: boolean; closed?: { started_at: string; ended_at: string } | null };
@@ -33,6 +34,7 @@ type Props = {
   photoMode: PhotoMode;
   /** A Lead has auto check-in and check-out on for the team. */
   auto: boolean;
+  celebrate: Celebrate;
   /** Opened with "Scan to check in" or "Scan to check out": start the camera, and do that once the code is read. */
   scan?: "in" | "out";
 };
@@ -45,7 +47,7 @@ export function HereClient(props: Props) {
   return <Here key={useVisit()} {...props} />;
 }
 
-function Here({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2", auto, scan }: Props) {
+function Here({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2", auto, celebrate, scan }: Props) {
   const windowOpen = useWindowOpen(meeting);
   const [writeUp, setWriteUp] = useState<NeedsNote | null>(null);
   const [pass, setPass] = useState(pass0);
@@ -111,8 +113,9 @@ function Here({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2", 
     if (error) { setMsg({ text: error.message, bad: true }); return; }
     show(action, data as Punch);
   };
-  const show = (action: "in" | "out", r: Punch, before = "") => {
+  const show = (action: "in" | "out", r: Punch, before = "", byScan = false) => {
     step.current++;
+    celebratePunch(action, r, { name: me.name, auto: byScan, fmt, style: celebrate });
     setDone(true);
     const kind = r.kind ?? "meeting";
     if (action === "in") {
@@ -136,7 +139,7 @@ function Here({ me, pass: pass0, open, expired, meeting, photoMode, fmt = "d2", 
     const r = data as AutoScan | null;
     if (!r) return false;
     const before = r.closed ? `You were still checked in from ${dayLabel(r.closed.started_at)}, so that was closed at ${clock(r.closed.ended_at)}. ` : "";
-    if (r.action !== "none") show(r.action, r, before);
+    if (r.action !== "none") show(r.action, r, before, true);
     else if (r.closed) { step.current++; setSession(null); setMsg({ text: before.trim() }); }
     return r.action !== "none";
   };

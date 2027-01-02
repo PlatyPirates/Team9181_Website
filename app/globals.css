@@ -946,3 +946,49 @@
   .cal-theme.cal-app .fc .fc-dayGridMonth-view .fc-daygrid-day-bottom { margin-top: 0 !important; }
   .cal-theme.cal-app .fc .fc-daygrid-more-link { font-size: 0.65rem; line-height: 1; padding-block: 0; }
 }
+
+/* The full-screen "You're checked in" / "You're checked out" (components/Celebration.tsx). Sizes go by its own box,
+   because on the kiosk it leaves the QR code in view. The fade in is in the component: it's all that reduced motion keeps. */
+.cheer { position: fixed; inset: 0; z-index: 200; overflow: hidden; container-type: size; cursor: pointer; color: #fff; text-align: center; -webkit-tap-highlight-color: transparent; }
+.cheer-in { background: radial-gradient(circle at 50% 38%, #1f9a4d, #126b33 55%, #0a4420); }
+.cheer-out { background: radial-gradient(circle at 50% 38%, #93303f, #6b1e2a 50%, #3f0f1a); }
+.cheer-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.5cqh; padding: 2cqh 5cqw 9cqh; }
+.cheer-body p { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.cheer-state { font-family: var(--font-body); font-weight: 800; font-size: min(6.8cqw, 6cqh); line-height: 1.15; color: #ffe3a0; animation: cheer-rise 0.45s 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.cheer-name { font-family: var(--font-display); font-weight: 800; font-size: min(10.5cqw, 9.5cqh); line-height: 1.08; margin-top: 0.8cqh !important; animation: cheer-rise 0.45s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.cheer-note { font-family: var(--font-body); font-weight: 600; font-size: min(5cqw, 4cqh); line-height: 1.3; margin-top: 1.4cqh !important; opacity: 0.95; animation: cheer-rise 0.45s 0.28s ease-out both; }
+.cheer-close { position: absolute; bottom: max(1.5cqh, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; padding: 0.5rem 1rem; font-family: var(--font-body); font-size: max(0.85rem, 1.8cqh); font-weight: 600; color: #fff; }
+.cheer-port { position: relative; width: min(66cqw, 46cqh); aspect-ratio: 1; animation: cheer-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; filter: drop-shadow(0 1.2cqh 2cqh rgba(0, 0, 0, 0.35)); }
+.cheer-port > svg { display: block; width: 100%; height: 100%; }
+.cheer-badge { position: absolute; right: -3%; bottom: -1%; width: 34%; animation: cheer-in 0.4s 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
+.cheer-icon { width: min(56cqw, 38cqh); animation: cheer-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.cheer-ring { position: relative; display: grid; place-items: center; margin: 3cqh 0; }
+.cheer-ring .cheer-icon { position: relative; width: min(46cqw, 32cqh); border-radius: 50%; background: #d9b45c; padding: 3%; box-shadow: 0 0 0 0.35cqh #7d5f1f, 0 1.2cqh 3cqh rgba(0, 0, 0, 0.35); }
+.cheer-ripple { position: absolute; width: min(46cqw, 32cqh); aspect-ratio: 1; border-radius: 50%; border: 0.5cqh solid #ffe3a0; opacity: 0; animation: cheer-ripple 1.5s 0.35s ease-out 2 both; }
+.cheer-ripple2 { animation-delay: 0.75s; }
+.cheer-sparks { position: absolute; width: 184%; overflow: visible; }
+.cheer-spark { fill: none; stroke: #ffe3a0; stroke-width: 3.5; stroke-linecap: round; opacity: 0; animation: cheer-spark 0.9s 0.45s ease-out both; }
+.cheer-disc { fill: #15803d; stroke: #fff; stroke-width: 6; }
+.cheer-out .cheer-disc { fill: #6b1e2a; }
+.cheer-draw { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: cheer-draw 0.45s 0.45s ease-out both; }
+.cheer-draw2 { animation-delay: 0.65s; }
+.cheer-pop { animation: cheer-pop 0.7s 0.15s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.cheer-arm { transform-box: view-box; transform-origin: 128px 300px; animation: cheer-wave 0.75s 0.6s ease-in-out infinite; }
+.cheer-swell { animation: cheer-swell 2.4s linear infinite; }
+.cheer-swell2 { animation: cheer-swell 3.4s linear infinite reverse; }
+.cheer-sea { position: absolute; left: 0; bottom: 0; width: 110%; height: 13cqh; fill: #000; fill-opacity: 0.16; animation: cheer-sea 3s ease-in-out infinite alternate; }
+.cheer-bits i { position: absolute; left: 50%; top: 40%; width: max(8px, 1.5cqmin); opacity: 0; animation: cheer-burst 2.5s var(--d) cubic-bezier(0.15, 0.7, 0.4, 1) both; }
+@keyframes cheer-in { from { opacity: 0; transform: scale(0.5); } }
+@keyframes cheer-rise { from { opacity: 0; transform: translateY(3cqh); } }
+@keyframes cheer-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes cheer-ripple { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.75); } }
+@keyframes cheer-spark { 0% { opacity: 0; transform: translateY(14px) scaleY(0.3); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+@keyframes cheer-pop { from { transform: translateY(210px); } }
+@keyframes cheer-wave { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(13deg); } }
+@keyframes cheer-swell { to { transform: translateX(80px); } }
+@keyframes cheer-sea { to { transform: translateX(-8%); } }
+@keyframes cheer-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
+  40% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.12), calc(var(--y) + 34cqmax)) rotate(calc(var(--r) * 2)); }
+}

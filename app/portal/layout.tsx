@@ -25,6 +25,7 @@ import { getLoadingSetting } from "@/lib/loading-art-server";
 import PortalPageArea from "@/components/PortalPageArea";
 import PresenceTracker from "@/components/presence/PresenceTracker";
 import { DEFAULT_SNOW, FestiveProvider, MAX_SNOW, SNOW_COOKIE } from "@/components/FestiveContext";
+import CelebrationHost from "@/components/Celebration";
 import ReportButton from "@/components/report/ReportButton";
 import { publicReports } from "@/lib/reports-server";
 import FestiveThemeOverlay from "@/components/FestiveThemeOverlay";
@@ -108,6 +109,7 @@ async function SignedIn({ theme, sidebar, season, festive, calendarTabs, eventsT
         </PortalPageArea>
       </div>
       </SidebarProvider>
+      {active && <CelebrationHost name={member.full_name || member.username} />}
       <ReportButton theme={theme} signedIn apps={apps.map(({ key, title, href }) => ({ key, title, href }))} />
     </FestiveProvider>
   );

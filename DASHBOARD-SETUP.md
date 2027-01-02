@@ -7,6 +7,8 @@
    Then run `0111_past_polls.sql` (past polls, the vote bar, poll reminders), after 0106. If 0098 or 0106 is ever run again, run 0111 again after it.
    Then run `0112_poll_groups.sql` (polls for certain groups or people). If 0098, 0106 or 0111 is ever run again, run 0112 again last.
    Then run `0119_dashboard_orders.sql` ("Orders to receive" widget, and "Waiting on you" counts only purchases to approve). If 0097 or 0098 is ever run again, run 0119 again after it.
+   Then run `0129_poll_edits.sql` (changing a poll after it started). If 0098, 0106, 0111 or 0112 is ever run again, run 0129 again, then 0130.
+   Then run `0130_poll_pictures.sql` (pictures, dates and layouts for polls), **before** the code goes live, or new polls won't save right. If 0098, 0106, 0111, 0112, 0124 or 0129 is ever run again, run 0130 again last.
 2. No new packages and no new environment variables. Phone alerts use ntfy and email uses Resend, as in the other apps.
 3. Commit and push. Open the portal and click the left edge, or swipe right on a phone.
 
@@ -37,6 +39,13 @@ for example when a money graph won't show for students.
   - **Past polls**, in the polls widget, keeps every closed poll with its final results, for everyone who can see the team page. Names show only if the poll said so.
   - **For certain groups or people** (0112): only they see it, get asked and get the alerts. Whoever started it and Leads can look too. Never on a TV.
     The groups are roles, Drive Team and subteams, as set on each member's account.
+  - **Edit** (0129) changes the question and the answers: reword, add, remove, move. Votes stay with their answer. Removing an answer takes its votes off,
+    after asking, and tells the people who picked it. The poll says "Edited"; pressing that shows the latest change. Once a poll has closed, only Leads can edit it.
+  - **Pictures and dates** (0130): an answer can have a picture, a date with or without a time, or both. Pictures are shrunk on the device and kept in
+    Google Drive like other uploads (folder "Quick polls" in the private folder). They go to Drive's trash when a Lead deletes the poll.
+  - **Layouts** (0130): list, tiles, big pictures or small buttons. Each poll has its own, in New poll and Edit (automatic: tiles when there's a picture or a date).
+    The Quick poll widget's settings can show them all one way instead. Changing only the layout doesn't mark a poll as edited.
+  - **Edit history**, for Leads: every version, who changed it and when, with a Put back button. It shows vote totals, never who voted for what.
   - Only Leads can delete a poll. Editors can close one and open it again for 2 days.
   - A bar on the portal home and the dashboards asks people to vote until they do, or the poll closes.
   - With a closing time, people who haven't voted get a phone message before it closes (1 hour unless you pick another time). The database looks every 5 minutes.

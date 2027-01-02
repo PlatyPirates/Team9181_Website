@@ -6,11 +6,11 @@ import { remove, s3Enabled, signedUrls } from "@/lib/files";
 import { METHODS, ROUNDS } from "@/lib/funding";
 import { createAdminClient } from "@/utils/supabase/admin";
 
-// Uploads of Training, Grants & Sponsors, Purchases, Finances and Checklists. They live in Google Drive, in the folders a Lead picked in Documentation's
+// Uploads of Training, Grants & Sponsors, Purchases, Finances, Checklists and quick polls. They live in Google Drive, in the folders a Lead picked in Documentation's
 // settings. The apps keep using the path they always had; the app_files table says which Drive file that is. A path
 // that isn't in the table is still in Supabase, and the background job moves it over.
 
-export type AppBucket = "training" | "funding" | "purchases" | "finance" | "checklists";
+export type AppBucket = "training" | "funding" | "purchases" | "finance" | "checklists" | "polls";
 type Admin = ReturnType<typeof createAdminClient>;
 type Place = { who: "open" | "some" | "team"; grp: string; dirs: string[]; pre?: string | null };
 export type Roots = { open: string; some: string };

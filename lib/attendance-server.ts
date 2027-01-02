@@ -66,6 +66,7 @@ export async function getSettings(sb: SB): Promise<Settings> {
     auto_in_after: Number(d.auto_in_after ?? 15),
     auto_out_before: Number(d.auto_out_before ?? 15),
     home_season: d.home_season ?? true,
+    celebrate: d.celebrate ?? "fun",
     // Stored as hours_format ('decimal' | 'hm') + hours_decimals (0–3); combined here into one code.
     hours_format: (d as { hours_format?: string }).hours_format === "hm" ? "hm"
       : (`d${Math.min(3, Math.max(0, Number((d as { hours_decimals?: number }).hours_decimals ?? 2)))}` as Settings["hours_format"]),

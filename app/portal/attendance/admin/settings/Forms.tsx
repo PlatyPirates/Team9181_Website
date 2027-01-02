@@ -1,6 +1,7 @@
 "use client";
 import { useKeptActionState } from "@/lib/use-kept-action-state";
-import { CLOSE_TIMES, type Settings } from "@/lib/attendance";
+import { CLOSE_TIMES, type Celebrate, type Settings } from "@/lib/attendance";
+import { celebrate } from "@/lib/celebrate";
 import { saveSettings, type ActionState } from "../../actions";
 import { Field, btnCta, inputCls, muted, panel, sectionTitle } from "../../_components/kit";
 
@@ -11,6 +12,12 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
   const num = (name: keyof Settings, label: string, min: number, max: number, hint?: string) => (
     <Field label={label} hint={hint}><input type="number" name={name} min={min} max={max} required defaultValue={String(s[name])} className={inputCls} /></Field>
   );
+  /** Shows the look picked in the form, saved or not. */
+  const preview = (what: "in" | "out") => (e: React.MouseEvent<HTMLButtonElement>) => {
+    const style = new FormData(e.currentTarget.form!).get("celebrate") as Celebrate;
+    celebrate([{ what, names: [], at: new Date().toISOString(), note: what === "in" ? "Team meeting" : "2h 15m on deck", auto: true }], style === "off" ? "fun" : style);
+  };
+  const small = "rounded-lg border border-[color:var(--p-border-strong)] px-3 py-2 text-sm font-semibold text-[color:var(--p-accent)] hover:bg-[color:var(--p-hint-bg)]";
   return (
     <form onSubmit={submit} className="space-y-6">
       <section className={`${panel} space-y-4`}>
@@ -63,6 +70,25 @@ export function SettingsForm({ s, categories }: { s: Settings; categories: { id:
         {num("auto_in_before", "Auto check-in: minutes before the meeting starts", 0, 180, "Never earlier than check-in opens (above).")}
         {num("auto_in_after", "Auto check-in: minutes after it starts", 0, 180)}
         {num("auto_out_before", "Auto check-out: minutes before it ends", 0, 180)}
+      </section>
+
+      <section className={`${panel} space-y-4`}>
+        <h2 className={sectionTitle}>Check-in and check-out screen</h2>
+        <p className={`text-sm ${muted}`}>
+          A big screen for 3 seconds when someone checks in or out, on their phone and on the kiosk they scanned. Tracking hours outside a meeting never shows it.
+        </p>
+        <Field label="Style">
+          <select name="celebrate" defaultValue={s.celebrate} className={inputCls}>
+            <option value="fun">Fun (waving platypus, confetti)</option>
+            <option value="medium">Medium (animated check mark, a few gold sparks)</option>
+            <option value="minimal">Minimal (a plain check mark)</option>
+            <option value="off">Off (just a line of text)</option>
+          </select>
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={small} onClick={preview("in")}>Preview check-in</button>
+          <button type="button" className={small} onClick={preview("out")}>Preview check-out</button>
+        </div>
       </section>
 
       <section className={`${panel} grid gap-4 sm:grid-cols-2`}>

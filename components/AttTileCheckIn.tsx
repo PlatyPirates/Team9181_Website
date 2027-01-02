@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
+import { celebratePunch, type PunchAnswer } from "@/lib/celebrate";
 import { useWindowOpen } from "@/app/portal/attendance/_components/live";
 import type { MeetingWindow } from "@/lib/attendance";
 
@@ -22,9 +23,10 @@ export default function AttTileCheckIn({ meeting, inMeeting, blocked }: { meetin
   const go = async () => {
     setState("busy");
     const { data, error } = await createClient().rpc("att_check", { p_action: "in", p_online: false });
-    const r = data as { kind?: string } | null;
+    const r = data as PunchAnswer | null;
     if (error || r?.kind !== "meeting") { setErr(error?.message ?? "Check-in just closed."); setState("error"); return; }
     setState("done");
+    celebratePunch("in", r);
     router.refresh();
   };
   return (

@@ -3,8 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import InstallHint, { keepPairing } from "@/components/InstallHint";
 import qrcode from "qrcode-generator";
 import { createClient } from "@/utils/supabase/client";
+import CelebrationHost from "@/components/Celebration";
+import { celebrate, celebratePunch, isPunch, type PunchAnswer } from "@/lib/celebrate";
 import Avatar from "@/components/profile/Avatar";
-import { nowMs, kioskCode, prettyCode, timeLabel } from "@/lib/attendance";
+import { nowMs, kioskCode, prettyCode, timeLabel, type Celebrate } from "@/lib/attendance";
 import type { AvatarConfig } from "@/lib/profile";
 import { isPortalTheme, type PortalTheme } from "@/lib/portal-theme";
 import PortalThemeToggle from "@/components/PortalThemeToggle";
@@ -20,6 +22,9 @@ interface State {
   now: number;
   kiosk: { id: string; name: string; paused: boolean; qr_seconds: number; code_secret: string; search: "off" | "on" | "pin" | "needs_mentor"; staff_pin: boolean };
   deck: DeckItem[];
+  /** From 0131. moments: who just scanned this kiosk's code in or out (meetings only). */
+  celebrate?: Celebrate;
+  moments?: { id: number; what: "in" | "out"; at: string; name: string }[];
   away: { name: string; kind: string; at: string | null }[];
 }
 interface Meeting { title: string; starts_at: string; ends_at: string; location: string | null }
@@ -96,6 +101,12 @@ function Kiosk({ stored, onUnpair, theme, onTheme }: { stored: Stored; onUnpair:
   const [err, setErr] = useState<string | null>(null);
   const [panel, setPanel] = useState<"none" | "search" | "staff" | "closeAll">("none");
 
+  // The check-in screen covers the list of people, not the QR code, so the next person can keep scanning.
+  const list = useRef<HTMLElement>(null);
+  const lastMoment = useRef<number | null>(null);
+  const busyPanel = useRef(false);
+  useEffect(() => { busyPanel.current = panel !== "none"; }, [panel]);
+
   const load = useCallback(async () => {
     const t0 = Date.now();
     const { data, error } = await sb().rpc("att_kiosk_state", { p_token: stored.token });
@@ -105,6 +116,11 @@ function Kiosk({ stored, onUnpair, theme, onTheme }: { stored: Stored; onUnpair:
     setErr(null);
     setOffset(r.now * 1000 - (t0 + Date.now()) / 2);
     setState(r);
+    const fresh = (r.moments ?? []).filter((m) => m.id > (lastMoment.current ?? 0));
+    const first = lastMoment.current === null;
+    lastMoment.current = Math.max(lastMoment.current ?? 0, ...fresh.map((m) => m.id));
+    // Not for what happened before this page was open, and not over someone typing their name or PIN.
+    if (!first && !busyPanel.current) celebrate(fresh.map((m) => ({ what: m.what, names: [m.name], at: m.at })), r.celebrate ?? "fun");
   }, [stored.token, onUnpair]);
 
   // Today's meeting for the header line. Optional: if the rpc isn't there yet, the header just shows the date.
@@ -176,7 +192,7 @@ function Kiosk({ stored, onUnpair, theme, onTheme }: { stored: Stored; onUnpair:
           {k.search === "needs_mentor" && <p className="text-center text-sm text-[color:var(--p-text-muted)]">Find my name opens once a mentor checks in.</p>}
         </aside>
 
-        <main className="min-w-0">
+        <main ref={list} className="min-w-0">
           {!state.deck.length && <p className="mt-10 text-center text-2xl text-[color:var(--p-text-muted)]">Nobody is checked in yet. Be the first!</p>}
           {[["Mentors & volunteers", adults], ["Students", students]].map(([label, list]) =>
             (list as DeckItem[]).length ? (
@@ -203,7 +219,8 @@ function Kiosk({ stored, onUnpair, theme, onTheme }: { stored: Stored; onUnpair:
         </button>
       </footer>
 
-      {panel === "search" && <SearchPanel token={stored.token} pinMode={k.search === "pin"} onClose={() => setPanel("none")} onDone={load} />}
+      <CelebrationHost beside={list} preload={state.celebrate !== "off"} />
+      {panel === "search" && <SearchPanel look={state.celebrate ?? "fun"} token={stored.token} pinMode={k.search === "pin"} onClose={() => setPanel("none")} onDone={load} />}
       {(panel === "staff" || panel === "closeAll") && (
         <StaffPanel token={stored.token} name={k.name} hasPin={k.staff_pin} startClosing={panel === "closeAll"} onClose={() => setPanel("none")} onDone={load} onUnpair={onUnpair} theme={theme} onTheme={onTheme} />
       )}
@@ -356,7 +373,7 @@ function PinPad({ length, onDone, label }: { length: number | [number, number]; 
   );
 }
 
-function SearchPanel({ token, pinMode, onClose, onDone }: { token: string; pinMode: boolean; onClose: () => void; onDone: () => void }) {
+function SearchPanel({ look, token, pinMode, onClose, onDone }: { look: Celebrate; token: string; pinMode: boolean; onClose: () => void; onDone: () => void }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -380,9 +397,10 @@ function SearchPanel({ token, pinMode, onClose, onDone }: { token: string; pinMo
   const punch = async (p: Person, pin: string | null) => {
     const action = p.in_since ? "out" : "in";
     const { data, error } = await sb().rpc("att_kiosk_punch", { p_token: token, p_member: p.id, p_action: action, p_pin: pin });
-    const r = data as { ok?: boolean; error?: string; dropped?: boolean; minutes?: number; kind?: string } | null;
+    const r = data as (PunchAnswer & { ok?: boolean; error?: string }) | null;
     if (error || !r?.ok) { setResult({ text: r?.error ?? error?.message ?? "That didn't work.", ok: false }); return; }
     const first = p.name.split(" ")[0];
+    if (look !== "off" && isPunch(r)) { celebratePunch(action, r, { name: first, style: look }); onDone(); onClose(); return; }
     setResult({
       ok: true,
       text: action === "in"

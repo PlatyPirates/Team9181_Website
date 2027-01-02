@@ -13,7 +13,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import TasksToday from "@/components/TasksToday";
 import Avatar from "@/components/profile/Avatar";
-import { clock, duration, stopwatch, subteamColor, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
+import { clock, duration, stopwatch, subteamColor, type Celebrate, type DeckRow, type HoursFormat, type MeetingWindow } from "@/lib/attendance";
+import { celebratePunch } from "@/lib/celebrate";
 import { NeedsNoteList, NoteForm, type NeedsNote, type PhotoMode } from "./track";
 import { UndoCheck, undoneText } from "./undo";
 import { useOnReturn } from "@/lib/use-on-return";
@@ -98,7 +99,8 @@ export function useWindowOpen(w: MeetingWindow | null): boolean {
 
 type Current = { id: string; started_at: string; online: boolean; kind: "meeting" | "tracked" } | null;
 
-export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineToday, meeting, photoMode, needsNote, fmt = "d2" }: {
+export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineToday, meeting, photoMode, needsNote, fmt = "d2", celebrate }: {
+  celebrate: Celebrate;
   fmt?: HoursFormat;
   me: { id: string; name: string; avatar: DeckRow["avatar_config"]; photoUrl: string | null; isStudent: boolean };
   deck: DeckRow[];
@@ -143,7 +145,8 @@ export function CheckCard({ me, deck: initialDeck, canOthers, kioskOnly, onlineT
     setBusy(false);
     if (error) { setMsg({ text: error.message, bad: true }); return; }
     acted.current = true;
-    const r = data as { kind?: "meeting" | "tracked"; session?: { id: string; started_at: string; ended_at: string | null; online: boolean }; closed_tracked?: { id: string; started_at: string; ended_at: string } | null; dropped?: boolean; minutes?: number; meeting?: string | null };
+    const r = data as { kind?: "meeting" | "tracked"; session?: { id: string; started_at: string; ended_at: string | null; online: boolean }; closed_tracked?: { id: string; started_at: string; ended_at: string } | null; dropped?: boolean; already?: boolean; minutes?: number; meeting?: string | null };
+    celebratePunch(action, r, { name: me.name, fmt, style: celebrate });
     setJustIn(action === "in");
     if (action === "in") {
       setOptimistic(r.session ? { id: r.session.id, started_at: r.session.started_at, online: r.session.online, kind: r.kind ?? "meeting" } : null);

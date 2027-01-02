@@ -121,6 +121,7 @@ const APPS: Entry[] = [
   { label: "Archived parts", words: "deleted restore inventory", app: "inventory", when: (a) => has(a, "inventory", "delete_parts") },
   { label: "Attendance rules", words: "auto check-out hours online kiosk meetings leaderboard", app: "attendance" },
   { label: "Auto check-in and check-out for the team", words: "attendance scan qr code automatic minutes before after", app: "attendance" },
+  { label: "Check-in and check-out screen", words: "attendance celebration animation confetti platypus fun medium minimal off", app: "attendance" },
   { label: "Leaderboards and seasons", words: "attendance hours dates start end weekly monthly repeating", app: "attendance" },
   { label: "Google Drive for event photos", words: "connect folder uploads media", app: "events" },
   { label: "Sign-ups, reminders and check-in", words: "events shift waitlist cutoff", app: "events" },

@@ -109,6 +109,8 @@ export interface Settings {
   student_cutoff_minutes: number;
   track_photo: "off" | "optional" | "required";
   hours_format: HoursFormat;
+  /** The big screen after a check-in or check-out (0131). */
+  celebrate: Celebrate;
   /** The Attendance home shows the current season's leaderboard (0105). */
   home_season: boolean;
   /** Auto check-in and check-out by QR scan (0102). Members also choose for themselves. */
@@ -122,6 +124,8 @@ export const CLOSE_TIMES = Array.from({ length: 11 }, (_, i) => {
   const at = 20 + i;
   return { at, label: at < 24 ? `${at - 12} PM` : at === 24 ? "Midnight" : `${at - 24} AM the next day` };
 });
+/** The big screen after a check-in or check-out: platypus and confetti, a check mark with some sparks, just a check mark, or none. */
+export type Celebrate = "fun" | "medium" | "minimal" | "off";
 /** How hours are shown (Lead settings): "d2" = "12.25 h" (d0–d3 = decimal places), "hm" = "12h 15m". */
 export type HoursFormat = "hm" | "d0" | "d1" | "d2" | "d3";
 export const SETTINGS_COLS =

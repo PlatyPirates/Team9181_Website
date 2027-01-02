@@ -27,6 +27,7 @@ export interface Cfg {
   name?: string; color?: string; blocks?: Block[]; alert?: NumAlert | null;             // custom widget
   dates?: { id: string; t: string; at: string }[];                                      // season countdown
   look?: Look;                                                                          // countdowns and timers
+  polls?: PollLook | null;                                                               // quick polls: one layout for all of them
   early?: number;                                                                       // weather and drive: minutes to be there before
 }
 export interface Block extends Cfg { id: string; type: BlockType }
@@ -374,6 +375,44 @@ export interface PollData {
   /** False when they may look but aren't in the group: the person who started it, and Leads. */ asked?: boolean;
   /** Positions from 1. */ mine: number[] | null;
   /** Null until this person has voted. */ n: number[] | null; who: string[][] | null;
+  // Edits (0129). Missing until that migration has run.
+  /** How many times it was changed. A vote sends it along, so it can't land on an older list of answers. */ rev?: number;
+  /** The number that stays with each answer, in the order of `o`. */ ids?: number[];
+  /** When it was last changed. */ edited?: string | null;
+  /** May change it: editors while it's open, Leads always. */ edit?: boolean;
+  /** Answers this person picked that were taken off since. */ lost?: string[] | null;
+  // Pictures, dates and layouts (0130).
+  /** The picture and date of each answer, in the order of `o`. */ x?: PollExtra[];
+  /** Null = tiles when an answer has a picture or a date, otherwise a list. */ look?: PollLook | null;
+}
+/** d = a day, maybe with a time, as the clock on the wall says it: "2027-01-09" or "2027-01-09T14:00". img = where the picture is kept. */
+export interface PollExtra { img?: string; d?: string }
+export type PollLook = "list" | "tiles" | "big" | "chips";
+export const POLL_LOOKS: { key: PollLook; name: string }[] = [{ key: "list", name: "List" }, { key: "tiles", name: "Tiles in a grid" }, { key: "big", name: "Big pictures" }, { key: "chips", name: "Small buttons" }];
+export const pollLook = (p: Pick<PollData, "look" | "x">): PollLook => p.look ?? (p.x?.some((x) => x.img || x.d) ? "tiles" : "list");
+/** The parts of an answer's date. Read as written, whatever time zone this device is in. */
+export function dayParts(d: string) {
+  const t = new Date(`${d.length > 10 ? d : `${d}T00:00`}Z`), f = (o: Intl.DateTimeFormatOptions) => t.toLocaleString("en-US", { timeZone: "UTC", ...o });
+  return { week: f({ weekday: "short" }), month: f({ month: "short" }), day: f({ day: "numeric" }), time: d.length > 10 ? f({ hour: "numeric", minute: "2-digit" }).replace("\u202f", " ") : "" };
+}
+/** "Sat, Jan 9, 2:00 PM": what an answer says when it's only a date. The database (dash_poll_word) writes it the same way. */
+export const dayWords = (d: string) => { const p = dayParts(d); return `${p.week}, ${p.month} ${p.day}${p.time ? `, ${p.time}` : ""}`; };
+/** A poll as it was at one moment. n = votes, only for Leads. */
+export interface PollShot { q: string; o: { id: number; t: string; n?: number; img?: string; d?: string }[] }
+/** What's different between two versions. Answers are matched by their number, so a reworded one isn't "removed and added". */
+export function pollChanges(before: PollShot, after: PollShot) {
+  const was = new Map(before.o.map((x) => [x.id, x])), is = new Map(after.o.map((x) => [x.id, x]));
+  const stayed = (l: PollShot["o"], other: Map<number, unknown>) => l.filter((x) => other.has(x.id)).map((x) => x.id).join();
+  return {
+    q: before.q !== after.q ? [before.q, after.q] : null,
+    words: after.o.flatMap((x) => { const w = was.get(x.id); return w && w.t !== x.t ? [[w.t, x.t]] : []; }),
+    // A date that is the answer's words already shows up above.
+    dates: after.o.flatMap((x) => { const w = was.get(x.id); return w && (w.d ?? "") !== (x.d ?? "") && (w.t === x.t || (!!x.d && x.t !== dayWords(x.d))) ? [{ t: x.t, was: w.d, is: x.d }] : []; }),
+    pics: after.o.flatMap((x) => { const w = was.get(x.id); return w && (w.img ?? "") !== (x.img ?? "") ? [{ t: x.t, was: w.img, is: x.img }] : []; }),
+    added: after.o.filter((x) => !was.has(x.id)),
+    gone: before.o.filter((x) => !is.has(x.id)),
+    order: stayed(before.o, is) !== stayed(after.o, was) ? after.o.map((x) => x.t) : null,
+  };
 }
 export interface ShoutData { id: string; by: string | null; to: string[] | null; text: string; at: string; del: boolean }
 export interface FlaggedData extends EventsData { rows: (EventsData["rows"][number] & { private?: boolean })[] }
