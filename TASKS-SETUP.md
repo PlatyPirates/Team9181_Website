@@ -36,12 +36,12 @@ A commit message that names a task, like `Fix odometry TSK-142`, puts a link to 
 
 Until the secret is set, that address refuses everything.
 
-### New board and New project (0123)
+### New sub-team, Other boards and New project (0123, 0128)
 
-Run `supabase/migrations/0123_tasks_new_board.sql` before the code goes live. Until then, "+ New board" makes a project.
-If you ever run 0066 again, run this one again after it.
+Run `supabase/migrations/0128_tasks_new_subteam.sql` before the code goes live. It covers 0123 too. Until then, "+ New sub-team" puts the board
+under Other boards (or makes a project, if 0123 wasn't run either). If you ever run 0066 or 0123 again, run this one again after it.
 
-- **+ New board**, at the top of Boards: a board of its own, like safety or outreach. It's listed under "Other boards", and its groups can be linked to projects.
+- **+ New sub-team**, beside the Sub-teams title on Boards: a board listed under "Sub-teams", or under "Other boards" with that box ticked, for work like safety or outreach. You can change it later in the board's settings. Its groups can be linked to projects. It isn't added to Crew Roster, so people can't be assigned to it there.
 - **+ New project**, beside the Projects title: its own tasks plus groups linked from any board.
 
 ### Report button (0118)

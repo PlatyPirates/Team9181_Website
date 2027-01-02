@@ -13,10 +13,13 @@ export function BoardSheet({ b, kind = "project", labels, onClose }: { b?: Board
   const { boot, run } = useTasks();
   const router = useRouter();
   const project = (b?.kind ?? kind) === "project";
+  // One that was added here, not a Crew Roster sub-team's: it can be under Sub-teams or under Other boards.
+  const added = b ? b.kind === "sub" || b.kind === "board" : !project;
+  const [other, setOther] = useState(b?.kind === "board");
   const [name, setName] = useState(b?.name ?? "");
   const [color, setColor] = useState(b?.color ?? "#0891b2");
   const [subteam, setSubteam] = useState(b?.subteam ?? "");
-  const [review, setReview] = useState(b?.review_setting ?? boot.settings.review_project);
+  const [review, setReview] = useState(b?.review_setting ?? (project ? boot.settings.review_project : boot.settings.review_subteam));
   const [staffOnly, setStaffOnly] = useState(b?.staff_only ?? false);
   const [managers, setManagers] = useState<string[]>(b?.managers ?? []);
   const [picking, setPicking] = useState(false);
@@ -25,7 +28,7 @@ export function BoardSheet({ b, kind = "project", labels, onClose }: { b?: Board
   const toggle = (id: string) => setManagers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   const save = async () => {
     setBusy(true);
-    const slug = await run<string>("tsk_save_board", { p: { id: b?.id ?? "", kind, name, color, subteam, review, staff_only: staffOnly, managers } }, b ? "Saved." : project ? "Project made." : "Board made.");
+    const slug = await run<string>("tsk_save_board", { p: { id: b?.id ?? "", kind, name, color, subteam, review, staff_only: staffOnly, managers, ...(added && { other }) } }, b ? "Saved." : project ? "Project made." : other ? "Board made." : "Sub-team made.");
     setBusy(false);
     if (!slug) return;
     onClose();
@@ -33,15 +36,16 @@ export function BoardSheet({ b, kind = "project", labels, onClose }: { b?: Board
   };
   if (b && deleting) return <DeleteBoards b={b} onClose={onClose} />;
   return (
-    <Sheet title={!b ? (project ? "New project" : "New board") : project ? "Project settings" : "Board settings"} onClose={onClose}>
+    <Sheet title={!b ? (project ? "New project" : other ? "New board" : "New sub-team") : project ? "Project settings" : "Board settings"} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }} className="grid gap-4 text-sm">
-        {!b && <p className="text-[color:var(--t-muted)]">{project ? "A project has its own tasks, and can link groups from any other board. You pick those after you make it." : "A board is for work that carries on all season, like safety or outreach. For something that gets finished, or that pulls in groups from other boards, make a project."}</p>}
-        <label className="grid gap-1.5"><span className={lbl}>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder={project ? "e.g. Intake v2" : "e.g. Safety"} className={inputCls} /></label>
+        {!b && <p className="text-[color:var(--t-muted)]">{project ? "A project has its own tasks, and can link groups from any other board. You pick those after you make it." : "A sub-team gets its own board. This doesn't add it to Crew Roster, so nobody is on it by themselves: pick who runs it below. For something that gets finished, or that pulls in groups from other boards, make a project."}</p>}
+        <label className="grid gap-1.5"><span className={lbl}>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder={project ? "e.g. Intake v2" : other ? "e.g. Safety" : "e.g. CAD"} className={inputCls} /></label>
         <div className="grid gap-1.5"><span className={lbl}>Color</span><ColorPick value={color} colors={COLORS} onPick={setColor} /></div>
-        {b?.kind !== "subteam" && (
+        {(project || (added && b?.subteam)) && (
           <label className="grid gap-1.5"><span className={lbl}>Sub-team that owns it (optional)</span>
             <select value={subteam} onChange={(e) => setSubteam(e.target.value)} className={inputCls}><option value="">None: the whole team</option>{SUBTEAMS.map((s) => <option key={s}>{s}</option>)}</select></label>
         )}
+        {added && <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={other} onChange={(e) => setOther(e.target.checked)} /><span><b className="block">Other boards</b>For work that isn&apos;t a sub-team&apos;s, like safety or outreach. Lists it under Other boards instead of Sub-teams.</span></label>}
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={review} onChange={(e) => setReview(e.target.checked)} /><span><b className="block">Check work before it&apos;s done</b>Finished tasks go for review, and someone else who runs the board closes them.</span></label>
         {(boot.staff || staffOnly) && <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={staffOnly} disabled={!boot.staff} onChange={(e) => setStaffOnly(e.target.checked)} /><span><b className="block">Mentors and Leads only</b>Students, Team Captains included, won&apos;t see this board or its tasks.</span></label>}
         <div className="grid gap-1.5">
@@ -53,7 +57,7 @@ export function BoardSheet({ b, kind = "project", labels, onClose }: { b?: Board
           </div>
           {picking && <PeoplePicker people={boot.people} picked={managers} onToggle={toggle} />}
         </div>
-        <button disabled={busy || !name.trim()} className={`${btnCta} ${bigBtn}`}>{busy ? "Saving…" : b ? "Save" : project ? "Make the project" : "Make the board"}</button>
+        <button disabled={busy || !name.trim()} className={`${btnCta} ${bigBtn}`}>{busy ? "Saving…" : b ? "Save" : project ? "Make the project" : other ? "Make the board" : "Make the sub-team"}</button>
         {b && !!labels?.length && <div className="grid gap-2"><span className={lbl}>Labels</span>{labels.map((l) => <LabelRow key={l.id} l={l} />)}</div>}
         {b && <button type="button" className={btnGhost} onClick={async () => { if (await run("tsk_archive_board", { p_board: b.id, p_on: !b.archived }, b.archived ? "Board is back." : "Board archived. Find it under Boards → Archived.")) onClose(); }}>{b.archived ? "Bring it back" : `Archive this ${project ? "project" : "board"}`}</button>}
         {b && !b.archived && b.open > 0 && <p className="text-xs text-[color:var(--t-muted)]">Its {b.open} open task{b.open === 1 ? "" : "s"} will drop off My tasks and stop sending reminders.</p>}

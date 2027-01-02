@@ -75,8 +75,8 @@ export default function PortalSidebar({ sliding = false, calendarTabs = false, e
   const dash = sliding || (pathname === HOME || pathname === DASH ? onDash ?? pathname === DASH : false);
   const [peek, setPeek] = useState(false); // rail only: names are out while hovered / tabbed into
   const [drawer, setDrawer] = useState(false);
-  // Tasks, Checklists, Competition, Attendance and Settings have their own bar along the bottom of a phone, so there the button is just the icon, above the bar.
-  const small = inApp(pathname, "/portal/tasks") || inApp(pathname, "/portal/checklists") || inApp(pathname, "/portal/scouting") || inApp(pathname, "/portal/attendance") || inApp(pathname, "/portal/settings") || (calendarTabs && inApp(pathname, "/portal/calendar")) || (eventsTabs && inApp(pathname, "/portal/events")) || (purchasesTabs && inApp(pathname, "/portal/purchases"));
+  // Tasks, Inventory, Checklists, Competition, Attendance and Settings have their own bar along the bottom of a phone, so there the button is just the icon, above the bar.
+  const small = inApp(pathname, "/portal/tasks") || inApp(pathname, "/portal/inventory") || inApp(pathname, "/portal/checklists") || inApp(pathname, "/portal/scouting") || inApp(pathname, "/portal/attendance") || inApp(pathname, "/portal/settings") || (calendarTabs && inApp(pathname, "/portal/calendar")) || (eventsTabs && inApp(pathname, "/portal/events")) || (purchasesTabs && inApp(pathname, "/portal/purchases"));
   const [tucked, setTucked] = useTucked(small);
 
   // Close the phone drawer after navigating.

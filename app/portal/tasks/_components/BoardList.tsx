@@ -19,6 +19,9 @@ type Panel = { n: number | null; open: (n: number) => void };
 const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 const Arrow = ({ on }: { on: boolean }) => <span aria-hidden className={`grid w-5 shrink-0 place-items-center text-xl leading-none transition-transform motion-reduce:transition-none ${on ? "rotate-90" : ""}`}>›</span>;
 
+/** Sub-teams, Other boards, Projects: between the page title (30px) and the board names (20px) in size. */
+export const boardsTitle = "font-display text-2xl font-bold leading-tight !text-[color:var(--t-title)]";
+
 export function BoardList({ sections, panel }: { sections: { key: string; name: string; boards: Board[]; /** A button beside the title. */ action?: ReactNode }[]; panel: Panel }) {
   const { uid } = useTasks();
   // What's closed is remembered on this device, so a new board starts open.
@@ -46,8 +49,8 @@ export function BoardList({ sections, panel }: { sections: { key: string; name: 
         const on = !shut.includes(s.key);
         return (
           <section key={s.key} aria-label={s.name} className="mb-7">
-            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className="!m-0 font-body text-[13px] font-bold uppercase tracking-[0.05em] text-[color:var(--t-muted)]">
-              <button type="button" aria-expanded={on} onClick={() => setShut(flip(shut, s.key))} className="flex min-h-9 items-center gap-1 uppercase"><Arrow on={on} />{s.name} · {s.boards.length}</button></h2>{s.action}</div>
+            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1"><h2 className={`!m-0 ${boardsTitle}`}>
+              <button type="button" aria-expanded={on} onClick={() => setShut(flip(shut, s.key))} className="flex min-h-9 items-center gap-1 text-left"><Arrow on={on} />{s.name}<span className="ml-1.5 font-body text-base font-bold text-[color:var(--t-muted)]">{s.boards.length}</span></button></h2>{s.action}</div>
             {on && <div className="grid grid-cols-1 gap-3">{s.boards.map((b) => <BoardItem key={b.id} b={b} on={!shut.includes(b.id)} toggle={() => setShut(flip(shut, b.id))} panel={panel} />)}</div>}
             {on && !s.boards.length && <p className={`${box} p-4 text-sm text-[color:var(--t-muted)]`}>None yet.</p>}
           </section>

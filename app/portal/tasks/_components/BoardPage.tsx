@@ -109,7 +109,7 @@ export default function BoardPage({ slug }: { slug: string }) {
     <TaskPage aside={panel.aside}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className={lbl}>{b.kind === "subteam" ? "Sub-team board" : b.kind === "board" ? "Board" : "Project"} · {seasonLabel}{b.staff_only ? " · Mentors and Leads only" : ""}{b.archived ? " · Archived" : ""}</div>
+          <div className={lbl}>{b.kind === "project" ? "Project" : b.kind === "board" ? "Board" : "Sub-team board"} · {seasonLabel}{b.staff_only ? " · Mentors and Leads only" : ""}{b.archived ? " · Archived" : ""}</div>
           <div className="flex flex-wrap items-center gap-x-2.5">
             <h1 className={h1Cls}>{b.name}</h1>
             <span className="tsk-tint rounded-[10px] px-2 py-0.5 text-[11px] font-semibold" style={tint("#b45309")}>{n.open} open{n.help ? ` · ${n.help} need${n.help === 1 ? "s" : ""} help` : ""}{n.blocked ? ` · ${n.blocked} blocked` : ""}{n.late ? ` · ${n.late} late` : ""}</span>

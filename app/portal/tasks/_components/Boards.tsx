@@ -3,10 +3,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { boardHref, type Board } from "@/lib/tasks";
 import { readCache, writeCache } from "@/lib/tasks-client";
-import { BoardList } from "./BoardList";
+import { BoardList, boardsTitle } from "./BoardList";
 import { BoardSheet } from "./BoardSheet";
 import { DeleteBoards } from "./DeleteBoards";
-import { box, btnGhost, btnSmall, lbl, redText, solidBtn } from "./bits";
+import { box, btnGhost, redText, solidBtn } from "./bits";
 import { usePanel } from "./panel";
 import { AddFab, Seg, TaskPage, useTasks } from "./shell";
 
@@ -34,22 +34,25 @@ export default function Boards() {
   const [making, setMaking] = useState<"board" | "project" | null>(null);
   const list = boot.boards.filter((b) => b.archived === (view === "archived"));
   const own = (b: Board) => (b.subteam && boot.subteams?.includes(b.subteam) ? 0 : 1);
+  // Yours first, then the other sub-teams from Crew Roster, then the ones added here (kind "sub").
+  const subteams = list.filter((b) => b.kind === "subteam" || b.kind === "sub").sort((a, b) => own(a) - own(b) || Number(a.kind === "sub") - Number(b.kind === "sub"));
+  const others = list.filter((b) => b.kind === "board");
   const groups: [string, Board[]][] = view === "archived"
     ? Array.from(new Set(list.map((b) => b.season))).map((s) => [s, list.filter((b) => b.season === s)])
-    : [["Sub-teams", list.filter((b) => b.kind === "subteam").sort((a, b) => own(a) - own(b))], ["Other boards", list.filter((b) => b.kind === "board")], ["Projects", list.filter((b) => b.kind === "project")]];
-  const addProject = can("boards") && view === "now" && <button type="button" onClick={() => setMaking("project")} className={btnSmall}>+ New project</button>;
+    : [["Sub-teams", subteams], ["Other boards", others], ["Projects", list.filter((b) => b.kind === "project")]];
+  // Each sits beside the title of the section its board goes in.
+  const add = (kind: "board" | "project") => can("boards") && view === "now" && <button type="button" onClick={() => setMaking(kind)} className={solidBtn}>{kind === "board" ? "+ New sub-team" : "+ New project"}</button>;
   return (
     <TaskPage title="Boards" sub={`${boot.season} season. Each sub-team has a board; projects can have their own.`} aside={look === "list" ? panel.aside : undefined} actions={
       <div className="flex flex-wrap items-center gap-2">
         <Seg label="Which boards" active={view} onPick={(k) => setView(k as "now")} items={[{ key: "now", label: "This season" }, { key: "archived", label: "Archived" }]} />
         <Seg label="Layout" active={look} onPick={(k) => setLook(k as "grid")} items={[{ key: "grid", label: "Grid" }, { key: "list", label: "List" }]} />
         {boot.lead && boot.boards.length > 0 && <button type="button" onClick={() => setDeleting(true)} className={btnGhost}>Delete boards…</button>}
-        {can("boards") && <button type="button" onClick={() => setMaking("board")} className={solidBtn}>+ New board</button>}
       </div>}>
-      {look === "list" && <BoardList panel={panel} sections={[{ key: "subteam", name: "Sub-teams", boards: list.filter((b) => b.kind === "subteam").sort((a, b) => own(a) - own(b)) }, ...(list.some((b) => b.kind === "board") ? [{ key: "board", name: "Other boards", boards: list.filter((b) => b.kind === "board") }] : []), { key: "project", name: "Projects", boards: list.filter((b) => b.kind === "project"), action: addProject }]} />}
-      {look === "grid" && groups.map(([g, bs]) => (bs.length > 0 || g === "Projects") && (
+      {look === "list" && <BoardList panel={panel} sections={[{ key: "subteam", name: "Sub-teams", boards: subteams, action: add("board") }, ...(others.length ? [{ key: "board", name: "Other boards", boards: others }] : []), { key: "project", name: "Projects", boards: list.filter((b) => b.kind === "project"), action: add("project") }]} />}
+      {look === "grid" && groups.map(([g, bs]) => (bs.length > 0 || (view === "now" && g !== "Other boards")) && (
         <section key={g} className="mb-6">
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className={`!m-0 font-body ${lbl}`}>{g}</h2>{g === "Projects" && addProject}</div>
+          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1"><h2 className={`!m-0 ${boardsTitle}`}>{g}</h2>{g === "Sub-teams" ? add("board") : g === "Projects" && add("project")}</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {bs.map((b) => { const n = b.sum ?? b; return (
               <Link key={b.id} href={boardHref(b.slug)} className={`${box} block border-l-4 p-4 text-[color:var(--p-text)]! no-underline hover:border-[color:var(--p-border-strong)]`} style={{ borderLeftColor: b.color }}>
@@ -64,7 +67,7 @@ export default function Boards() {
               </Link>
             ); })}
           </div>
-          {!bs.length && <p className={`${box} p-4 text-sm text-[color:var(--t-muted)]`}>No projects yet{can("boards") ? ". Make one for work that crosses sub-teams, like an intake, or that belongs to none, like an award essay." : "."}</p>}
+          {!bs.length && <p className={`${box} p-4 text-sm text-[color:var(--t-muted)]`}>{g === "Sub-teams" ? "No sub-team boards yet." : <>No projects yet{can("boards") ? ". Make one for work that crosses sub-teams, like an intake, or that belongs to none, like an award essay." : "."}</>}</p>}
         </section>
       ))}
       {view === "archived" && !list.length && <p className={`${box} p-4 text-sm text-[color:var(--t-muted)]`}>No archived boards.</p>}
