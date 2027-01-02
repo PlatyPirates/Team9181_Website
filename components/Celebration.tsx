@@ -18,6 +18,8 @@ interface Shown extends Moment { key: number; style: "fun" | "medium" | "minimal
 const nameList = (n: string[]) =>
   n.length > 4 ? `${n.slice(0, 3).join(", ")} and ${n.length - 3} more` : n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0] ?? "";
 
+const leftOf = (r?: React.RefObject<HTMLElement | null>) => r?.current?.getBoundingClientRect().left ?? 0;
+
 /** Put one on any page with check-in buttons. `beside`: leave everything to the left of this element in view (the kiosk's QR code). */
 export default function CelebrationHost({ name, beside, preload }: { name?: string; beside?: React.RefObject<HTMLElement | null>; preload?: boolean }) {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -33,11 +35,12 @@ export default function CelebrationHost({ name, beside, preload }: { name?: stri
     const other = w.findIndex((m) => m.what !== w[0].what);
     const group = w.splice(0, other < 0 ? w.length : other);
     const last = group[group.length - 1];
-    const wide = window.matchMedia("(min-width: 1024px)").matches;
+    const edge = leftOf(beside);
     since.current = Date.now();
     setShown({
       ...last, key: ++count.current, names: [...new Set(group.flatMap((m) => m.names))], note: group.length > 1 ? undefined : last.note,
-      left: wide && beside?.current ? Math.max(0, beside.current.getBoundingClientRect().left - 16) : 0,
+      // On an upright kiosk the QR code is above the list, not beside it, and the screen covers everything.
+      left: edge > 200 ? edge - 16 : 0,
     });
   }, [beside]);
   useEffect(() => {

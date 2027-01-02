@@ -8,6 +8,16 @@
    gets the phone layout (Inventory's bar along the bottom instead of tabs on top). Tablets are taller. */
 @custom-variant phone-land (@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px));
 
+/* The attendance kiosk on a small touch tablet only: everything on one screen, nothing to scroll. Every other screen keeps
+   the normal kiosk. `kiosk-tall:` is upright (QR code on top, people below), `kiosk-side:` is sideways (QR code on the left),
+   `kiosk-fit:` is either. Sizes are what the browser sees: an 8" Galaxy Tab A is about 600 x 960 there, whatever its box says. */
+@custom-variant kiosk-fit {
+  @media (any-pointer: coarse) and (orientation: portrait) and (min-width: 560px) and (max-width: 800px) { @slot; }
+  @media (any-pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (max-width: 1340px) and (min-height: 400px) and (max-height: 800px) { @slot; }
+}
+@custom-variant kiosk-tall (@media (any-pointer: coarse) and (orientation: portrait) and (min-width: 560px) and (max-width: 800px));
+@custom-variant kiosk-side (@media (any-pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (max-width: 1340px) and (min-height: 400px) and (max-height: 800px));
+
 /* ==========================================================================
    PlatyPirates | FRC 9181 — design tokens
    Change a color or font here and every Tailwind class that uses it updates
